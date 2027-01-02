@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// Requirements: SEND-152.
 func TestProviderEventID(t *testing.T) {
 	id := func(key ...string) string {
 		return ProviderEventID("integration-1", WebhookSourceSendGrid, EmailEventBounce, key...)

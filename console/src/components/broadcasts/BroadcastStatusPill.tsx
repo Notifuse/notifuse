@@ -4,6 +4,7 @@ import { plural } from '@lingui/core/macro'
 import { Pill, useNumberFormat } from '../layout'
 import type { Broadcast } from '../../services/api/broadcast'
 import { statusPill, type StatusPillContext } from './broadcastStatus'
+import { useBroadcastReasons } from './useBroadcastReasons'
 
 export interface BroadcastStatusPillProps extends StatusPillContext {
   broadcast: Broadcast
@@ -15,12 +16,13 @@ export interface BroadcastStatusPillProps extends StatusPillContext {
 // (Envoyée, Programmée), where the same English words elsewhere qualify an email.
 
 /** The status of a broadcast, as a pill with its explanatory tooltip (list and detail). */
-export function BroadcastStatusPill({ broadcast, verdict, l2Failed, truncate }: BroadcastStatusPillProps) {
+export function BroadcastStatusPill({ broadcast, progress, l2Failed, truncate }: BroadcastStatusPillProps) {
   const { t } = useLingui()
   const { int } = useNumberFormat()
-  const spec = statusPill(broadcast, { verdict, l2Failed })
-  // The count of the state: still to go while sending, refused once done. `failed` names the
-  // placeholder of the refused-count plurals.
+  const reasons = useBroadcastReasons()
+  const spec = statusPill(broadcast, { progress, l2Failed })
+  // The count of the state: still to go while sending, failed once done. `failed` names the
+  // placeholder of the plurals.
   const failed = spec.count ?? 0
   const count = int(failed)
 
@@ -39,16 +41,19 @@ export function BroadcastStatusPill({ broadcast, verdict, l2Failed, truncate }: 
       label = t({ message: 'Testing', context: 'newsletter status' })
       tooltip = t`A/B test is in progress. Emails are being sent to the test group.`
       break
+    case 'waitingWinner':
+      label = t({ message: 'Testing', context: 'newsletter status' })
+      tooltip = t({
+        message: 'The test emails are sent. The winner is chosen at the end of the test, then sent to the remaining recipients.',
+        context: 'newsletter status'
+      })
+      break
     case 'pickWinner':
       label = t({ message: 'Pick a winner', context: 'newsletter status' })
       tooltip = t({
         message: 'A/B test has completed. Select a winner to send to the remaining recipients.',
         context: 'newsletter status'
       })
-      break
-    case 'preparing':
-      label = t({ message: 'Sending', context: 'newsletter status' })
-      tooltip = t`Preparing emails for delivery. Contacts are being added to the sending queue.`
       break
     case 'winnerSending':
       label = t({ message: 'Sending', context: 'newsletter status' })
@@ -57,24 +62,30 @@ export function BroadcastStatusPill({ broadcast, verdict, l2Failed, truncate }: 
         context: 'newsletter status'
       })
       break
-    case 'paused':
-      label = t({ message: 'Paused', context: 'newsletter status' })
-      tooltip = broadcast.pause_reason || t`Sending has been paused. You can resume at any time.`
-      break
     case 'sending':
       label = t({ message: 'Sending', context: 'newsletter status' })
-      tooltip = t`Emails are being delivered. ${count} still to go.`
+      tooltip = spec.count === undefined ? t`Emails are being delivered.` : t`Emails are being delivered. ${count} still to go.`
+      break
+    case 'paused':
+      label = t({ message: 'Paused', context: 'newsletter status' })
+      tooltip = reasons.current(broadcast) ?? t`Sending has been paused. You can resume at any time.`
       break
     case 'sent':
       label = t({ message: 'Sent', context: 'newsletter status' })
-      tooltip = t`All emails have been sent.`
+      tooltip = t`The broadcast was sent.`
       break
     case 'someFailed':
       label = t({ message: plural(failed, { one: '# failed', other: '# failed' }), context: 'newsletter status' })
-      tooltip = t`${plural(failed, {
-        one: 'The provider refused # recipient and every retry was used up. Open the logs to see why, then retry it.',
-        other: 'The provider refused # recipients and every retry was used up. Open the logs to see why, then retry them.'
-      })}`
+      tooltip =
+        (progress?.relaunchable ?? 0) > 0
+          ? t`${plural(failed, {
+              one: '# email could not be sent. Open the logs to see why, then retry it.',
+              other: '# emails could not be sent. Open the logs to see why, then retry them.'
+            })}`
+          : t`${plural(failed, {
+              one: '# email could not be sent.',
+              other: '# emails could not be sent.'
+            })}`
       break
     case 'cancelled':
       label = t({ message: 'Cancelled', context: 'newsletter status' })
@@ -82,7 +93,7 @@ export function BroadcastStatusPill({ broadcast, verdict, l2Failed, truncate }: 
       break
     case 'failed':
       label = t({ message: 'Failed', context: 'newsletter status' })
-      tooltip = t`This broadcast failed due to an error. Check the logs for details.`
+      tooltip = reasons.current(broadcast) ?? t`This broadcast failed due to an error. Check the logs for details.`
       break
     default:
       label = broadcast.status

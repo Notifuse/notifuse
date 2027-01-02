@@ -124,6 +124,6 @@ describe('readApi', () => {
   })
 
   it('passes the status groups through unchanged', () => {
-    expect(BROADCAST_STATUS_GROUPS.sending).toContain('processing')
+    expect(BROADCAST_STATUS_GROUPS.sending).toContain('sending')
   })
 })

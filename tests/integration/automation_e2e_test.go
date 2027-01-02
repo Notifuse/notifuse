@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -158,6 +159,8 @@ func waitForStatsCompleted(t *testing.T, factory *testutil.TestDataFactory, work
 
 // TestAutomation runs all automation integration tests with shared setup
 // This consolidates 18 separate tests into subtests to reduce setup overhead from ~50s to ~15s
+//
+// Requirements: SEND-081.
 func TestAutomation(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -304,8 +307,8 @@ func TestAutomation(t *testing.T) {
 	t.Run("UnsubscribeExitsMarketing", func(t *testing.T) {
 		testAutomationUnsubscribeExitsMarketing(t, factory, client, workspace.ID)
 	})
-	t.Run("UnsubscribeAllowsTransactional", func(t *testing.T) {
-		testAutomationUnsubscribeAllowsTransactional(t, factory, client, workspace.ID)
+	t.Run("UnsubscribeExitsTransactional", func(t *testing.T) {
+		testAutomationUnsubscribeExitsTransactional(t, factory, client, workspace.ID)
 	})
 	t.Run("EmailThenListOps_Issue327", func(t *testing.T) {
 		testAutomationEmailThenListOps(t, factory, client, workspace.ID)
@@ -3636,18 +3639,17 @@ func testAutomationUnsubscribeExitsMarketing(t *testing.T, factory *testutil.Tes
 	assert.Equal(t, int64(0), stats.Completed, "Completed should be 0")
 	t.Logf("Stats: enrolled=%d, exited=%d, completed=%d", stats.Enrolled, stats.Exited, stats.Completed)
 
-	// 10. Verify no email was enqueued
-	queueEntry, queueErr := factory.GetEmailQueueEntryByAutomationID(workspaceID, automationID)
-	assert.Error(t, queueErr, "No email should be in the queue")
-	assert.Nil(t, queueEntry, "Queue entry should be nil")
+	// 10. No email is waiting or was sent
+	assert.Zero(t, automationEmails(t, factory, workspaceID, automationID), "the step sent nothing")
 
 	t.Logf("UnsubscribeExitsMarketing E2E test passed: marketing email blocked for unsubscribed contact")
 }
 
-// testAutomationUnsubscribeAllowsTransactional tests that a transactional email node
-// still sends even when the contact has unsubscribed from the list.
+// testAutomationUnsubscribeExitsTransactional tests that the email node of an
+// automation with a list respects an unsubscribe from it, even when its template is a
+// transactional one: the journey exits and nothing is sent.
 // Workflow: trigger (custom_event) → email (transactional template) → terminal
-func testAutomationUnsubscribeAllowsTransactional(t *testing.T, factory *testutil.TestDataFactory, client *testutil.APIClient, workspaceID string) {
+func testAutomationUnsubscribeExitsTransactional(t *testing.T, factory *testutil.TestDataFactory, client *testutil.APIClient, workspaceID string) {
 	// 1. Create list and transactional template
 	list, err := factory.CreateList(workspaceID)
 	require.NoError(t, err)
@@ -3667,7 +3669,7 @@ func testAutomationUnsubscribeAllowsTransactional(t *testing.T, factory *testuti
 		"automation": map[string]interface{}{
 			"id":           automationID,
 			"workspace_id": workspaceID,
-			"name":         "Unsubscribe Allows Transactional E2E",
+			"name":         "Unsubscribe Exits Transactional E2E",
 			"status":       "draft",
 			"list_id":      listID,
 			"trigger": map[string]interface{}{
@@ -3738,30 +3740,30 @@ func testAutomationUnsubscribeAllowsTransactional(t *testing.T, factory *testuti
 	require.NotNil(t, ca, "Contact should be enrolled")
 	t.Logf("Contact enrolled with status: %s", ca.Status)
 
-	// 8. Wait for automation to COMPLETE (transactional bypasses subscription check)
-	completedCA := waitForAutomationComplete(t, factory, workspaceID, automationID, email, 10*time.Second)
-	require.NotNil(t, completedCA, "Automation should complete")
-	assert.Equal(t, domain.ContactAutomationStatusCompleted, completedCA.Status,
-		"Transactional email should complete despite contact being unsubscribed")
-	t.Logf("Automation completed for contact %s (transactional email sent despite unsubscribe)", email)
+	// 8. Wait for the journey to EXIT: the category of the template does not matter
+	exitedCA := waitForAutomationStatus(t, factory, workspaceID, automationID, email, domain.ContactAutomationStatusExited, 10*time.Second)
+	require.NotNil(t, exitedCA)
+	require.Equal(t, domain.ContactAutomationStatusExited, exitedCA.Status)
+	require.NotNil(t, exitedCA.ExitReason)
+	assert.Equal(t, string(domain.ContactListStatusUnsubscribed), *exitedCA.ExitReason)
 
-	// 9. Verify stats show completion
-	stats := waitForStatsCompleted(t, factory, workspaceID, automationID, 1, 2*time.Second)
+	// 9. Verify stats show the exit
+	stats := waitForStatsExited(t, factory, workspaceID, automationID, 1, 2*time.Second)
 	require.NotNil(t, stats)
 	assert.Equal(t, int64(1), stats.Enrolled, "Enrolled should be 1")
-	assert.Equal(t, int64(1), stats.Completed, "Completed should be 1")
-	assert.Equal(t, int64(0), stats.Exited, "Exited should be 0")
-	t.Logf("Stats: enrolled=%d, completed=%d, exited=%d", stats.Enrolled, stats.Completed, stats.Exited)
+	assert.Equal(t, int64(1), stats.Exited, "Exited should be 1")
+	assert.Equal(t, int64(0), stats.Completed, "Completed should be 0")
 
-	// 10. Verify email WAS enqueued (transactional emails bypass subscription check)
-	var queueEntry *testutil.EmailQueueEntryResult
-	testutil.WaitForCondition(t, func() bool {
-		queueEntry, err = factory.GetEmailQueueEntryByAutomationID(workspaceID, automationID)
-		return err == nil && queueEntry != nil
-	}, 5*time.Second, "email_queue entry should exist for transactional email")
-	require.NotNil(t, queueEntry, "Email queue entry should exist for transactional email")
+	// 10. The email was never accepted
+	assert.Zero(t, automationEmails(t, factory, workspaceID, automationID))
+}
 
-	t.Logf("UnsubscribeAllowsTransactional E2E test passed: transactional email sent to unsubscribed contact")
+// automationEmails counts the emails that an automation gave to the sending engine, sent or not.
+func automationEmails(t *testing.T, factory *testutil.TestDataFactory, workspaceID, automationID string) int {
+	t.Helper()
+	db, err := factory.GetWorkspaceDB(workspaceID)
+	require.NoError(t, err)
+	return queryInt(t, db, `SELECT count(*) FROM message_history WHERE automation_id = $1`, automationID)
 }
 
 // printBugReport outputs all bugs found during testing
@@ -3893,16 +3895,13 @@ func testAutomationIntegrationOverride(t *testing.T, factory *testutil.TestDataF
 	require.NotNil(t, completedCA, "Automation should complete")
 	assert.Equal(t, domain.ContactAutomationStatusCompleted, completedCA.Status)
 
-	// 8. Verify the email_queue entry has the override integration_id
-	var queueEntry *testutil.EmailQueueEntryResult
+	// 8. The email leaves by the integration of its step, not by the default one of the workspace
+	db, err := factory.GetWorkspaceDB(workspaceID)
+	require.NoError(t, err)
 	require.Eventually(t, func() bool {
-		queueEntry, err = factory.GetEmailQueueEntryByAutomationID(workspaceID, automationID)
-		return err == nil && queueEntry != nil
-	}, 5*time.Second, 200*time.Millisecond, "email_queue entry should exist for automation")
-
-	assert.Equal(t, overrideIntegration.ID, queueEntry.IntegrationID,
-		"email_queue entry should use the override integration, not the workspace default")
-	t.Logf("Integration override verified: email_queue entry has integration_id=%s", queueEntry.IntegrationID)
+		return slices.Equal([]string{"sent " + overrideIntegration.ID}, queryStrings(t, db,
+			`SELECT status || ' ' || COALESCE(integration_id, '') FROM message_history WHERE automation_id = $1`, automationID))
+	}, 15*time.Second, 50*time.Millisecond, "the email of the step is sent by the integration it names")
 }
 
 // Node descriptions are author-facing labels stored inside each node's config bag. Nothing in the

@@ -37,16 +37,6 @@ func (r *EngagementRecorder) Touch(ctx context.Context, workspaceID, email strin
 	}
 }
 
-// TouchForMessage records engagement for the recipient of a message.
-func (r *EngagementRecorder) TouchForMessage(ctx context.Context, workspaceID, messageID string, at time.Time) {
-	if r == nil || messageID == "" {
-		return
-	}
-	if err := r.repo.TouchForMessage(ctx, workspaceID, messageID, at); err != nil {
-		r.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Warn("Failed to record contact engagement for a click")
-	}
-}
-
 // TouchForWebSessions records engagement for the contacts identified on web sessions.
 func (r *EngagementRecorder) TouchForWebSessions(ctx context.Context, workspaceID string, sessions []*domain.WebSession) {
 	if r == nil || len(sessions) == 0 {

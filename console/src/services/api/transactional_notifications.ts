@@ -29,6 +29,8 @@ export interface TransactionalNotification {
   tracking_settings: TrackingSettings
   metadata?: Record<string, unknown>
   integration_id?: string
+  /** How long its emails can wait before they expire, in seconds: 120 to 518400. Absent: the default. */
+  validity_duration?: number
   created_at: string
   updated_at: string
   deleted_at?: string
@@ -68,6 +70,7 @@ export interface CreateTransactionalNotificationRequest {
     channels: ChannelTemplates
     tracking_settings: TrackingSettingsInput
     metadata?: Record<string, unknown>
+    validity_duration?: number
   }
 }
 
@@ -81,6 +84,8 @@ export interface UpdateTransactionalNotificationRequest {
     channels?: ChannelTemplates
     tracking_settings?: TrackingSettingsInput
     metadata?: Record<string, unknown>
+    /** 0 goes back to the default. */
+    validity_duration?: number
   }
 }
 

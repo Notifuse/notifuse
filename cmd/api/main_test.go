@@ -420,7 +420,6 @@ func TestGracefulShutdownWithActiveRequests(t *testing.T) {
 	}
 
 	// Track if shutdown methods were called
-	var setTimeoutCalled bool
 	var getActiveRequestsCalled bool
 
 	// Create a custom mock with function fields for the new methods
@@ -429,12 +428,6 @@ func TestGracefulShutdownWithActiveRequests(t *testing.T) {
 	}
 
 	// Override the graceful shutdown methods to track calls
-	customMockApp.SetShutdownTimeoutFunc = func(timeout time.Duration) {
-		setTimeoutCalled = true
-		// Verify timeout is set to 65 seconds
-		assert.Equal(t, 65*time.Second, timeout)
-	}
-
 	customMockApp.GetActiveRequestCountFunc = func() int64 {
 		getActiveRequestsCalled = true
 		return 2 // Simulate 2 active requests
@@ -507,7 +500,6 @@ func TestGracefulShutdownWithActiveRequests(t *testing.T) {
 	// Verify methods were called
 	assert.True(t, mockApp.initializeCalled, "Initialize should have been called")
 	assert.True(t, mockApp.shutdownCalled, "Shutdown should have been called")
-	assert.True(t, setTimeoutCalled, "SetShutdownTimeout should have been called")
 	assert.True(t, getActiveRequestsCalled, "GetActiveRequestCount should have been called")
 }
 

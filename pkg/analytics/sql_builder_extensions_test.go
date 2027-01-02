@@ -444,3 +444,21 @@ func TestBucketsArePinnedToTheQueryTimezone(t *testing.T) {
 	sqlStr, _ = buildSQL(t, query, extensionTestSchema(nil))
 	assert.Contains(t, sqlStr, "DATE_TRUNC('day', created_at AT TIME ZONE 'America/Los_Angeles')")
 }
+
+func TestRowFilterAppliesToEveryQuery(t *testing.T) {
+	schema := extensionTestSchema(nil)
+	measure := ""
+	for name := range schema.Measures {
+		measure = name
+	}
+	query := Query{Schema: schema.Name, Measures: []string{measure}}
+
+	sql, _, err := NewSQLBuilder().BuildSQL(query, schema)
+	require.NoError(t, err)
+	assert.NotContains(t, sql, "deleted_at")
+
+	schema.RowFilter = "deleted_at IS NULL"
+	sql, _, err = NewSQLBuilder().BuildSQL(query, schema)
+	require.NoError(t, err)
+	assert.Contains(t, sql, "WHERE deleted_at IS NULL")
+}

@@ -23,7 +23,7 @@ func TestDemoEnableWebAnalytics(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		t.Cleanup(ctrl.Finish)
 
-		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+		workspaceRepo := newWorkspaceRepo(ctrl)
 		return &DemoService{
 			logger:        pkgmocks.NewMockLogger(ctrl),
 			workspaceRepo: workspaceRepo,

@@ -1,16 +1,7 @@
 import type { I18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { EmailProviderKind, Integration } from '../../../services/api/types'
-
-// Provider types that only support transactional emails, not marketing emails
-export const transactionalEmailOnly: EmailProviderKind[] = ['mailjet']
-
-/** Email providers on their way out: their card and their catalogue entry say so, with a reason each. */
-export const deprecatedEmailProviders = ['sparkpost', 'mailjet'] as const satisfies readonly EmailProviderKind[]
-export type DeprecatedEmailProviderKind = (typeof deprecatedEmailProviders)[number]
-export const isDeprecatedEmailProvider = (kind: EmailProviderKind): kind is DeprecatedEmailProviderKind =>
-  (deprecatedEmailProviders as readonly EmailProviderKind[]).includes(kind)
+import type { Integration } from '../../../services/api/types'
 
 /** One line of the body of an email provider card. Labels and values arrive translated. */
 export interface DetailRow {
@@ -31,11 +22,8 @@ const CREDENTIAL_LABELS: Record<string, MessageDescriptor> = {
   'smtp.password': msg`Password`,
   'smtp.oauth2_client_secret': msg`OAuth2 client secret`,
   'smtp.oauth2_refresh_token': msg`OAuth2 refresh token`,
-  'sparkpost.api_key': msg`API key`,
   'postmark.server_token': msg`Server token`,
   'mailgun.api_key': msg`API key`,
-  'mailjet.api_key': msg`API key`,
-  'mailjet.secret_key': msg`Secret key`,
   'sendgrid.api_key': msg`API key`
 }
 
@@ -44,14 +32,13 @@ export const maskedHint = (hint: string) => `••••${hint}`
 
 /**
  * The details an email provider card shows: what the integration is set to for its provider,
- * the marketing rate limit, then the end of each stored secret. No secret without a hint.
+ * the rate limit (and the connections of an SMTP server), then the end of each stored secret. No secret without a hint.
  */
 export function providerDetails(integration: Integration, i18n: I18n): DetailRow[] {
   const provider = integration.email_provider
   if (!provider) return []
   const t = (descriptor: MessageDescriptor) => i18n._(descriptor)
   const number = new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 0 })
-  const enabled = (on: boolean | undefined) => (on ? t(msg`Enabled`) : t(msg`Disabled`))
   const rows: DetailRow[] = []
 
   if (provider.kind === 'smtp' && provider.smtp) {
@@ -125,20 +112,6 @@ export function providerDetails(integration: Integration, i18n: I18n): DetailRow
         value: t(msg`shared with the rest of this AWS account`)
       })
     }
-  } else if (provider.kind === 'sparkpost' && provider.sparkpost) {
-    rows.push(
-      {
-        key: 'endpoint',
-        label: t(msg`API endpoint`),
-        value: provider.sparkpost.endpoint,
-        mono: true
-      },
-      {
-        key: 'sandbox',
-        label: t(msg`Sandbox mode`),
-        value: enabled(provider.sparkpost.sandbox_mode)
-      }
-    )
   } else if (provider.kind === 'mailgun' && provider.mailgun) {
     rows.push(
       { key: 'domain', label: t(msg`Domain`), value: provider.mailgun.domain, mono: true },
@@ -151,12 +124,6 @@ export function providerDetails(integration: Integration, i18n: I18n): DetailRow
       value: provider.postmark.message_stream || 'outbound',
       mono: true
     })
-  } else if (provider.kind === 'mailjet' && provider.mailjet) {
-    rows.push({
-      key: 'sandbox',
-      label: t(msg`Sandbox mode`),
-      value: enabled(provider.mailjet.sandbox_mode)
-    })
   }
 
   const perMinute = provider.rate_limit_per_minute
@@ -165,10 +132,17 @@ export function providerDetails(integration: Integration, i18n: I18n): DetailRow
   const perDay = number.format(perMinute * 60 * 24)
   rows.push({
     key: 'rate_limit',
-    label: t(msg`Rate limit for marketing`),
+    label: t(msg`Rate limit`),
     value: i18n._(msg`${perMinuteText} emails/min`),
     hint: i18n._(msg`≈ ${perHour} per hour · ≈ ${perDay} per day`)
   })
+  if (provider.kind === 'smtp' && provider.smtp) {
+    rows.push({
+      key: 'connections',
+      label: t(msg`Simultaneous connections`),
+      value: number.format(provider.smtp.max_connections || 1)
+    })
+  }
 
   const prefix = `${provider.kind}.`
   for (const [key, hint] of Object.entries(integration.credential_hints ?? {})) {

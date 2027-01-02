@@ -368,6 +368,7 @@ func TestRestrictedSubscribeIgnoresTheIDAndExternalIDOfAnotherContact(t *testing
 // identifiers belong to receives nothing and is not changed.
 func TestTransactionalSendWithoutContactsWriteIgnoresTheIDAndExternalID(t *testing.T) {
 	f := newContactIdentityFixture(t)
+	require.NoError(t, f.suite.ServerManager.StartBackgroundWorkers(context.Background()))
 	notificationID := f.transactionalNotification()
 
 	victim, holder := f.email("victim"), f.email("holder")

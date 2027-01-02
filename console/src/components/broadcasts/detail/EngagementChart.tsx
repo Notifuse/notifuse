@@ -76,7 +76,7 @@ export function EngagementChart({ workspaceId, broadcast, timezone, live }: Enga
     if (broadcast.winner_sent_at)
       markers.push({
         key: bucketKey(broadcast.winner_sent_at, granularity, timezone),
-        label: t({ message: 'Winner sent', context: 'newsletter A/B' })
+        label: t({ message: 'Winner chosen', context: 'newsletter A/B' })
       })
     return buildChartOption({
       opens: fill('opens', opensQuery.data?.data ?? []),

@@ -9,15 +9,12 @@ import (
 )
 
 // templateUsageBroadcastStatuses are the broadcasts that may still send their templates:
-// processed, cancelled and failed ones are done with them.
+// completed, cancelled and failed ones are done with them.
 var templateUsageBroadcastStatuses = []domain.BroadcastStatus{
 	domain.BroadcastStatusDraft,
 	domain.BroadcastStatusScheduled,
-	domain.BroadcastStatusProcessing,
+	domain.BroadcastStatusSending,
 	domain.BroadcastStatusPaused,
-	domain.BroadcastStatusTesting,
-	domain.BroadcastStatusTestCompleted,
-	domain.BroadcastStatusWinnerSelected,
 }
 
 // The JSON arrays read go through a CASE: jsonb_array_elements fails on a scalar such as
@@ -27,12 +24,8 @@ const (
 	templateUsageNodes      = `jsonb_array_elements(CASE WHEN jsonb_typeof(a.nodes) = 'array' THEN a.nodes ELSE '[]'::jsonb END)`
 )
 
-// templateUsageSendable keeps the variations a broadcast can still send, as
-// domain.Broadcast.VariationsToSend reads them: the winning one once a winner is chosen,
-// every one before, and every one when the winner is not among them. The orchestrator's
-// winner phase sends winning_template itself, so a winner that is none of the variations is
-// sent while this counts the variations instead (known, not handled: a paused broadcast whose
-// variations were replaced after its winner was chosen).
+// templateUsageSendable keeps the variations a broadcast can still send: the winning one once a
+// winner is chosen, every one before, and every one when the winner is not among them.
 const templateUsageSendable = `(COALESCE(b.winning_template, '') = ''
 	OR v.elem->>'template_id' = b.winning_template
 	OR NOT EXISTS (SELECT 1 FROM ` + templateUsageVariations + ` AS w(elem) WHERE w.elem->>'template_id' = b.winning_template))`
@@ -51,7 +44,7 @@ func templateUsageSources() map[domain.TemplateUsageType]templateUsageSource {
 	for i, s := range templateUsageBroadcastStatuses {
 		statuses[i] = "'" + string(s) + "'"
 	}
-	broadcastStatus := "b.status IN (" + strings.Join(statuses, ", ") + ")"
+	broadcastStatus := "b.deleted_at IS NULL AND b.status IN (" + strings.Join(statuses, ", ") + ")"
 	limit := fmt.Sprintf("LIMIT %d", domain.TemplateUsageReferenceLimit)
 
 	return map[domain.TemplateUsageType]templateUsageSource{

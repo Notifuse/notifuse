@@ -204,8 +204,10 @@ type notificationDetail struct {
 	Tracking             notificationTracking           `json:"tracking"`
 	Metadata             any                            `json:"metadata"`
 	ManagedByIntegration bool                           `json:"managed_by_integration"`
-	CreatedAt            time.Time                      `json:"created_at"`
-	UpdatedAt            time.Time                      `json:"updated_at"`
+	// ValidityDuration is in seconds, 0 for the default duration.
+	ValidityDuration int       `json:"validity_duration"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 	Truncation
 }
 
@@ -249,6 +251,7 @@ func projectNotification(notification *domain.TransactionalNotification) notific
 		},
 		Metadata:             map[string]any{},
 		ManagedByIntegration: notification.IntegrationID != nil && *notification.IntegrationID != "",
+		ValidityDuration:     notification.ValidityDuration,
 		CreatedAt:            notification.CreatedAt,
 		UpdatedAt:            notification.UpdatedAt,
 	}
@@ -275,6 +278,8 @@ var transactionalWrite = Pair{Resource: domain.PermissionResourceTransactional, 
 var notificationTrackingModes = []string{notifuse_mjml.TrackingModeInherit, notifuse_mjml.TrackingModeNoTracking, notifuse_mjml.TrackingModeDisabled}
 
 const notificationTrackingModeHelp = "inherit follows the workspace and each contact's consent. no_tracking adds no open pixel and no click redirect but keeps the UTM parameters. disabled changes no link at all, for single-use links such as a password reset."
+
+const validityDurationHelp = "How long an email can wait to be sent before it is dropped, in seconds: 120 to 518400 (6 days). 0 is the default, 24 hours, or 15 minutes for the sign-in emails of an integration. Short values suit codes that expire."
 
 // utmFieldNames maps the utm_parameters keys to the tracking settings fields.
 var utmFieldNames = map[string]string{
@@ -310,6 +315,7 @@ func (s *Server) createTransactionalNotificationTool() *Tool {
 				"tracking_mode":     map[string]any{"type": "string", "enum": notificationTrackingModes, "description": notificationTrackingModeHelp + " Default inherit."},
 				"utm_parameters":    utmSchema("UTM parameters added to the links of the email."),
 				"metadata":          map[string]any{"type": "object", "description": "Your own key and value pairs stored on the notification, at most 32 KiB."},
+				"validity_duration": map[string]any{"type": "integer", "description": validityDurationHelp},
 			},
 			"required":             []string{"workspace_id", "notification_id", "name", "email_template_id"},
 			"additionalProperties": false,
@@ -361,7 +367,7 @@ func (s *Server) createTransactionalNotification(ctx context.Context, call *Call
 		"channels":          map[string]any{string(domain.TransactionalChannelEmail): map[string]any{"template_id": args["email_template_id"]}},
 		"tracking_settings": trackingFields(args, notifuse_mjml.TrackingSettings{}),
 	}
-	copyArgs(args, notification, map[string]string{"description": "description", "metadata": "metadata"})
+	copyArgs(args, notification, map[string]string{"description": "description", "metadata": "metadata", "validity_duration": "validity_duration"})
 	var req domain.CreateTransactionalRequest
 	if err := requestFromJSON(map[string]any{"workspace_id": call.WorkspaceID, "notification": notification}, &req); err != nil {
 		return nil, validationError("invalid arguments: %v", err)
@@ -385,7 +391,7 @@ func (s *Server) updateTransactionalNotificationTool() *Tool {
 			"Every later send of the notification uses the change, so confirm it with the user first. " +
 			"A new email_template_id needs permission to read templates. " +
 			"tracking_mode alone keeps the UTM parameters, and utm_parameters alone keeps the tracking mode. " +
-			"A notification managed by an integration only takes description, tracking and metadata changes. " +
+			"A notification managed by an integration only takes description, tracking, metadata and validity_duration changes. " +
 			"The notification is read then written, so a change saved by someone else in between can be overwritten. " +
 			"Calling it again with the same arguments changes nothing more.",
 		Class:      ClassWriteOpenWorld,
@@ -409,6 +415,7 @@ func (s *Server) updateTransactionalNotificationTool() *Tool {
 				"tracking_mode":     map[string]any{"type": "string", "enum": notificationTrackingModes, "description": notificationTrackingModeHelp},
 				"utm_parameters":    utmSchema("Replaces all UTM parameters. Keys you leave out are cleared."),
 				"metadata":          map[string]any{"type": "object", "description": "Replaces the stored key and value pairs, at most 32 KiB."},
+				"validity_duration": map[string]any{"type": "integer", "description": validityDurationHelp},
 			},
 			"required":             []string{"workspace_id", "notification_id"},
 			"additionalProperties": false,
@@ -441,7 +448,7 @@ func (s *Server) updateTransactionalNotification(ctx context.Context, call *Call
 
 	// Only the keys given are sent: the service keeps the others.
 	updates := map[string]any{}
-	copyArgs(args, updates, map[string]string{"name": "name", "description": "description", "metadata": "metadata"})
+	copyArgs(args, updates, map[string]string{"name": "name", "description": "description", "metadata": "metadata", "validity_duration": "validity_duration"})
 	if templateID, ok := args["email_template_id"]; ok {
 		channel := map[string]any{"template_id": templateID}
 		if settings := stored.Channels[domain.TransactionalChannelEmail].Settings; len(settings) > 0 {
@@ -563,14 +570,15 @@ func (s *Server) sendTransactionalTool() *Tool {
 	return &Tool{
 		Name:  "send_transactional",
 		Title: "Send transactional email",
-		Description: "Sends a transactional notification's email to one address now, through the transactional email integration, and returns its message_id. " +
+		Description: "Puts a transactional notification's email to one address in the sending queue, for the transactional email integration, and returns its message_id. " +
+			"It leaves within seconds, but is not sent yet when this answers: search_messages says what became of it. " +
 			"The address is added as a contact when it is not one; its other contact fields are not changed. " +
 			"This emails a real person, so confirm the recipient and the content with the user first. " +
 			"external_id is your key for this one send: a second call with the same key sends nothing and returns the first message_id with already set to true. A first send has already set to false. " +
-			"That holds even when the first send failed, so retry a failed send with a new external_id. " +
+			"Once the first email has failed or expired, the same key sends again; possible_duplicate then warns that the first one may have arrived. " +
+			"unavailable means that the queue is full or the workspace is being upgraded: the same call works later. " +
 			"cc and bcc need permission to read contacts.",
 		Class:         ClassSend,
-		Idempotent:    boolPtr(true),
 		Pairs:         []Pair{transactionalWrite},
 		ArgumentPairs: withCopies,
 		AuditAction:   "transactional.send",
@@ -605,6 +613,13 @@ type sendTransactionalOutput struct {
 	// Already is true when a message already held external_id: nothing was
 	// sent, and MessageID is that message.
 	Already bool `json:"already"`
+	// Status is where that message is, pending for a new one.
+	Status string `json:"status,omitempty"`
+	// PreviousVersion is true for a message that a version before 47.0 sent, which has no status.
+	PreviousVersion bool `json:"previous_version,omitempty"`
+	// PossibleDuplicate is true when an earlier email of external_id is recorded as not sent, but may
+	// have reached its recipient.
+	PossibleDuplicate bool `json:"possible_duplicate,omitempty"`
 }
 
 func (s *Server) sendTransactional(ctx context.Context, call *Call) (any, error) {
@@ -666,6 +681,7 @@ func (s *Server) sendTransactional(ctx context.Context, call *Call) (any, error)
 	}
 	return sendTransactionalOutput{
 		Workspace: call.WorkspaceRef(), MessageID: result.MessageID, NotificationID: id, ExternalID: externalID, Already: result.Deduplicated,
+		Status: string(result.Status), PreviousVersion: result.Deduplicated && result.Status == "", PossibleDuplicate: result.PossibleDuplicate,
 	}, nil
 }
 

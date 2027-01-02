@@ -10,34 +10,18 @@ import (
 //go:generate mockgen -destination mocks/mock_analytics_service.go -package mocks github.com/Notifuse/notifuse/internal/domain AnalyticsService
 //go:generate mockgen -destination mocks/mock_analytics_repository.go -package mocks github.com/Notifuse/notifuse/internal/domain AnalyticsRepository
 
-// broadcastSendingStatuses are the statuses of a broadcast whose task is queueing its
-// emails: processing, and an A/B test's test phase (testing) and winner phase
-// (winner_selected). A paused broadcast queues nothing until it is resumed, and an A/B test
-// waiting for its winner (test_completed) has nothing to queue until one is picked. A
-// processed broadcast is complete: its task queued every email.
-var broadcastSendingStatuses = []string{
-	string(BroadcastStatusProcessing),
-	string(BroadcastStatusTesting),
-	string(BroadcastStatusWinnerSelected),
+// broadcastCompletedFilter keeps the broadcasts whose every email has an outcome.
+var broadcastCompletedFilter = []analytics.MeasureFilter{
+	{SQL: valueFilter("status", string(BroadcastStatusCompleted))},
 }
 
-// broadcastProcessedFilter keeps the processed broadcasts, the only ones whose
-// enqueued_count is written.
-var broadcastProcessedFilter = []analytics.MeasureFilter{
-	{SQL: valueFilter("status", string(BroadcastStatusProcessed))},
-}
-
-// broadcastRecipientsFilter keeps the processed broadcasts that recorded how many emails
-// they queued. v21 (21.0) added enqueued_count with a default of 0 and renamed the sent
-// broadcasts processed, so a broadcast sent before 21.0 is processed with 0: counting it
-// would read as a broadcast sent to nobody. A processed broadcast that queued nothing
-// (an empty audience) is left out with it, and it sent nothing either. Rebuilding the old
-// counts from message_history was not done: it reads the whole table, and a message
-// history pruned by data retention, or a send that failed to queue, would give a count
-// the broadcast never had.
+// broadcastRecipientsFilter keeps the completed broadcasts that recorded how many contacts
+// they were for. A broadcast sent before 21.0 recorded none and holds 0: counting it would
+// read as a broadcast sent to nobody. An empty audience is left out with it, and it sent
+// nothing either.
 var broadcastRecipientsFilter = []analytics.MeasureFilter{
-	{SQL: valueFilter("status", string(BroadcastStatusProcessed))},
-	{SQL: "enqueued_count > 0"},
+	{SQL: valueFilter("status", string(BroadcastStatusCompleted))},
+	{SQL: "audience_total > 0"},
 }
 
 // automationStepSkippedSQL is true on the row of an email step that skipped its
@@ -80,7 +64,7 @@ var PredefinedSchemas = map[string]analytics.SchemaDefinition{
 				Filters: []analytics.MeasureFilter{
 					{SQL: "sent_at IS NOT NULL"},
 					// A message the provider refused is not a message that was sent.
-					// sent_at is stamped on the first attempt whatever its outcome, so
+					// Before 47.0, sent_at was stamped on the first attempt whatever its outcome, so
 					// without this a permanently failed recipient counted as both sent
 					// and failed, and every rate below used an inflated denominator.
 					// failed_at is written only by our own send paths and is cleared by
@@ -150,6 +134,42 @@ var PredefinedSchemas = map[string]analytics.SchemaDefinition{
 				Description: "Total number of failed messages",
 				Filters: []analytics.MeasureFilter{
 					{SQL: "failed_at IS NOT NULL"},
+				},
+			},
+			"count_pending": {
+				Type:        "count",
+				Title:       "Pending",
+				SQL:         "*",
+				Description: "Emails waiting to be sent, or being sent",
+				Filters: []analytics.MeasureFilter{
+					{SQL: valueFilter("status", string(MessageStatusPending))},
+				},
+			},
+			"count_expired": {
+				Type:        "count",
+				Title:       "Expired",
+				SQL:         "*",
+				Description: "Emails that were too late to send",
+				Filters: []analytics.MeasureFilter{
+					{SQL: valueFilter("status", string(MessageStatusExpired))},
+				},
+			},
+			"count_skipped": {
+				Type:        "count",
+				Title:       "Skipped",
+				SQL:         "*",
+				Description: "Emails that were stopped before they were sent: the cause dimension says why",
+				Filters: []analytics.MeasureFilter{
+					{SQL: valueFilter("status", string(MessageStatusSkipped))},
+				},
+			},
+			"count_cancelled": {
+				Type:        "count",
+				Title:       "Cancelled",
+				SQL:         "*",
+				Description: "Emails of a broadcast that was cancelled before they were sent",
+				Filters: []analytics.MeasureFilter{
+					{SQL: valueFilter("status", string(MessageStatusCancelled))},
 				},
 			},
 			"count_sent_emails": {
@@ -244,12 +264,9 @@ var PredefinedSchemas = map[string]analytics.SchemaDefinition{
 				Type:        "max",
 				Title:       "Last Sent At",
 				SQL:         "sent_at",
-				Description: "When the most recent message accepted by the email provider was sent: for a transactional message, just before the provider call; for a broadcast or automation message, the time its email was queued",
+				Description: "When the most recent message accepted by the email provider was accepted",
 				Filters: []analytics.MeasureFilter{
-					// sent_at is stamped whatever the outcome (see count_sent), and a retry
-					// upsert does not move it. A transactional message's sent_at is taken just
-					// before the provider call; a broadcast or automation message's is the time
-					// its email was queued, which can be hours before it left under a rate limit.
+					// A test that was refused has a sent_at too.
 					{SQL: "failed_at IS NULL"},
 				},
 			},
@@ -305,6 +322,24 @@ var PredefinedSchemas = map[string]analytics.SchemaDefinition{
 				Title:       "Automation ID",
 				SQL:         "automation_id",
 				Description: "Automation that sent the message",
+			},
+			"status": {
+				Type:        "string",
+				Title:       "Status",
+				SQL:         "status",
+				Description: "pending, sent, failed, expired, skipped or cancelled. Empty for a message from before Notifuse 47",
+			},
+			"cause": {
+				Type:        "string",
+				Title:       "Cause",
+				SQL:         "cause",
+				Description: "Why the message was not sent, such as unsubscribed, hard_bounce or provider_refused. Empty when it was",
+			},
+			"integration_id": {
+				Type:        "string",
+				Title:       "Integration ID",
+				SQL:         "integration_id",
+				Description: "Integration that sent the message. Empty for a message from before Notifuse 47",
 			},
 			"channel": {
 				Type:        "string",
@@ -417,6 +452,8 @@ var PredefinedSchemas = map[string]analytics.SchemaDefinition{
 	},
 	"broadcasts": {
 		Name: "broadcasts",
+		// A deleted broadcast keeps its row, for the web version of the emails it sent.
+		RowFilter: "deleted_at IS NULL",
 		Measures: map[string]analytics.MeasureDefinition{
 			"count": {
 				Type:        "count",
@@ -446,9 +483,9 @@ var PredefinedSchemas = map[string]analytics.SchemaDefinition{
 				Type:        "count",
 				Title:       "Sending Broadcasts",
 				SQL:         "*",
-				Description: "Broadcasts queueing their emails: processing, or an A/B test sending its test or its winner. A paused broadcast and an A/B test waiting for its winner are not sending.",
+				Description: "Broadcasts that are sending, including an A/B test waiting for its winner. A paused broadcast is not sending.",
 				Filters: []analytics.MeasureFilter{
-					{SQL: valueFilter("status", broadcastSendingStatuses...)},
+					{SQL: valueFilter("status", string(BroadcastStatusSending))},
 				},
 			},
 			"count_recent": {
@@ -460,87 +497,56 @@ var PredefinedSchemas = map[string]analytics.SchemaDefinition{
 					{SQL: "created_at >= NOW() - INTERVAL '30 days'"},
 				},
 			},
-			// A broadcast's recipients are the emails its task queued, enqueued_count: the
-			// table keeps no other recipient count (an A/B test adds its winner phase to
-			// its test phase there). The task writes it once, when the broadcast is
-			// processed; until then, and for a broadcast paused, cancelled or waiting for
-			// its winner, it holds 0. Every recipient measure therefore reads processed
-			// broadcasts with a count only (broadcastRecipientsFilter): a draft's 0, or
-			// the 0 of a broadcast sent before 21.0, is not a broadcast sent to nobody.
+			// A broadcast's recipients are the contacts it was for when it started. While it
+			// is sending the count is known but the broadcast is not over, so every recipient
+			// measure reads completed broadcasts only.
 			"avg_recipients": {
 				Type:        "avg",
 				Title:       "Average Recipients",
-				SQL:         "enqueued_count",
-				Description: "Average emails queued per processed broadcast. Counted when a broadcast finishes; others are left out. Broadcasts with a count of 0, such as those sent before version 21.0, which recorded none, are left out.",
+				SQL:         "audience_total",
+				Description: "Average contacts per completed broadcast. Counted when a broadcast finishes; others are left out. Broadcasts with a count of 0, such as those sent before version 21.0, which recorded none, are left out.",
 				Filters:     broadcastRecipientsFilter,
 			},
 			"sum_recipients": {
 				Type:        "sum",
 				Title:       "Total Recipients",
-				SQL:         "enqueued_count",
-				Description: "Emails queued by processed broadcasts. Counted when a broadcast finishes; others are left out. Broadcasts with a count of 0, such as those sent before version 21.0, which recorded none, are left out.",
+				SQL:         "audience_total",
+				Description: "Contacts of the completed broadcasts. Counted when a broadcast finishes; others are left out. Broadcasts with a count of 0, such as those sent before version 21.0, which recorded none, are left out.",
 				Filters:     broadcastRecipientsFilter,
 			},
 			"max_recipients": {
 				Type:        "max",
 				Title:       "Max Recipients",
-				SQL:         "enqueued_count",
-				Description: "Most emails queued by one processed broadcast. Counted when a broadcast finishes; others are left out. Broadcasts with a count of 0, such as those sent before version 21.0, which recorded none, are left out.",
+				SQL:         "audience_total",
+				Description: "Most contacts of one completed broadcast. Counted when a broadcast finishes; others are left out. Broadcasts with a count of 0, such as those sent before version 21.0, which recorded none, are left out.",
 				Filters:     broadcastRecipientsFilter,
 			},
 			"min_recipients": {
 				Type:        "min",
 				Title:       "Min Recipients",
-				SQL:         "enqueued_count",
-				Description: "Fewest emails queued by one processed broadcast. Counted when a broadcast finishes; others are left out. Broadcasts with a count of 0, such as those sent before version 21.0, which recorded none, are left out.",
+				SQL:         "audience_total",
+				Description: "Fewest contacts of one completed broadcast. Counted when a broadcast finishes; others are left out. Broadcasts with a count of 0, such as those sent before version 21.0, which recorded none, are left out.",
 				Filters:     broadcastRecipientsFilter,
-			},
-			"test_recipients": {
-				Type:        "sum",
-				Title:       "Test Recipients",
-				SQL:         "test_phase_recipient_count",
-				Description: "Total test phase recipients",
 			},
 			"completed_broadcasts_count": {
 				Type:        "count",
 				Title:       "Completed Broadcasts",
 				SQL:         "*",
-				Description: "Broadcasts that finished queueing their emails (processed)",
-				Filters:     broadcastProcessedFilter,
+				Description: "Broadcasts whose every email has an outcome",
+				Filters:     broadcastCompletedFilter,
 			},
 			"avg_recipients_completed": {
 				Type:        "avg",
 				Title:       "Average Recipients (Completed)",
-				SQL:         "enqueued_count",
-				Description: "Average emails queued per processed broadcast. Same as avg_recipients.",
+				SQL:         "audience_total",
+				Description: "Average contacts per completed broadcast. Same as avg_recipients.",
 				Filters:     broadcastRecipientsFilter,
-			},
-			"winner_recipients": {
-				Type:        "sum",
-				Title:       "Winner Recipients",
-				SQL:         "winner_phase_recipient_count",
-				Description: "Contacts processed in the winner phase of A/B tests whose winner was sent, including any whose email failed to queue",
-				// An A/B test that ends its test phase writes the winner phase it plans;
-				// once the winner phase finishes, the count is the contacts it went
-				// through (RecipientOffset - WinnerPhaseStartOffset), queued or not.
-				Filters: []analytics.MeasureFilter{
-					{SQL: "winner_sent_at IS NOT NULL"},
-				},
-			},
-			"avg_test_recipients": {
-				Type:        "avg",
-				Title:       "Average Test Recipients",
-				SQL:         "test_phase_recipient_count",
-				Description: "Average test phase recipients per broadcast",
-				Filters: []analytics.MeasureFilter{
-					{SQL: "test_phase_recipient_count > 0"},
-				},
 			},
 			"sum_recipients_completed": {
 				Type:        "sum",
 				Title:       "Total Recipients (Completed)",
-				SQL:         "enqueued_count",
-				Description: "Emails queued by processed broadcasts. Same as sum_recipients.",
+				SQL:         "audience_total",
+				Description: "Contacts of the completed broadcasts. Same as sum_recipients.",
 				Filters:     broadcastRecipientsFilter,
 			},
 			"count_with_ab_test": {
@@ -548,8 +554,6 @@ var PredefinedSchemas = map[string]analytics.SchemaDefinition{
 				Title:       "A/B Tested Broadcasts",
 				SQL:         "*",
 				Description: "Broadcasts with A/B testing enabled, whatever their status",
-				// The switch itself: test_phase_recipient_count is written only once the
-				// test phase ends, so it misses drafts and tests still running.
 				Filters: []analytics.MeasureFilter{
 					{SQL: "(test_settings->>'enabled') = 'true'"},
 				},
@@ -558,10 +562,10 @@ var PredefinedSchemas = map[string]analytics.SchemaDefinition{
 				Type:        "count",
 				Title:       "Large Broadcasts",
 				SQL:         "*",
-				Description: "Processed broadcasts that queued more than 1000 emails. Broadcasts with a count of 0, such as those sent before version 21.0, which recorded none, are left out.",
+				Description: "Completed broadcasts for more than 1000 contacts. Broadcasts with a count of 0, such as those sent before version 21.0, which recorded none, are left out.",
 				Filters: []analytics.MeasureFilter{
-					{SQL: valueFilter("status", string(BroadcastStatusProcessed))},
-					{SQL: "enqueued_count > 1000"},
+					{SQL: valueFilter("status", string(BroadcastStatusCompleted))},
+					{SQL: "audience_total > 1000"},
 				},
 			},
 		},
@@ -659,164 +663,6 @@ var PredefinedSchemas = map[string]analytics.SchemaDefinition{
 				Title:       "Status",
 				SQL:         "status",
 				Description: "Delivery status",
-			},
-		},
-	},
-	"email_queue": {
-		Name: "email_queue",
-		Measures: map[string]analytics.MeasureDefinition{
-			"count": {
-				Type:        "count",
-				Title:       "Total Entries",
-				SQL:         "*",
-				Description: "Total queue entries",
-			},
-			"count_pending": {
-				Type:        "count",
-				Title:       "Pending",
-				SQL:         "*",
-				Description: "Emails waiting to be sent",
-				Filters: []analytics.MeasureFilter{
-					{SQL: valueFilter("status", string(EmailQueueStatusPending))},
-				},
-			},
-			"count_processing": {
-				Type:        "count",
-				Title:       "Processing",
-				SQL:         "*",
-				Description: "Emails currently being processed",
-				Filters: []analytics.MeasureFilter{
-					{SQL: valueFilter("status", string(EmailQueueStatusProcessing))},
-				},
-			},
-			"count_failed": {
-				Type:        "count",
-				Title:       "Failed",
-				SQL:         "*",
-				Description: "Emails in failed status, whether waiting for a retry or given up (see count_retryable)",
-				Filters: []analytics.MeasureFilter{
-					{SQL: valueFilter("status", string(EmailQueueStatusFailed))},
-				},
-			},
-			"count_paused": {
-				Type:        "count",
-				Title:       "Paused",
-				SQL:         "*",
-				Description: "Emails held while their broadcast is paused",
-				Filters: []analytics.MeasureFilter{
-					{SQL: valueFilter("status", string(EmailQueueStatusPaused))},
-				},
-			},
-			"count_broadcast": {
-				Type:        "count",
-				Title:       "Broadcast Emails",
-				SQL:         "*",
-				Description: "Emails from broadcasts",
-				Filters: []analytics.MeasureFilter{
-					{SQL: valueFilter("source_type", string(EmailQueueSourceBroadcast))},
-				},
-			},
-			"count_automation": {
-				Type:        "count",
-				Title:       "Automation Emails",
-				SQL:         "*",
-				Description: "Emails from automations",
-				Filters: []analytics.MeasureFilter{
-					{SQL: valueFilter("source_type", string(EmailQueueSourceAutomation))},
-				},
-			},
-			"avg_attempts": {
-				Type:        "avg",
-				Title:       "Average Attempts",
-				SQL:         "attempts",
-				Description: "Average number of send attempts",
-			},
-			"max_attempts": {
-				Type:        "max",
-				Title:       "Max Attempts",
-				SQL:         "attempts",
-				Description: "Most send attempts made so far by one email (not the retry limit)",
-			},
-			"count_retryable": {
-				Type:        "count",
-				Title:       "Retryable",
-				SQL:         "*",
-				Description: "Failed emails with a retry scheduled",
-				// A failure given up on has no retry date, whatever its attempt count: a
-				// rejection not worth repeating (a mailbox that does not exist) is given up
-				// on at its first attempt. The worker retries only rows with a date.
-				Filters: []analytics.MeasureFilter{
-					{SQL: valueFilter("status", string(EmailQueueStatusFailed))},
-					{SQL: "next_retry_at IS NOT NULL"},
-				},
-			},
-		},
-		Dimensions: map[string]analytics.DimensionDefinition{
-			"created_at": {
-				Type:        "time",
-				Title:       "Created At",
-				SQL:         "created_at",
-				Description: "When the email was queued",
-			},
-			"updated_at": {
-				Type:        "time",
-				Title:       "Updated At",
-				SQL:         "updated_at",
-				Description: "Last update timestamp",
-			},
-			"next_retry_at": {
-				Type:        "time",
-				Title:       "Next Retry At",
-				SQL:         "next_retry_at",
-				Description: "Scheduled retry time for failed emails",
-			},
-			"status": {
-				Type:        "string",
-				Title:       "Status",
-				SQL:         "status",
-				Description: "Queue entry status (pending, processing, failed, paused)",
-			},
-			"source_type": {
-				Type:        "string",
-				Title:       "Source Type",
-				SQL:         "source_type",
-				Description: "Origin type (broadcast, automation)",
-			},
-			"source_id": {
-				Type:        "string",
-				Title:       "Source ID",
-				SQL:         "source_id",
-				Description: "Broadcast or automation ID",
-			},
-			"integration_id": {
-				Type:        "string",
-				Title:       "Integration ID",
-				SQL:         "integration_id",
-				Description: "Email provider integration ID",
-			},
-			"provider_kind": {
-				Type:        "string",
-				Title:       "Provider Kind",
-				SQL:         "provider_kind",
-				Description: "Email provider type (ses, smtp, etc.)",
-			},
-			"priority": {
-				Type:        "number",
-				Title:       "Priority",
-				SQL:         "priority",
-				Description: "Queue priority (lower = higher priority)",
-			},
-			"template_id": {
-				Type:        "string",
-				Title:       "Template ID",
-				SQL:         "template_id",
-				Description: "Email template identifier",
-			},
-			"contact_email": {
-				Type:        "string",
-				Title:       "Contact Email",
-				SQL:         "contact_email",
-				Description: "Recipient email address",
 			},
 		},
 	},
@@ -931,13 +777,10 @@ var PredefinedSchemas = map[string]analytics.SchemaDefinition{
 // that owns the rows it exposes. A cube query is a read of the underlying table,
 // so it must cost the same grant as reading that table anywhere else.
 //
-// The three non-obvious ones:
+// The two non-obvious ones:
 //   - webhook_deliveries is the delivery log of the outbound webhook
 //     subscriptions, keyed by subscription_id — the same data the subscription
 //     service serves under webhook_subscriptions:read.
-//   - email_queue rows carry contact_email, template_id and the originating
-//     broadcast or automation: the outbound message log before it is sent, which
-//     is what message_history holds after.
 //   - automation_node_executions is per-node automation telemetry, keyed by
 //     automation_id.
 //
@@ -948,7 +791,6 @@ var analyticsSchemaResources = map[string]PermissionResource{
 	"contacts":                   PermissionResourceContacts,
 	"broadcasts":                 PermissionResourceBroadcasts,
 	"webhook_deliveries":         PermissionResourceWebhookSubscriptions,
-	"email_queue":                PermissionResourceMessageHistory,
 	"automation_node_executions": PermissionResourceAutomations,
 }
 

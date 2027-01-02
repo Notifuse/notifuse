@@ -7,7 +7,6 @@ package mocks
 import (
 	context "context"
 	reflect "reflect"
-	time "time"
 
 	domain "github.com/Notifuse/notifuse/internal/domain"
 	gomock "github.com/golang/mock/gomock"
@@ -153,21 +152,6 @@ func (mr *MockContactListRepositoryMockRecorder) GetOptOutsRestoredOnInsert(arg0
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetOptOutsRestoredOnInsert", reflect.TypeOf((*MockContactListRepository)(nil).GetOptOutsRestoredOnInsert), arg0, arg1, arg2, arg3)
 }
 
-// MarkContactListUnsubscribed mocks base method.
-func (m *MockContactListRepository) MarkContactListUnsubscribed(arg0 context.Context, arg1, arg2, arg3 string, arg4 time.Time) (bool, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "MarkContactListUnsubscribed", arg0, arg1, arg2, arg3, arg4)
-	ret0, _ := ret[0].(bool)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// MarkContactListUnsubscribed indicates an expected call of MarkContactListUnsubscribed.
-func (mr *MockContactListRepositoryMockRecorder) MarkContactListUnsubscribed(arg0, arg1, arg2, arg3, arg4 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkContactListUnsubscribed", reflect.TypeOf((*MockContactListRepository)(nil).MarkContactListUnsubscribed), arg0, arg1, arg2, arg3, arg4)
-}
-
 // RemoveContactFromList mocks base method.
 func (m *MockContactListRepository) RemoveContactFromList(arg0 context.Context, arg1, arg2, arg3 string) error {
 	m.ctrl.T.Helper()
@@ -180,51 +164,6 @@ func (m *MockContactListRepository) RemoveContactFromList(arg0 context.Context, 
 func (mr *MockContactListRepositoryMockRecorder) RemoveContactFromList(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RemoveContactFromList", reflect.TypeOf((*MockContactListRepository)(nil).RemoveContactFromList), arg0, arg1, arg2, arg3)
-}
-
-// RestoreUnsubscribedContactList mocks base method.
-func (m *MockContactListRepository) RestoreUnsubscribedContactList(arg0 context.Context, arg1, arg2, arg3 string, arg4 domain.ContactListStatus, arg5 time.Time) (bool, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "RestoreUnsubscribedContactList", arg0, arg1, arg2, arg3, arg4, arg5)
-	ret0, _ := ret[0].(bool)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// RestoreUnsubscribedContactList indicates an expected call of RestoreUnsubscribedContactList.
-func (mr *MockContactListRepositoryMockRecorder) RestoreUnsubscribedContactList(arg0, arg1, arg2, arg3, arg4, arg5 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RestoreUnsubscribedContactList", reflect.TypeOf((*MockContactListRepository)(nil).RestoreUnsubscribedContactList), arg0, arg1, arg2, arg3, arg4, arg5)
-}
-
-// ResubscribeContactToList mocks base method.
-func (m *MockContactListRepository) ResubscribeContactToList(arg0 context.Context, arg1 string, arg2 *domain.ContactList, arg3 bool) (bool, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ResubscribeContactToList", arg0, arg1, arg2, arg3)
-	ret0, _ := ret[0].(bool)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// ResubscribeContactToList indicates an expected call of ResubscribeContactToList.
-func (mr *MockContactListRepositoryMockRecorder) ResubscribeContactToList(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ResubscribeContactToList", reflect.TypeOf((*MockContactListRepository)(nil).ResubscribeContactToList), arg0, arg1, arg2, arg3)
-}
-
-// UnsubscribeActiveOrPendingContactList mocks base method.
-func (m *MockContactListRepository) UnsubscribeActiveOrPendingContactList(arg0 context.Context, arg1, arg2, arg3 string) (*domain.ListUnsubscription, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UnsubscribeActiveOrPendingContactList", arg0, arg1, arg2, arg3)
-	ret0, _ := ret[0].(*domain.ListUnsubscription)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// UnsubscribeActiveOrPendingContactList indicates an expected call of UnsubscribeActiveOrPendingContactList.
-func (mr *MockContactListRepositoryMockRecorder) UnsubscribeActiveOrPendingContactList(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UnsubscribeActiveOrPendingContactList", reflect.TypeOf((*MockContactListRepository)(nil).UnsubscribeActiveOrPendingContactList), arg0, arg1, arg2, arg3)
 }
 
 // UpdateContactListStatus mocks base method.

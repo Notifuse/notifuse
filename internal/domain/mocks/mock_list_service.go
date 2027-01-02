@@ -123,17 +123,17 @@ func (mr *MockListServiceMockRecorder) SubscribeToLists(arg0, arg1, arg2 interfa
 }
 
 // UnsubscribeFromLists mocks base method.
-func (m *MockListService) UnsubscribeFromLists(arg0 context.Context, arg1 *domain.UnsubscribeFromListsRequest, arg2 bool) error {
+func (m *MockListService) UnsubscribeFromLists(arg0 context.Context, arg1 *domain.UnsubscribeFromListsRequest) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UnsubscribeFromLists", arg0, arg1, arg2)
+	ret := m.ctrl.Call(m, "UnsubscribeFromLists", arg0, arg1)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // UnsubscribeFromLists indicates an expected call of UnsubscribeFromLists.
-func (mr *MockListServiceMockRecorder) UnsubscribeFromLists(arg0, arg1, arg2 interface{}) *gomock.Call {
+func (mr *MockListServiceMockRecorder) UnsubscribeFromLists(arg0, arg1 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UnsubscribeFromLists", reflect.TypeOf((*MockListService)(nil).UnsubscribeFromLists), arg0, arg1, arg2)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UnsubscribeFromLists", reflect.TypeOf((*MockListService)(nil).UnsubscribeFromLists), arg0, arg1)
 }
 
 // UpdateList mocks base method.

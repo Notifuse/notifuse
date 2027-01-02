@@ -5,140 +5,100 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/internal/domain/mocks"
-	pkgmocks "github.com/Notifuse/notifuse/pkg/mocks"
 )
 
-// A transactional send that cannot go out returns an error instead of a message
-// ID, so the caller knows to retry or alert. The email service mock only expects
-// a send where a case says so: any other send fails the test.
-func TestTransactionalNotificationService_SendNotification_NothingSent(t *testing.T) {
-	const workspaceID = "test-workspace"
-	contact := &domain.Contact{Email: "recipient@example.com"}
-	provider := domain.Integration{
-		ID:   "integration-1",
-		Name: "Test Integration",
-		Type: "email",
-		EmailProvider: domain.EmailProvider{
-			Kind:      domain.EmailProviderKindSparkPost,
-			Senders:   []domain.EmailSender{domain.NewEmailSender("test@example.com", "Test Sender")},
-			SparkPost: &domain.SparkPostSettings{EncryptedAPIKey: "encrypted-api-key"},
-		},
-	}
-
-	cases := []struct {
-		name            string
-		transactionalID string
-		integrations    []domain.Integration
-		channels        []domain.TransactionalChannel
-		sendErr         error
-		expectSend      bool
-		wantErr         string
-		wantRenderErr   bool // the caller gets the template's error, as a TemplateRenderError
+// A send that cannot go out returns an error instead of a message ID, so the caller knows to
+// correct it, and neither the contact nor the email is written. The handler reads the type of the
+// error.
+func TestSendNotificationThatCannotGoOutWritesNothing(t *testing.T) {
+	away := errors.New(`pq: relation "message_history" not found`)
+	var notFound *domain.ErrNotFound
+	var render *domain.TemplateRenderError
+	for name, tt := range map[string]struct {
+		edit    func(*notificationFixture, *domain.TransactionalNotificationSendParams)
+		wantErr string
+		wantIs  error
+		wantAs  any
 	}{
-		{
-			name:            "requested channel is not configured on the notification",
-			transactionalID: "integration-1",
-			integrations:    []domain.Integration{provider},
-			channels:        []domain.TransactionalChannel{"sms"},
-			wantErr:         "no valid channels",
+		"unknown notification": {
+			edit:    func(_ *notificationFixture, p *domain.TransactionalNotificationSendParams) { p.ID = "gone" },
+			wantErr: "failed to get notification", wantAs: &notFound,
 		},
-		{
-			name:            "no transactional provider selected",
-			transactionalID: "",
-			integrations:    []domain.Integration{provider},
-			wantErr:         "no email provider configured",
+		"requested channel not configured on the notification": {
+			edit: func(_ *notificationFixture, p *domain.TransactionalNotificationSendParams) {
+				p.Channels = []domain.TransactionalChannel{"sms"}
+			},
+			wantErr: "no valid channels",
 		},
-		{
-			name:            "selected provider was deleted",
-			transactionalID: "integration-gone",
-			integrations:    []domain.Integration{provider},
-			wantErr:         "integration with ID integration-gone not found",
+		"notification without an email channel": {
+			edit: func(f *notificationFixture, _ *domain.TransactionalNotificationSendParams) {
+				f.notification.Channels = nil
+			},
+			wantErr: "no valid channels",
 		},
-		{
-			name:            "the provider refuses the email",
-			transactionalID: "integration-1",
-			integrations:    []domain.Integration{provider},
-			sendErr:         errors.New("provider rejected the message"),
-			expectSend:      true,
-			wantErr:         "failed to send notification through any channel",
+		"no transactional provider selected": {
+			edit: func(f *notificationFixture, _ *domain.TransactionalNotificationSendParams) {
+				f.workspace.Settings.TransactionalEmailProviderID = ""
+			},
+			wantErr: "no email provider configured", wantIs: domain.ErrSendingNoProvider,
 		},
-		{
-			name:            "the template does not render with this data",
-			transactionalID: "integration-1",
-			integrations:    []domain.Integration{provider},
-			sendErr:         &domain.TemplateRenderError{Message: "template compilation failed: Liquid error: divided by 0"},
-			expectSend:      true,
-			wantErr:         "failed to send notification through any channel: template compilation failed: Liquid error: divided by 0",
-			wantRenderErr:   true,
+		"selected provider deleted": {
+			edit: func(f *notificationFixture, _ *domain.TransactionalNotificationSendParams) {
+				f.workspace.Settings.TransactionalEmailProviderID = "gone"
+			},
+			wantErr: "integration with ID gone not found",
 		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			ctrl := gomock.NewController(t)
-			transactionalRepo := mocks.NewMockTransactionalNotificationRepository(ctrl)
-			contactService := mocks.NewMockContactService(ctrl)
-			emailService := mocks.NewMockEmailServiceInterface(ctrl)
-			workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
-			log := pkgmocks.NewMockLogger(ctrl)
-			log.EXPECT().WithFields(gomock.Any()).Return(log).AnyTimes()
-			log.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(log).AnyTimes()
-			log.EXPECT().Debug(gomock.Any()).AnyTimes()
-			log.EXPECT().Info(gomock.Any()).AnyTimes()
-			log.EXPECT().Error(gomock.Any()).AnyTimes()
-
-			service := &TransactionalNotificationService{
-				transactionalRepo:  transactionalRepo,
-				messageHistoryRepo: mocks.NewMockMessageHistoryRepository(ctrl),
-				templateService:    mocks.NewMockTemplateService(ctrl),
-				contactService:     contactService,
-				emailService:       emailService,
-				logger:             log,
-				workspaceRepo:      workspaceRepo,
-				apiEndpoint:        "https://api.example.com",
-				authService:        mocks.NewMockAuthService(ctrl),
+		"chosen sender unknown, never replaced by the default one": {
+			edit: func(_ *notificationFixture, p *domain.TransactionalNotificationSendParams) {
+				p.EmailOptions.SenderID = "no-such-sender"
+			},
+			wantErr: "sender not found: no-such-sender", wantIs: domain.ErrSenderNotFound,
+		},
+		"template that does not render with this data": {
+			edit: func(f *notificationFixture, _ *domain.TransactionalNotificationSendParams) {
+				f.template.Email.Subject = "{% if %}"
+			},
+			wantErr: "failed to process subject with Liquid", wantAs: &render,
+		},
+		"key that cannot be looked up, not taken for a new one": {
+			edit: func(f *notificationFixture, p *domain.TransactionalNotificationSendParams) {
+				p.ExternalID, f.keyError = strPtr("order-42"), away
+			},
+			wantErr: "failed to check for existing message", wantIs: away,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newNotificationFixture(t)
+			params := domain.TransactionalNotificationSendParams{ID: "order", Contact: &domain.Contact{Email: "ada@example.com"}}
+			tt.edit(f, &params)
+			id, err := f.service.SendNotification(context.Background(), "ws", params)
+			require.ErrorContains(t, err, tt.wantErr)
+			if tt.wantIs != nil {
+				assert.ErrorIs(t, err, tt.wantIs)
 			}
-
-			workspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(&domain.Workspace{
-				ID:   workspaceID,
-				Name: "Test Workspace",
-				Settings: domain.WorkspaceSettings{
-					TransactionalEmailProviderID: tc.transactionalID,
-					SecretKey:                    "test-secret-key",
-				},
-				Integrations: tc.integrations,
-			}, nil)
-			transactionalRepo.EXPECT().Get(gomock.Any(), workspaceID, "welcome").Return(&domain.TransactionalNotification{
-				ID:   "welcome",
-				Name: "Welcome",
-				Channels: map[domain.TransactionalChannel]domain.ChannelTemplate{
-					domain.TransactionalChannelEmail: {TemplateID: "template-1"},
-				},
-			}, nil)
-			contactService.EXPECT().UpsertContact(gomock.Any(), workspaceID, contact).
-				Return(domain.UpsertContactOperation{Contact: contact, Email: contact.Email, Action: domain.UpsertContactOperationUpdate})
-			if tc.expectSend {
-				emailService.EXPECT().SendEmailForTemplate(gomock.Any(), gomock.Any()).Return(tc.sendErr)
+			if tt.wantAs != nil {
+				assert.ErrorAs(t, err, tt.wantAs)
 			}
-
-			systemCtx := context.WithValue(context.Background(), domain.SystemCallKey, true)
-			messageID, err := service.SendNotification(systemCtx, workspaceID, domain.TransactionalNotificationSendParams{
-				ID:       "welcome",
-				Contact:  contact,
-				Channels: tc.channels,
-			})
-
-			require.Error(t, err)
-			assert.Contains(t, err.Error(), tc.wantErr)
-			var renderErr *domain.TemplateRenderError
-			assert.Equal(t, tc.wantRenderErr, errors.As(err, &renderErr))
-			assert.Empty(t, messageID)
+			assert.Empty(t, id)
+			assert.Empty(t, f.taken)
 		})
 	}
+}
+
+func TestSendNotificationWithAnEmptyExternalIDHasNoKey(t *testing.T) {
+	f := newNotificationFixture(t)
+	f.keyError = errors.New("an empty key is not looked up")
+	params := domain.TransactionalNotificationSendParams{ID: "order", Contact: &domain.Contact{Email: "ada@example.com"}, ExternalID: strPtr("")}
+	first, err := f.service.SendNotification(context.Background(), "ws", params)
+	require.NoError(t, err)
+	second, err := f.service.SendNotification(context.Background(), "ws", params)
+	require.NoError(t, err)
+	assert.NotEqual(t, first, second)
+	require.Len(t, f.taken, 2)
+	assert.Nil(t, f.taken[0].ExternalID)
+	assert.Nil(t, f.taken[1].ExternalID)
 }

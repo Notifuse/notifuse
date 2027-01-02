@@ -22,7 +22,7 @@ func TestWorkspaceService_AddUserToWorkspace(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserSvc := mocks.NewMockUserServiceInterface(ctrl)
@@ -156,7 +156,7 @@ func TestWorkspaceService_RemoveUserFromWorkspace(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserSvc := mocks.NewMockUserServiceInterface(ctrl)
@@ -305,7 +305,7 @@ func TestWorkspaceService_TransferOwnership(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserSvc := mocks.NewMockUserServiceInterface(ctrl)
@@ -488,7 +488,7 @@ func TestWorkspaceService_GetWorkspaceMembersWithEmail(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserSvc := mocks.NewMockUserServiceInterface(ctrl)
@@ -710,7 +710,7 @@ func TestWorkspaceService_InviteMember(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserSvc := mocks.NewMockUserServiceInterface(ctrl)
@@ -1185,7 +1185,7 @@ func TestWorkspaceService_CreateAPIKey(t *testing.T) {
 		subCtrl := gomock.NewController(t)
 		defer subCtrl.Finish()
 
-		mockRepo := mocks.NewMockWorkspaceRepository(subCtrl)
+		mockRepo := newWorkspaceRepo(subCtrl)
 		mockUserRepo := mocks.NewMockUserRepository(subCtrl)
 		mockAuthSvc := mocks.NewMockAuthService(subCtrl)
 
@@ -1254,7 +1254,7 @@ func TestWorkspaceService_CreateAPIKey(t *testing.T) {
 		subCtrl := gomock.NewController(t)
 		defer subCtrl.Finish()
 
-		mockRepo := mocks.NewMockWorkspaceRepository(subCtrl)
+		mockRepo := newWorkspaceRepo(subCtrl)
 		mockUserRepo := mocks.NewMockUserRepository(subCtrl)
 		mockAuthSvc := mocks.NewMockAuthService(subCtrl)
 
@@ -1295,7 +1295,7 @@ func TestWorkspaceService_CreateAPIKey(t *testing.T) {
 		subCtrl := gomock.NewController(t)
 		defer subCtrl.Finish()
 
-		mockRepo := mocks.NewMockWorkspaceRepository(subCtrl)
+		mockRepo := newWorkspaceRepo(subCtrl)
 		mockUserRepo := mocks.NewMockUserRepository(subCtrl)
 		mockAuthSvc := mocks.NewMockAuthService(subCtrl)
 
@@ -1341,7 +1341,7 @@ func TestWorkspaceService_CreateAPIKey(t *testing.T) {
 		subCtrl := gomock.NewController(t)
 		defer subCtrl.Finish()
 
-		mockRepo := mocks.NewMockWorkspaceRepository(subCtrl)
+		mockRepo := newWorkspaceRepo(subCtrl)
 		mockUserRepo := mocks.NewMockUserRepository(subCtrl)
 		mockAuthSvc := mocks.NewMockAuthService(subCtrl)
 
@@ -1391,7 +1391,7 @@ func TestWorkspaceService_CreateAPIKey(t *testing.T) {
 		subCtrl := gomock.NewController(t)
 		defer subCtrl.Finish()
 
-		mockRepo := mocks.NewMockWorkspaceRepository(subCtrl)
+		mockRepo := newWorkspaceRepo(subCtrl)
 		mockUserRepo := mocks.NewMockUserRepository(subCtrl)
 		mockAuthSvc := mocks.NewMockAuthService(subCtrl)
 
@@ -1478,7 +1478,7 @@ func TestWorkspaceService_CreateAPIKey(t *testing.T) {
 				subCtrl := gomock.NewController(t)
 				defer subCtrl.Finish()
 
-				mockRepo := mocks.NewMockWorkspaceRepository(subCtrl)
+				mockRepo := newWorkspaceRepo(subCtrl)
 				mockUserRepo := mocks.NewMockUserRepository(subCtrl)
 				mockAuthSvc := mocks.NewMockAuthService(subCtrl)
 
@@ -1535,7 +1535,7 @@ func TestWorkspaceService_CreateAPIKey(t *testing.T) {
 		// The membership row must own its map: sharing domain.FullPermissions, or the
 		// caller's map, would let one mutation rewrite the permissions of other rows.
 		newSubService := func(subCtrl *gomock.Controller) (*WorkspaceService, *mocks.MockWorkspaceRepository, *mocks.MockUserRepository, *mocks.MockAuthService) {
-			mockRepo := mocks.NewMockWorkspaceRepository(subCtrl)
+			mockRepo := newWorkspaceRepo(subCtrl)
 			mockUserRepo := mocks.NewMockUserRepository(subCtrl)
 			mockAuthSvc := mocks.NewMockAuthService(subCtrl)
 
@@ -1634,7 +1634,7 @@ func TestWorkspaceService_CreateAPIKey(t *testing.T) {
 		subCtrl := gomock.NewController(t)
 		defer subCtrl.Finish()
 
-		mockRepo := mocks.NewMockWorkspaceRepository(subCtrl)
+		mockRepo := newWorkspaceRepo(subCtrl)
 		mockUserRepo := mocks.NewMockUserRepository(subCtrl)
 		mockAuthSvc := mocks.NewMockAuthService(subCtrl)
 
@@ -1683,7 +1683,7 @@ func TestWorkspaceService_CreateAPIKey(t *testing.T) {
 		subCtrl := gomock.NewController(t)
 		defer subCtrl.Finish()
 
-		mockRepo := mocks.NewMockWorkspaceRepository(subCtrl)
+		mockRepo := newWorkspaceRepo(subCtrl)
 		mockUserRepo := mocks.NewMockUserRepository(subCtrl)
 		mockAuthSvc := mocks.NewMockAuthService(subCtrl)
 
@@ -1727,7 +1727,7 @@ func TestWorkspaceService_CreateAPIKey(t *testing.T) {
 		subCtrl := gomock.NewController(t)
 		defer subCtrl.Finish()
 
-		mockRepo := mocks.NewMockWorkspaceRepository(subCtrl)
+		mockRepo := newWorkspaceRepo(subCtrl)
 		mockUserRepo := mocks.NewMockUserRepository(subCtrl)
 		mockAuthSvc := mocks.NewMockAuthService(subCtrl)
 
@@ -1778,7 +1778,7 @@ func TestWorkspaceService_CreateAPIKey(t *testing.T) {
 		subCtrl := gomock.NewController(t)
 		defer subCtrl.Finish()
 
-		mockRepo := mocks.NewMockWorkspaceRepository(subCtrl)
+		mockRepo := newWorkspaceRepo(subCtrl)
 		mockUserRepo := mocks.NewMockUserRepository(subCtrl)
 		mockAuthSvc := mocks.NewMockAuthService(subCtrl)
 
@@ -1831,7 +1831,7 @@ func TestWorkspaceService_GetWorkspaceMembersWithEmail_PlatformAdmins(t *testing
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockUserRepo := mocks.NewMockUserRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserSvc := mocks.NewMockUserServiceInterface(ctrl)
@@ -1909,7 +1909,7 @@ func TestWorkspaceService_InviteMember_RejectsRootEmail(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockAuthSvc := mocks.NewMockAuthService(ctrl)
 	cfg := &config.Config{RootEmail: "root@example.com"}
@@ -1948,7 +1948,7 @@ func TestWorkspaceService_GetWorkspaceMembersWithEmail_Names(t *testing.T) {
 
 	newService := func(t *testing.T, cfg *config.Config) (*WorkspaceService, *mocks.MockWorkspaceRepository, *mocks.MockUserServiceInterface, *mocks.MockAuthService) {
 		ctrl := gomock.NewController(t)
-		mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+		mockRepo := newWorkspaceRepo(ctrl)
 		mockLogger := pkgmocks.NewMockLogger(ctrl)
 		mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
 		mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
@@ -2049,7 +2049,7 @@ func TestWorkspaceService_CreateAPIKeyWith(t *testing.T) {
 		}
 		// The user and workspace repositories are mocks expecting nothing: the store
 		// callback is the only writer.
-		svc := NewWorkspaceService(mocks.NewMockWorkspaceRepository(ctrl), mocks.NewMockUserRepository(ctrl), nil,
+		svc := NewWorkspaceService(newWorkspaceRepo(ctrl), mocks.NewMockUserRepository(ctrl), nil,
 			logger.NewLoggerWithLevel("disabled"), nil, auth, nil, &config.Config{APIEndpoint: "https://api.example.com"},
 			nil, nil, nil, nil, nil, "", nil, nil, nil, provider, WorkspaceInvitationAuth{})
 		return svc, auth

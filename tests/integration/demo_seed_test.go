@@ -118,6 +118,7 @@ func TestDemoSeedOnAProductionInstance(t *testing.T) {
 		assertDemoMessageOutcomes(t, demoDB)
 		assertDemoBroadcastHistory(t, demoDB)
 		assertDemoCompanies(t, demoDB)
+		assertDemoSendingCaps(t, suite, demoDB)
 
 		// The instance's own workspace is untouched.
 		assert.Equal(t, 1, count(t, systemDB, `SELECT COUNT(*) FROM workspaces WHERE id = $1`, own.ID))
@@ -206,8 +207,34 @@ func assertDemoTemplates(t *testing.T, demoDB *sql.DB) {
 		AND NOT EXISTS (SELECT 1 FROM templates t WHERE t.id = n->'config'->>'template_id' AND t.deleted_at IS NULL)`))
 }
 
+// The demo shows a provider at its cap and the backup that took over, for both kinds of email.
+func assertDemoSendingCaps(t *testing.T, suite *testutil.IntegrationTestSuite, demoDB *sql.DB) {
+	t.Helper()
+	workspace, err := suite.ServerManager.GetApp().GetWorkspaceRepository().GetByID(context.Background(), "demo")
+	require.NoError(t, err)
+	usage := func(integrationID, since string) int64 {
+		var sent int64
+		require.NoError(t, demoDB.QueryRowContext(context.Background(), `
+			SELECT COALESCE(sum(counted_sends), 0) FROM integration_cap_buckets
+			WHERE integration_id = $1 AND bucket_start >= date_trunc('hour', NOW(), 'UTC') - $2::interval`, integrationID, since).Scan(&sent))
+		return sent
+	}
+	for _, role := range domain.SendRoles {
+		chain := workspace.SendChain(role)
+		require.Len(t, chain, 2, role)
+		main, backup := chain[0].SendingSettings(), chain[1].SendingSettings()
+		assert.Equal(t, main.Cap24h, usage(chain[0].ID, "24 hours"), "the main provider is not at its cap")
+		assert.Equal(t, main.Cap24h, usage(chain[0].ID, "3 hours"), "the cap is free again too soon")
+		assert.Less(t, usage(chain[0].ID, "31 days"), main.CapMonth, "the monthly cap is reached too")
+		assert.Positive(t, usage(chain[1].ID, "24 hours"))
+		assert.Less(t, usage(chain[1].ID, "24 hours"), backup.Cap24h)
+		assert.Less(t, usage(chain[1].ID, "31 days"), backup.CapMonth)
+	}
+}
+
 // The seeded history reads as SES reported it: nothing dated after the seed, a hard bounce or a
-// complaint sets the contact's status as ProcessWebhook does, and no newsletter reaches it after.
+// complaint blocks the address and leaves the subscriptions alone, as one reported about a real
+// email does, and no newsletter reaches it after.
 func assertDemoMessageOutcomes(t *testing.T, demoDB *sql.DB) {
 	t.Helper()
 	assert.Zero(t, scanCount(t, demoDB, `
@@ -222,14 +249,23 @@ func assertDemoMessageOutcomes(t *testing.T, demoDB *sql.DB) {
 	assert.Positive(t, scanCount(t, demoDB, `SELECT COUNT(*) FROM message_history WHERE bounced_at IS NOT NULL`), "no bounce seeded")
 	assert.Zero(t, scanCount(t, demoDB, `
 		SELECT COUNT(*) FROM message_history m
-		JOIN contact_lists cl ON cl.contact_id = m.contact_id AND cl.list_id = 'newsletter'
-		WHERE m.bounced_at IS NOT NULL AND cl.status NOT IN ('bounced', 'complained')`),
-		"a hard-bounced contact is still subscribed to the newsletter")
+		WHERE m.bounced_at IS NOT NULL AND (m.delivery_state <> 'hard_bounced' OR NOT EXISTS (
+			SELECT 1 FROM suppressions s WHERE s.address_hash = contact_opt_out_hash(m.contact_email) AND s.cause = 'hard_bounce' AND s.active))`),
+		"an address that hard-bounced is not blocked")
 	assert.Zero(t, scanCount(t, demoDB, `
 		SELECT COUNT(*) FROM message_history m
-		JOIN contact_lists cl ON cl.contact_id = m.contact_id AND cl.list_id = m.list_id
-		WHERE m.complained_at IS NOT NULL AND cl.status <> 'complained'`),
-		"a contact who complained about a newsletter is still subscribed to it")
+		WHERE m.complained_at IS NOT NULL AND (m.delivery_state <> 'complained' OR NOT EXISTS (
+			SELECT 1 FROM suppressions s WHERE s.address_hash = contact_opt_out_hash(m.contact_email) AND s.cause = 'complaint' AND s.active))`),
+		"the address of a contact who complained is not blocked")
+	assert.Zero(t, scanCount(t, demoDB, `
+		SELECT COUNT(*) FROM suppressions s
+		WHERE NOT EXISTS (SELECT 1 FROM message_history m WHERE contact_opt_out_hash(m.contact_email) = s.address_hash
+			AND CASE s.cause WHEN 'hard_bounce' THEN m.bounced_at WHEN 'complaint' THEN m.complained_at END IS NOT NULL)`),
+		"an address is blocked for something no seeded email shows")
+	assert.Zero(t, scanCount(t, demoDB, `SELECT COUNT(*) FROM contact_lists WHERE status IN ('bounced', 'complained')`),
+		"a subscription says that the address is blocked")
+	assert.Zero(t, scanCount(t, demoDB, `SELECT COUNT(*) FROM message_history WHERE sent_at IS NOT NULL AND status IS DISTINCT FROM 'sent'`),
+		"a seeded email is not shown as sent")
 	assert.Zero(t, scanCount(t, demoDB, `
 		SELECT COUNT(*) FROM message_history b
 		JOIN message_history later ON later.contact_email = b.contact_email AND later.sent_at > b.sent_at
@@ -266,8 +302,8 @@ func assertDemoBroadcastHistory(t *testing.T, demoDB *sql.DB) {
 		"an event of an email is dated before the email was sent")
 	assert.Zero(t, scanCount(t, demoDB, `
 		SELECT COUNT(*) FROM broadcasts b
-		WHERE b.enqueued_count <> (SELECT COUNT(*) FROM message_history m WHERE m.broadcast_id = b.id)`),
-		"a broadcast's enqueued_count is not its emails")
+		WHERE b.audience_total <> (SELECT COUNT(*) FROM message_history m WHERE m.broadcast_id = b.id)`),
+		"a broadcast's audience_total is not its emails")
 	assert.Zero(t, scanCount(t, demoDB, `
 		SELECT COUNT(*) FROM message_history m JOIN broadcasts b ON b.id = m.broadcast_id
 		WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements(b.test_settings->'variations') v WHERE v->>'template_id' = m.template_id)`),
@@ -289,14 +325,16 @@ func assertDemoBroadcastHistory(t *testing.T, demoDB *sql.DB) {
 	assert.Zero(t, scanCount(t, demoDB, `
 		SELECT COUNT(*) FROM broadcasts b
 		WHERE (b.test_settings->>'enabled')::boolean AND (
-			b.test_phase_recipient_count <> (SELECT COUNT(*) FROM message_history m WHERE m.broadcast_id = b.id AND m.sent_at < b.winner_sent_at)
-			OR b.winner_phase_recipient_count <> (SELECT COUNT(*) FROM message_history m WHERE m.broadcast_id = b.id AND m.sent_at >= b.winner_sent_at)
-			OR b.test_phase_recipient_count = 0 OR b.winner_phase_recipient_count = 0)`),
-		"the A/B test's phase counts are not its emails")
+			NOT EXISTS (SELECT 1 FROM message_history m WHERE m.broadcast_id = b.id AND m.sent_at < b.winner_sent_at)
+			OR NOT EXISTS (SELECT 1 FROM message_history m WHERE m.broadcast_id = b.id AND m.sent_at >= b.winner_sent_at))`),
+		"the A/B test has no email before its winner, or none after")
 	assert.Zero(t, scanCount(t, demoDB, `
 		SELECT COUNT(*) FROM broadcasts
-		WHERE NOT (test_settings->>'enabled')::boolean AND (test_phase_recipient_count <> 0 OR winner_phase_recipient_count <> 0)`),
-		"a broadcast with one template has phase counts")
+		WHERE NOT (test_settings->>'enabled')::boolean AND (winning_template IS NOT NULL OR test_sent_at IS NOT NULL OR winner_sent_at IS NOT NULL)`),
+		"a broadcast with one template shows a test")
+	assert.Zero(t, scanCount(t, demoDB, `SELECT COUNT(*) FROM broadcasts WHERE next_due_at IS NOT NULL OR status <> 'completed'`),
+		"a sample broadcast is left for the engine to send")
+	assert.Zero(t, scanCount(t, demoDB, `SELECT COUNT(*) FROM send_requests`), "the seed asks for an email")
 
 	// The contact timeline, at the moment of each event. db_created_at is the moment the seed
 	// wrote the entry, and every event of the history happened before the seed began, so an

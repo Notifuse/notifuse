@@ -14,7 +14,8 @@ import { BroadcastStatusPill } from '../../components/broadcasts/BroadcastStatus
 import { SendingProgress } from '../../components/broadcasts/SendingProgress'
 import { getRemainingTestTime } from '../../components/broadcasts/broadcastStatus'
 import { workspaceTimezone } from '../../components/broadcasts/access'
-import { scheduledInstant, useBroadcastDates } from '../../components/broadcasts/useBroadcastDates'
+import { useBroadcastDates } from '../../components/broadcasts/useBroadcastDates'
+import { useBroadcastReasons } from '../../components/broadcasts/useBroadcastReasons'
 import { toVariationMetrics, type VariationRowMetrics } from '../../components/broadcasts/variationMetrics'
 import { isNotFound, useBroadcastDetailData } from '../../components/broadcasts/detail/useBroadcastDetailData'
 
@@ -43,7 +44,8 @@ export function MobileBroadcastDetail({ workspace, permissions, broadcastId, onB
   const timezone = workspaceTimezone(workspace)
   const canReadHistory = Boolean(permissions?.message_history?.read)
   const dates = useBroadcastDates()
-  const { broadcastQuery, broadcast, started, task, statsQuery, enqueued, progress, verdict, abEnabled, testResults, variationStats } =
+  const reasons = useBroadcastReasons()
+  const { broadcastQuery, broadcast, started, statsQuery, progress, stalled, abEnabled, testResults, variationStats } =
     useBroadcastDetailData(ws, broadcastId, canReadHistory)
 
   const untracked = broadcast?.tracking_mode === 'no_tracking'
@@ -115,41 +117,31 @@ export function MobileBroadcastDetail({ workspace, permissions, broadcastId, onB
   const statusMeta = ((): string | null => {
     switch (broadcast.status) {
       case 'scheduled': {
-        const at = scheduledInstant(broadcast.schedule, timezone)
-        if (!at) return null
-        const iso = at.instant.toISOString()
-        const date = dates.date(iso, at.timezone)
-        const time = dates.time(iso, at.timezone)
-        const zone = dates.zone(iso, at.timezone)
+        if (!broadcast.scheduled_at) return null
+        const date = dates.date(broadcast.scheduled_at, timezone)
+        const time = dates.time(broadcast.scheduled_at, timezone)
+        const zone = dates.zone(broadcast.scheduled_at, timezone)
         return t`Scheduled for ${date} at ${time} ${zone}`
       }
-      case 'paused': {
-        const reason = broadcast.pause_reason
-        return reason ? t`Paused: ${reason}` : null
+      case 'completed': {
+        const at = broadcast.completed_at || broadcast.started_at
+        if (!at) return null
+        const date = dates.date(at, timezone)
+        const time = dates.time(at, timezone)
+        return t`Sent on ${date} at ${time}`
       }
-      case 'processed':
-        if (verdict?.kind !== 'sending' && (broadcast.completed_at || broadcast.started_at)) {
-          const iso = (broadcast.completed_at || broadcast.started_at)!
-          const date = dates.date(iso, timezone)
-          const time = dates.time(iso, timezone)
-          return t`Sent on ${date} at ${time}`
-        }
-        break
-      case 'testing': {
-        const duration = getRemainingTestTime(broadcast, testResults)
+      case 'sending': {
+        const duration = getRemainingTestTime(broadcast)
         if (duration) return t`Test ends in ${duration}`
-        break
+        if (!broadcast.started_at) return null
+        const since = dates.time(broadcast.started_at, timezone)
+        return t`Sending since ${since}`
       }
-      case 'processing':
-      case 'winner_selected':
-        break
       default:
         return null
     }
-    if (!broadcast.started_at) return null
-    const since = dates.time(broadcast.started_at, timezone)
-    return t`Sending since ${since}`
   })()
+  const reason = reasons.current(broadcast)
 
   const links = linksQuery.data?.link_stats ?? []
 
@@ -160,7 +152,7 @@ export function MobileBroadcastDetail({ workspace, permissions, broadcastId, onB
         <div className="flex items-start justify-between gap-2">
           <h1 data-unreset className="m-0 min-w-0 text-title font-semibold break-words text-ink">{broadcast.name}</h1>
           <span className="flex shrink-0 items-center gap-1 pt-0.5">
-            <BroadcastStatusPill broadcast={broadcast} verdict={verdict} l2Failed={stats?.total_failed} />
+            <BroadcastStatusPill broadcast={broadcast} progress={progress} />
             {abEnabled ? (
               <Pill tone="primary" dot={false}>
                 {t`A/B`}
@@ -171,21 +163,23 @@ export function MobileBroadcastDetail({ workspace, permissions, broadcastId, onB
         {statusMeta ? <p data-unreset className="m-0 text-sm text-ink-2">{statusMeta}</p> : null}
       </div>
 
-      {task?.error_message ? (
-        <div role="alert" className="rounded-lg bg-danger-bg px-3.5 py-3 text-sm text-danger-fg">
-          {task.error_message}
+      {reason ? (
+        <div
+          role="alert"
+          className={`rounded-lg px-3.5 py-3 text-sm ${broadcast.status === 'failed' ? 'bg-danger-bg text-danger-fg' : 'bg-warning-bg text-warning-fg'}`}
+        >
+          {reason}
+        </div>
+      ) : null}
+      {stalled ? (
+        <div role="alert" className="rounded-lg bg-warning-bg px-3.5 py-3 text-sm text-warning-fg">
+          {t`No email provider can send right now. The remaining emails leave as soon as one can.`}
         </div>
       ) : null}
 
-      {broadcast.status === 'processed' && enqueued && progress && verdict?.kind === 'sending' ? (
-        <section aria-label={t`Progress`} className={CARD}>
-          <SendingProgress
-            enqueuedCount={enqueued}
-            sentCount={progress.sentCount}
-            failedCount={progress.failedCount}
-            startedAt={broadcast.started_at}
-            remainingOverride={progress.inFlight}
-          />
+      {progress && (broadcast.status === 'sending' || broadcast.status === 'paused') ? (
+        <section aria-label={t`Progress`}>
+          <SendingProgress broadcast={broadcast} progress={progress} stalled={stalled} />
         </section>
       ) : null}
 

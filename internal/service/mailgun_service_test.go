@@ -1996,3 +1996,28 @@ func TestMailgunService_EnsureInboundRoute(t *testing.T) {
 		require.Error(t, err)
 	})
 }
+
+// Requirements: SEND-172.
+func TestMailgunMessageIDIsTheChosenOne(t *testing.T) {
+	document := domain.Attachment{Filename: "a.txt", Content: "aGVsbG8=", ContentType: "text/plain"}
+	for name, attachments := range map[string][]domain.Attachment{"form": nil, "with a document": {document}} {
+		for chosen, want := range map[string]string{"": "<msg1@acme.test>", "msg1@first.test": "<msg1@first.test>"} {
+			t.Run(name+" "+chosen, func(t *testing.T) {
+				ctrl := gomock.NewController(t)
+				svc, httpClient := newMailgunTestService(ctrl)
+				httpClient.EXPECT().Do(gomock.Any()).DoAndReturn(func(req *http.Request) (*http.Response, error) {
+					if err := req.ParseMultipartForm(1 << 20); !errors.Is(err, http.ErrNotMultipart) {
+						require.NoError(t, err)
+					}
+					assert.Equal(t, []string{want}, req.PostForm["h:Message-Id"])
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+				})
+				require.NoError(t, svc.SendEmail(context.Background(), domain.SendEmailProviderRequest{
+					WorkspaceID: "ws", IntegrationID: "mg", MessageID: "msg1", FromAddress: "hello@acme.test", FromName: "Acme", To: "ada@example.test",
+					Subject: "Hello", Content: "<p>Hello</p>", SMTPMessageID: chosen, EmailOptions: domain.EmailOptions{Attachments: attachments},
+					Provider: &domain.EmailProvider{Kind: domain.EmailProviderKindMailgun, Mailgun: &domain.MailgunSettings{Domain: "acme.test", APIKey: "key"}},
+				}))
+			})
+		}
+	}
+}

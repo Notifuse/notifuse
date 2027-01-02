@@ -21,7 +21,7 @@ func TestWorkspaceService_SetCompanyCustomFieldLabels(t *testing.T) {
 
 	setup := func(t *testing.T, uw *domain.UserWorkspace) (*WorkspaceService, *mocks.MockWorkspaceRepository) {
 		ctrl := gomock.NewController(t)
-		repo := mocks.NewMockWorkspaceRepository(ctrl)
+		repo := newWorkspaceRepo(ctrl)
 		auth := mocks.NewMockAuthService(ctrl)
 		auth.EXPECT().RequireCompliantRootSession(gomock.Any()).Return(nil).AnyTimes()
 		auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").Return(ctx, &domain.User{ID: "u"}, uw, nil).AnyTimes()

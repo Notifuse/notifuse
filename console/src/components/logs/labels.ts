@@ -1,5 +1,7 @@
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
+import type { NotSentCause } from '../../services/api/messages_history'
+import type { MessageStatusKey } from '../../lib/messageStatus'
 
 /** Audit categories, as `auditLogs.actions` names them. */
 export const AUDIT_CATEGORY_LABELS: Record<string, MessageDescriptor> = {
@@ -44,14 +46,12 @@ export const DELIVERY_STATUS_LABELS: Record<
 
 /** Providers and services that send webhooks to Notifuse. */
 export const WEBHOOK_SOURCE_LABELS: Record<
-  'ses' | 'postmark' | 'mailgun' | 'sparkpost' | 'mailjet' | 'smtp' | 'sendgrid' | 'supabase',
+  'ses' | 'postmark' | 'mailgun' | 'smtp' | 'sendgrid' | 'supabase',
   MessageDescriptor
 > = {
   ses: msg`Amazon SES`,
   postmark: msg`Postmark`,
   mailgun: msg`Mailgun`,
-  sparkpost: msg`SparkPost`,
-  mailjet: msg`Mailjet`,
   smtp: msg`SMTP`,
   sendgrid: msg`SendGrid`,
   supabase: msg`Supabase`
@@ -91,17 +91,7 @@ export const MESSAGE_ORIGIN_LABELS: Record<
 }
 
 /** The most advanced status of a message (lib/messageStatus). */
-export const MESSAGE_STATUS_LABELS: Record<
-  | 'failed'
-  | 'complained'
-  | 'bounced'
-  | 'unsubscribed'
-  | 'clicked'
-  | 'opened'
-  | 'delivered'
-  | 'sent',
-  MessageDescriptor
-> = {
+export const MESSAGE_STATUS_LABELS: Record<MessageStatusKey, MessageDescriptor> = {
   failed: msg`Failed`,
   complained: msg`Complaint`,
   bounced: msg`Bounced`,
@@ -109,5 +99,34 @@ export const MESSAGE_STATUS_LABELS: Record<
   clicked: msg`Clicked`,
   opened: msg`Opened`,
   delivered: msg`Delivered`,
-  sent: msg`Sent`
+  sent: msg`Sent`,
+  pending: msg`Waiting`,
+  skipped: msg`Skipped`,
+  expired: msg`Expired`,
+  cancelled: msg`Cancelled`
+}
+
+/** Why a message was not sent. */
+export const NOT_SENT_CAUSE_LABELS: Record<NotSentCause, MessageDescriptor> = {
+  unsubscribed: msg`The contact unsubscribed`,
+  hard_bounce: msg`Address blocked after a bounce`,
+  complaint: msg`Address blocked after a spam complaint`,
+  soft_bounce_block: msg`Address blocked after repeated bounces`,
+  removed_from_list: msg`The contact left the list`,
+  list_deleted: msg`The list was deleted`,
+  double_optin_pending: msg`Subscription not confirmed`,
+  contact_deleted: msg`The contact was deleted`,
+  address_changed: msg`The contact's address changed`,
+  automation_exited: msg`The contact left the automation`,
+  expired: msg`Could not be sent in time`,
+  expired_while_paused: msg`Paused for too long`,
+  broadcast_cancelled: msg`The newsletter was cancelled`,
+  build_error: msg`The email could not be built`,
+  data_feed_error: msg`The data feed failed`,
+  sender_removed: msg`The sender was removed`,
+  template_deleted: msg`The template was deleted`,
+  recipient_refused: msg`The address was refused`,
+  integration_deleted: msg`The email provider was deleted`,
+  max_attempts_exhausted: msg`Every attempt failed`,
+  provider_refused: msg`Refused by the email provider`
 }

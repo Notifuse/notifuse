@@ -24,8 +24,6 @@ func NewWebhookRegistrationService(
 	authService domain.AuthService,
 	postmarkService domain.PostmarkServiceInterface,
 	mailgunService domain.MailgunServiceInterface,
-	mailjetService domain.MailjetServiceInterface,
-	sparkPostService domain.SparkPostServiceInterface,
 	sesService domain.SESServiceInterface,
 	sendGridService domain.SendGridServiceInterface,
 	logger logger.Logger,
@@ -41,20 +39,12 @@ func NewWebhookRegistrationService(
 	}
 
 	// Register services that implement the WebhookProvider interface
-	if provider, ok := sparkPostService.(domain.WebhookProvider); ok {
-		svc.webhookProviders[domain.EmailProviderKindSparkPost] = provider
-	}
-
 	if provider, ok := postmarkService.(domain.WebhookProvider); ok {
 		svc.webhookProviders[domain.EmailProviderKindPostmark] = provider
 	}
 
 	if provider, ok := mailgunService.(domain.WebhookProvider); ok {
 		svc.webhookProviders[domain.EmailProviderKindMailgun] = provider
-	}
-
-	if provider, ok := mailjetService.(domain.WebhookProvider); ok {
-		svc.webhookProviders[domain.EmailProviderKindMailjet] = provider
 	}
 
 	if provider, ok := sesService.(domain.WebhookProvider); ok {
@@ -117,10 +107,25 @@ func (s *WebhookRegistrationService) RegisterWebhooks(
 		return nil, fmt.Errorf("webhook registration not implemented for provider: %s", emailProvider.Kind)
 	}
 
+	if topics, ok := provider.(domain.EventTopicProvider); ok {
+		topicARN, err := topics.EnsureEventTopic(ctx, config.IntegrationID, emailProvider)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.saveWebhookSecret(ctx, workspaceID, config.IntegrationID, topicARN); err != nil {
+			return nil, err
+		}
+	}
+
 	// Delegate to provider implementation with the provider configuration
 	status, err := provider.RegisterWebhooks(ctx, workspaceID, config.IntegrationID, baseURL, config.EventTypes, emailProvider)
 	if err != nil {
 		return nil, err
+	}
+	if status != nil && status.WebhookSecret != "" {
+		if err := s.saveWebhookSecret(ctx, workspaceID, config.IntegrationID, status.WebhookSecret); err != nil {
+			return nil, err
+		}
 	}
 
 	// Persist the configuration set SES sends through, so the send path can read it from
@@ -185,6 +190,21 @@ func (s *WebhookRegistrationService) RegisterWebhooks(
 	return status, nil
 }
 
+// saveWebhookSecret keeps with an integration the secret that checks its events.
+func (s *WebhookRegistrationService) saveWebhookSecret(ctx context.Context, workspaceID, integrationID, secret string) error {
+	_, err := s.workspaceRepo.Change(ctx, workspaceID, func(workspace *domain.Workspace) error {
+		integration := workspace.GetIntegrationByID(integrationID)
+		if integration == nil {
+			return fmt.Errorf("integration with ID %s not found", integrationID)
+		}
+		return integration.SetWebhookSecret(secret)
+	})
+	if err != nil {
+		return fmt.Errorf("failed to save what checks the events of the provider: %w", err)
+	}
+	return nil
+}
+
 // persistSESManagedConfigurationSet records the configuration set Notifuse manages for this
 // integration so the send path never has to discover it. Mirrors persistSESInboundTopicARN.
 func (s *WebhookRegistrationService) persistSESManagedConfigurationSet(ctx context.Context, workspaceID, integrationID, name string) error {
@@ -236,11 +256,8 @@ func (s *WebhookRegistrationService) persistSESInboundTopicARN(ctx context.Conte
 // second step is what removes the configuration set and the tenant: unregistering webhooks
 // leaves both in place because sends still resolve them, so without this an operator who
 // enabled tenant isolation would keep paying AWS for a tenant they can no longer see.
-func (s *WebhookRegistrationService) DeleteIntegrationResources(ctx context.Context, workspaceID string, integrationID string) error {
-	emailProvider, err := s.getEmailProviderConfig(ctx, workspaceID, integrationID)
-	if err != nil {
-		return fmt.Errorf("failed to get email provider configuration: %w", err)
-	}
+func (s *WebhookRegistrationService) DeleteIntegrationResources(ctx context.Context, workspaceID string, integration *domain.Integration) error {
+	emailProvider, integrationID := &integration.EmailProvider, integration.ID
 
 	provider, ok := s.webhookProviders[emailProvider.Kind]
 	if !ok {
@@ -276,11 +293,11 @@ func (s *WebhookRegistrationService) GetWebhookStatus(
 		return nil, err
 	}
 
-	// Get email provider configuration from workspace settings
-	emailProvider, err := s.getEmailProviderConfig(ctx, workspaceID, integrationID)
+	integration, err := s.getIntegration(ctx, workspaceID, integrationID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get email provider configuration: %w", err)
 	}
+	emailProvider := &integration.EmailProvider
 
 	// Get provider implementation
 	provider, ok := s.webhookProviders[emailProvider.Kind]
@@ -289,7 +306,13 @@ func (s *WebhookRegistrationService) GetWebhookStatus(
 	}
 
 	// Delegate to provider implementation with the provider configuration
-	return provider.GetWebhookStatus(ctx, workspaceID, integrationID, emailProvider)
+	status, err := provider.GetWebhookStatus(ctx, workspaceID, integrationID, emailProvider)
+	if err == nil && status != nil && integration.WebhookSecret == domain.WebhookSecretMissing {
+		// The provider may send its events, and every one of them is refused.
+		status.IsRegistered = false
+		status.Error = "The events of this provider cannot be checked yet, and are refused: register the webhooks again"
+	}
+	return status, err
 }
 
 // UnregisterWebhooks removes all webhook URLs associated with the integration.
@@ -325,17 +348,21 @@ func (s *WebhookRegistrationService) UnregisterWebhooks(
 
 // getEmailProviderConfig gets the email provider configuration from workspace settings
 func (s *WebhookRegistrationService) getEmailProviderConfig(ctx context.Context, workspaceID string, integrationID string) (*domain.EmailProvider, error) {
-	// Get workspace settings from the database
+	integration, err := s.getIntegration(ctx, workspaceID, integrationID)
+	if err != nil {
+		return nil, err
+	}
+	return &integration.EmailProvider, nil
+}
+
+func (s *WebhookRegistrationService) getIntegration(ctx context.Context, workspaceID string, integrationID string) (*domain.Integration, error) {
 	workspace, err := s.workspaceRepo.GetByID(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get workspace: %w", err)
 	}
-
-	// Find the integration by ID
 	integration := workspace.GetIntegrationByID(integrationID)
 	if integration == nil {
 		return nil, fmt.Errorf("integration with ID %s not found", integrationID)
 	}
-
-	return &integration.EmailProvider, nil
+	return integration, nil
 }

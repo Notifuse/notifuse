@@ -59,14 +59,14 @@ func TestUpdateBroadcastRequest_TrackingMode(t *testing.T) {
 	t.Run("absent keeps the stored mode", func(t *testing.T) {
 		stored := createValidBroadcast()
 		stored.TrackingMode = domain.BroadcastTrackingModeNoTracking
-		b, err := decode(t, `{`+base+`}`).Validate(&stored)
+		b, err := editBroadcast(decode(t, `{`+base+`}`), &stored)
 		require.NoError(t, err)
 		assert.Equal(t, domain.BroadcastTrackingModeNoTracking, b.TrackingMode)
 	})
 
 	t.Run("sent on a draft applies", func(t *testing.T) {
 		stored := createValidBroadcast()
-		b, err := decode(t, `{`+base+`,"tracking_mode":"no_tracking"}`).Validate(&stored)
+		b, err := editBroadcast(decode(t, `{`+base+`,"tracking_mode":"no_tracking"}`), &stored)
 		require.NoError(t, err)
 		assert.Equal(t, domain.BroadcastTrackingModeNoTracking, b.TrackingMode)
 	})
@@ -74,29 +74,14 @@ func TestUpdateBroadcastRequest_TrackingMode(t *testing.T) {
 	t.Run("inherit clears it", func(t *testing.T) {
 		stored := createValidBroadcast()
 		stored.TrackingMode = domain.BroadcastTrackingModeNoTracking
-		b, err := decode(t, `{`+base+`,"tracking_mode":"inherit"}`).Validate(&stored)
+		b, err := editBroadcast(decode(t, `{`+base+`,"tracking_mode":"inherit"}`), &stored)
 		require.NoError(t, err)
 		assert.Equal(t, "", b.TrackingMode)
 	})
 
-	t.Run("a change on a paused broadcast is refused", func(t *testing.T) {
-		stored := createValidBroadcast()
-		stored.Status = domain.BroadcastStatusPaused
-		_, err := decode(t, `{`+base+`,"tracking_mode":"no_tracking"}`).Validate(&stored)
-		assert.Error(t, err)
-	})
-
-	t.Run("resending the same mode on a paused broadcast is accepted", func(t *testing.T) {
-		stored := createValidBroadcast()
-		stored.Status = domain.BroadcastStatusPaused
-		stored.TrackingMode = domain.BroadcastTrackingModeNoTracking
-		_, err := decode(t, `{`+base+`,"tracking_mode":"no_tracking"}`).Validate(&stored)
-		assert.NoError(t, err)
-	})
-
 	t.Run("disabled is refused", func(t *testing.T) {
 		stored := createValidBroadcast()
-		_, err := decode(t, `{`+base+`,"tracking_mode":"disabled"}`).Validate(&stored)
+		_, err := editBroadcast(decode(t, `{`+base+`,"tracking_mode":"disabled"}`), &stored)
 		assert.Error(t, err)
 	})
 }

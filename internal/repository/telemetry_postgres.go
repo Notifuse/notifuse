@@ -143,7 +143,7 @@ func (r *telemetryRepository) CountContacts(ctx context.Context, db *sql.DB) (in
 
 // CountBroadcasts counts the total number of broadcasts in a workspace
 func (r *telemetryRepository) CountBroadcasts(ctx context.Context, db *sql.DB) (int, error) {
-	query := `SELECT COUNT(*) FROM broadcasts`
+	query := `SELECT COUNT(*) FROM broadcasts WHERE deleted_at IS NULL`
 	var count int
 	err := db.QueryRowContext(ctx, query).Scan(&count)
 	if err != nil {
@@ -234,7 +234,7 @@ func (r *telemetryRepository) CountBlogPosts(ctx context.Context, db *sql.DB) (i
 	return count, nil
 }
 
-// GetLastMessageAt gets the timestamp of the last message sent from the workspace
+// GetLastMessageAt returns when the last message of the workspace was created
 func (r *telemetryRepository) GetLastMessageAt(ctx context.Context, db *sql.DB) (string, error) {
 	// Use ORDER BY with LIMIT 1 to leverage the existing index (created_at DESC, id DESC)
 	// This is much faster than MAX() on large tables as it can use the index directly

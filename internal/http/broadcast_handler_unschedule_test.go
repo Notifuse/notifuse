@@ -48,15 +48,15 @@ func TestHandleUnschedule(t *testing.T) {
 		assert.Equal(t, true, body["success"])
 	})
 
-	t.Run("answers 400 with the reason when the sending has started", func(t *testing.T) {
+	t.Run("answers 409 with the status when the sending has started", func(t *testing.T) {
 		handler, service, _, ctrl := setupBroadcastHandler(t)
 		defer ctrl.Finish()
 		service.EXPECT().UnscheduleBroadcast(gomock.Any(), gomock.Any()).
-			Return(domain.NewValidationError("the broadcast has started sending: cancel it instead"))
+			Return(domain.NewInvalidStateError("broadcast", "b1", "unschedule", "sending"))
 
 		w := unschedule(handler, http.MethodPost, `{"workspace_id":"w1","id":"b1"}`)
-		assert.Equal(t, http.StatusBadRequest, w.Code)
-		assert.Equal(t, "the broadcast has started sending: cancel it instead", errorMessage(t, w))
+		assert.Equal(t, http.StatusConflict, w.Code)
+		assert.Contains(t, errorMessage(t, w), "sending")
 	})
 
 	t.Run("answers 400 without calling the service when the id is missing", func(t *testing.T) {

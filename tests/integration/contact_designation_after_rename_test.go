@@ -4,6 +4,7 @@
 package integration
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -24,6 +25,7 @@ import (
 // contact at that address, and the contact that took the old address receives nothing.
 func TestTransactionalSendByContactIDAfterRenameReachesTheCurrentAddress(t *testing.T) {
 	f := newContactIdentityFixture(t)
+	require.NoError(t, f.suite.ServerManager.StartBackgroundWorkers(context.Background()))
 	notificationID := f.transactionalNotification()
 
 	old, current := f.email("old"), f.email("current")

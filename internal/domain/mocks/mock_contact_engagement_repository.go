@@ -96,20 +96,6 @@ func (mr *MockContactEngagementRepositoryMockRecorder) Touch(arg0, arg1, arg2, a
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Touch", reflect.TypeOf((*MockContactEngagementRepository)(nil).Touch), arg0, arg1, arg2, arg3)
 }
 
-// TouchForMessage mocks base method.
-func (m *MockContactEngagementRepository) TouchForMessage(arg0 context.Context, arg1, arg2 string, arg3 time.Time) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "TouchForMessage", arg0, arg1, arg2, arg3)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// TouchForMessage indicates an expected call of TouchForMessage.
-func (mr *MockContactEngagementRepositoryMockRecorder) TouchForMessage(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TouchForMessage", reflect.TypeOf((*MockContactEngagementRepository)(nil).TouchForMessage), arg0, arg1, arg2, arg3)
-}
-
 // TouchForWebSessions mocks base method.
 func (m *MockContactEngagementRepository) TouchForWebSessions(arg0 context.Context, arg1 string, arg2 []*domain.WebSession) error {
 	m.ctrl.T.Helper()

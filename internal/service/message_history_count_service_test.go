@@ -23,7 +23,7 @@ func TestMessageHistoryService_CountMessages(t *testing.T) {
 		t.Cleanup(ctrl.Finish)
 		repo := mocks.NewMockMessageHistoryRepository(ctrl)
 		auth := mocks.NewMockAuthService(ctrl)
-		svc := NewMessageHistoryService(repo, mocks.NewMockWorkspaceRepository(ctrl), pkgmocks.NewMockLogger(ctrl), auth, nil)
+		svc := NewMessageHistoryService(repo, mocks.NewMockWorkspaceRepository(ctrl), pkgmocks.NewMockLogger(ctrl), auth)
 		return svc, repo, auth
 	}
 	as := func(auth *mocks.MockAuthService, perms domain.UserPermissions) {

@@ -63,17 +63,3 @@ func (mr *MockInboundWebhookEventServiceInterfaceMockRecorder) ProcessInboundRep
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ProcessInboundReply", reflect.TypeOf((*MockInboundWebhookEventServiceInterface)(nil).ProcessInboundReply), arg0, arg1, arg2, arg3)
 }
-
-// ProcessWebhook mocks base method.
-func (m *MockInboundWebhookEventServiceInterface) ProcessWebhook(arg0 context.Context, arg1, arg2 string, arg3 []byte) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ProcessWebhook", arg0, arg1, arg2, arg3)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// ProcessWebhook indicates an expected call of ProcessWebhook.
-func (mr *MockInboundWebhookEventServiceInterfaceMockRecorder) ProcessWebhook(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ProcessWebhook", reflect.TypeOf((*MockInboundWebhookEventServiceInterface)(nil).ProcessWebhook), arg0, arg1, arg2, arg3)
-}

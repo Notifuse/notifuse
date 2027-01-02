@@ -123,9 +123,7 @@ func TestProviderEventNamesTheContactItIsAbout(t *testing.T) {
 
 		reply := providerEvent(domain.EmailEventReply, email)
 		reply.ContactID = &first
-		inserted, err := events.StoreReplyEvent(f.ctx, f.workspaceID, reply)
-		require.NoError(t, err)
-		require.True(t, inserted)
+		require.NoError(t, events.StoreEvents(f.ctx, f.workspaceID, []*domain.InboundWebhookEvent{reply}))
 
 		named := f.eventContact(t, reply.ID)
 		require.NotNil(t, named)
@@ -134,20 +132,14 @@ func TestProviderEventNamesTheContactItIsAbout(t *testing.T) {
 		assert.Zero(t, f.eventTimeline(t, second, "email.replied", *reply.MessageID), "not the new holder of the address")
 
 		// The provider's retry of the same reply stores nothing more.
-		again := providerEvent(domain.EmailEventReply, email)
-		again.MessageID, again.ContactID = reply.MessageID, &first
-		inserted, err = events.StoreReplyEvent(f.ctx, f.workspaceID, again)
-		require.NoError(t, err)
-		assert.False(t, inserted)
+		require.NoError(t, events.StoreEvents(f.ctx, f.workspaceID, []*domain.InboundWebhookEvent{reply}))
 		assert.Equal(t, 1, f.eventTimeline(t, first, "email.replied", *reply.MessageID))
 	})
 
 	t.Run("a reply to an email that names no contact goes to the holder of its address", func(t *testing.T) {
 		id, email := f.newContact(t, "unnamed")
 		reply := providerEvent(domain.EmailEventAutoReply, email)
-		inserted, err := events.StoreReplyEvent(f.ctx, f.workspaceID, reply)
-		require.NoError(t, err)
-		require.True(t, inserted)
+		require.NoError(t, events.StoreEvents(f.ctx, f.workspaceID, []*domain.InboundWebhookEvent{reply}))
 
 		named := f.eventContact(t, reply.ID)
 		require.NotNil(t, named)
@@ -160,9 +152,7 @@ func TestProviderEventNamesTheContactItIsAbout(t *testing.T) {
 		gone := uuid.New().String()
 		reply := providerEvent(domain.EmailEventReply, email)
 		reply.ContactID = &gone
-		inserted, err := events.StoreReplyEvent(f.ctx, f.workspaceID, reply)
-		require.NoError(t, err)
-		require.True(t, inserted)
+		require.NoError(t, events.StoreEvents(f.ctx, f.workspaceID, []*domain.InboundWebhookEvent{reply}))
 
 		assert.Nil(t, f.eventContact(t, reply.ID))
 		assert.Zero(t, f.eventTimeline(t, holder, "email.replied", *reply.MessageID))

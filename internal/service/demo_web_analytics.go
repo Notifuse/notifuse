@@ -267,40 +267,39 @@ func (s *DemoService) enableDemoWebAnalytics(
 	ctx context.Context,
 	workspaceID string,
 ) ([]domain.WebFilter, error) {
-	workspace, err := s.workspaceRepo.GetByID(ctx, workspaceID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to load demo workspace: %w", err)
-	}
-
-	settings := workspace.Settings.WebAnalytics
-	if settings == nil {
-		settings = &domain.WebAnalyticsSettings{
-			BounceThresholdSeconds: domain.WebAnalyticsDefaultBounceThresholdSeconds,
-			Filters:                domain.DefaultWebFilters(),
+	var settings *domain.WebAnalyticsSettings
+	_, err := s.workspaceRepo.Change(ctx, workspaceID, func(workspace *domain.Workspace) error {
+		settings = workspace.Settings.WebAnalytics
+		if settings == nil {
+			settings = &domain.WebAnalyticsSettings{
+				BounceThresholdSeconds: domain.WebAnalyticsDefaultBounceThresholdSeconds,
+				Filters:                domain.DefaultWebFilters(),
+			}
 		}
-	}
 
-	settings.Enabled = true
-	settings.AllowedDomains = []string{"*.apple.com"}
-	settings.GeoEnabled = true
-	settings.GeoStoreCity = true
-	settings.GeoStoreRegion = true
-	settings.GeoCoordsPrecision = 2
-	settings.CustomDimensionLabels = map[string]string{
-		"custom_1": "Product line",
-		"custom_2": "Auth state",
-		"custom_3": "Experiment",
-	}
+		settings.Enabled = true
+		settings.AllowedDomains = []string{"*.apple.com"}
+		settings.GeoEnabled = true
+		settings.GeoStoreCity = true
+		settings.GeoStoreRegion = true
+		settings.GeoCoordsPrecision = 2
+		settings.CustomDimensionLabels = map[string]string{
+			"custom_1": "Product line",
+			"custom_2": "Auth state",
+			"custom_3": "Experiment",
+		}
 
-	// The defaults classify most channels; these cover the ones this demo's
-	// traffic needs and the defaults miss. The product rules then derive the
-	// product line from the landing path, which is what gives custom_1 meaning.
-	settings.Filters = append(settings.Filters, demoChannelFilters()...)
-	settings.Filters = append(settings.Filters, demoProductCategoryFilters()...)
-	settings.FiltersVersion = domain.ComputeWebFiltersVersion(settings.Filters)
+		// The defaults classify most channels; these cover the ones this demo's
+		// traffic needs and the defaults miss. The product rules then derive the
+		// product line from the landing path, which is what gives custom_1 meaning.
+		settings.Filters = append(settings.Filters, demoChannelFilters()...)
+		settings.Filters = append(settings.Filters, demoProductCategoryFilters()...)
+		settings.FiltersVersion = domain.ComputeWebFiltersVersion(settings.Filters)
 
-	workspace.Settings.WebAnalytics = settings
-	if err := s.workspaceRepo.Update(ctx, workspace); err != nil {
+		workspace.Settings.WebAnalytics = settings
+		return nil
+	})
+	if err != nil {
 		return nil, fmt.Errorf("failed to enable demo web analytics: %w", err)
 	}
 

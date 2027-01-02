@@ -21,7 +21,7 @@ import (
 // gracefulShutdownTimeout bounds the graceful shutdown that a SIGTERM starts. A container
 // runtime must wait longer than this before it kills the process: compose.yaml sets the api
 // service's stop_grace_period accordingly.
-const gracefulShutdownTimeout = 70 * time.Second
+const gracefulShutdownTimeout = 60 * time.Second
 
 // osExit is a variable to allow mocking os.Exit in tests
 var osExit = os.Exit
@@ -43,7 +43,7 @@ type shutdownWaiter interface {
 
 // shutdownTimeout is the bound runServer applies: gracefulShutdownTimeout, unless a test
 // sets it shorter. Past it runServer returns, even when the app's shutdown has not ended; it leaves 5
-// seconds beyond the app's own 65-second timeout.
+// seconds beyond the app's own 55-second timeout.
 var shutdownTimeout = gracefulShutdownTimeout
 
 // runServer contains the core server logic, extracted for testability
@@ -75,15 +75,23 @@ func runServer(cfg *config.Config, appLogger logger.Logger) error {
 			// The app closed its own server to load a new configuration (setup, system settings):
 			// Start returns as soon as its Shutdown reaches the HTTP server, which then still waits
 			// for the requests in flight and closes the databases. Exit once it has ended; the
-			// handlers bound that shutdown under shutdownTimeout. A signal meanwhile exits at once.
+			// handlers bound that shutdown under shutdownTimeout. A signal meanwhile asks for the same
+			// thing, and a second one exits at once.
 			appLogger.Info("Server stopped to load its new configuration - waiting for its shutdown to end")
 			if waiter, ok := appInstance.(shutdownWaiter); ok {
-				select {
-				case <-waiter.ShutdownDone():
-				case sig := <-shutdown:
-					appLogger.WithField("signal", sig.String()).Warn("Signal received while the shutdown for the new configuration runs - exiting now")
-				case <-time.After(shutdownTimeout):
-					appLogger.WithField("timeout", shutdownTimeout.String()).Warn("Shutdown for the new configuration did not end in time - exiting")
+				tooLate := time.After(shutdownTimeout)
+				for signals, waiting := 0, true; waiting; {
+					select {
+					case <-waiter.ShutdownDone():
+						waiting = false
+					case sig := <-shutdown:
+						signals++
+						waiting = signals < 2
+						appLogger.WithField("signal", sig.String()).Warn("Signal received while the shutdown for the new configuration runs - a second one exits now")
+					case <-tooLate:
+						appLogger.WithField("timeout", shutdownTimeout.String()).Warn("Shutdown for the new configuration did not end in time - exiting")
+						waiting = false
+					}
 				}
 			}
 			// The error still ends the process with a failure code, so that a process manager
@@ -98,10 +106,6 @@ func runServer(cfg *config.Config, appLogger logger.Logger) error {
 	case sig := <-shutdown:
 		appLogger.WithField("signal", sig.String()).Info("Shutdown signal received - starting graceful shutdown")
 		appLogger.Info("Send signal again (Ctrl+C) to force immediate shutdown")
-
-		// Configure app shutdown timeout for long-running tasks (55+ seconds)
-		// Set to 65 seconds to allow tasks to complete or save progress
-		appInstance.SetShutdownTimeout(65 * time.Second)
 
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()

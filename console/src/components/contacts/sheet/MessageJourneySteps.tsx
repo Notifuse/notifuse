@@ -2,6 +2,9 @@ import { Tooltip } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import dayjs from '../../../lib/dayjs'
 import type { MessageHistory } from '../../../services/api/messages_history'
+import { messageStatus } from '../../../lib/messageStatus'
+import { MESSAGE_STATUS_LABELS } from '../../logs/labels'
+import { useNotSentReason } from '../../logs/useNotSentReason'
 
 export interface MessageJourneyStepsProps {
   message: MessageHistory
@@ -33,11 +36,12 @@ function Badge({ tone, children }: { tone: 'red' | 'gray'; children: string }) {
 }
 
 /**
- * Delivered, Opened, Clicked as lit dots, as the contact sheet shows a message's journey. A failed
- * or bounced message shows that instead; a complaint or an unsubscribe follows the steps.
+ * Delivered, Opened, Clicked as lit dots, as the contact sheet shows a message's journey. A message
+ * that was not sent, is waiting or bounced shows that instead; a complaint or an unsubscribe follows the steps.
  */
 export function MessageJourneySteps({ message, smtp, timezone }: MessageJourneyStepsProps) {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
+  const notSentReason = useNotSentReason()
   const when = (value?: string) => (value ? dayjs(value).tz(timezone).format('lll') : '')
 
   // A complaint or an unsubscribe is shown whatever came before it, a bounce included.
@@ -48,19 +52,27 @@ export function MessageJourneySteps({ message, smtp, timezone }: MessageJourneyS
     </>
   )
 
-  const failure = message.failed_at
-    ? { label: t`Failed`, at: message.failed_at }
-    : message.bounced_at
-      ? { label: t`Bounced`, at: message.bounced_at }
-      : null
+  const { key } = messageStatus(message)
+  const unsent = key === 'pending' || key === 'skipped' || key === 'expired' || key === 'cancelled'
+  const failure: { label: string; tone: 'red' | 'gray'; reason?: string } | null =
+    unsent || key === 'failed'
+      ? {
+          label: i18n._(MESSAGE_STATUS_LABELS[key]),
+          tone: key === 'failed' || key === 'expired' ? 'red' : 'gray',
+          reason: notSentReason(message) || when(message.failed_at)
+        }
+      : message.bounced_at
+        ? { label: t`Bounced`, tone: 'red', reason: message.status_info || when(message.bounced_at) }
+        : null
+  if (failure && !failure.reason) return <Badge tone={failure.tone}>{failure.label}</Badge>
   if (failure) {
-    const reason = message.status_info || when(failure.at)
+    const reason = failure.reason
     return (
       <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
         <Tooltip title={reason} trigger={['hover', 'focus']}>
           {/* Focusable, so the reason is reachable from the keyboard too. */}
           <span tabIndex={0} className="inline-flex">
-            <Badge tone="red">{failure.label}</Badge>
+            <Badge tone={failure.tone}>{failure.label}</Badge>
             <span className="sr-only">{reason}</span>
           </span>
         </Tooltip>

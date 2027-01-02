@@ -96,6 +96,7 @@ func batchIDs(t *testing.T, repo domain.TaskRepository) map[string]bool {
 	return ids
 }
 
+// Requirements: SEND-149.
 func TestPermanentSegmentTasks_Integration(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()

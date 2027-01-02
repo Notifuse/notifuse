@@ -10,8 +10,8 @@ import (
 )
 
 // webhookBodyReadTimeout is how long a public webhook body may take to arrive.
-// Providers give up on a delivery well before this (SparkPost after 10 s,
-// Supabase hooks after a few seconds), so it never cuts one short.
+// Providers give up on a delivery well before this (Supabase hooks after a few
+// seconds), so it never cuts one short.
 const webhookBodyReadTimeout = 30 * time.Second
 
 // setWebhookBodyDeadline gives the body of a public webhook request timeout to

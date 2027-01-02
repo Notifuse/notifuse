@@ -118,17 +118,27 @@ func (f *deletionFixture) leaveTrace(t *testing.T, id, email string) {
 		uuid.New().String(), id, email)
 }
 
-// leaveAddressRows writes a queued email, a message, a provider event and a web session at an
+// leaveAddressRows writes an email that waits, a message, a provider event and a web session at an
 // address. contactID is the contact they name, or empty for rows that name none: rows from
 // before contacts had an id, a provider event stored before its contact, a send to an
-// address that has no contact.
+// address that has no contact. An email that waits always names a contact that exists, or none:
+// see leavePastAddressRows.
 func (f *deletionFixture) leaveAddressRows(t *testing.T, email, contactID string) {
 	t.Helper()
 	id := sql.NullString{String: contactID, Valid: contactID != ""}
-	f.exec(t, `INSERT INTO email_queue (id, status, priority, source_type, source_id, integration_id, provider_kind,
-			contact_email, contact_id, message_id, template_id, payload)
-		VALUES ($1, 'pending', 5, 'broadcast', 'b-1', 'i-1', 'smtp', $2, $3::uuid, $4, 'tpl-1', $5::jsonb)`,
-		uuid.New().String(), email, id, uuid.New().String(), fmt.Sprintf(`{"subject":"hi","html_content":"<p>%s</p>"}`, email))
+	waiting := uuid.New().String()
+	f.exec(t, `INSERT INTO message_history (id, contact_email, contact_id, template_id, channel, message_data, status, created_at, updated_at)
+		VALUES ($1, $2, $3::uuid, 'tpl-1', 'email', '{}', 'pending', NOW(), NOW())`, waiting, email, id)
+	f.exec(t, `INSERT INTO send_requests (id, source_kind, source_id, role, commercial, priority, contact_email, contact_id, template_id, status, eligible_at, expires_at, max_attempts)
+		VALUES ($1, 'broadcast', 'b-1', 'marketing', true, 5, $2, $3::uuid, 'tpl-1', 'queued', NOW() + INTERVAL '1 hour', NOW() + INTERVAL '1 day', 3)`, waiting, email, id)
+	f.leavePastAddressRows(t, email, contactID)
+}
+
+// leavePastAddressRows writes what leaveAddressRows does, without the email that waits. An email
+// is asked for with its contact locked, so none waits for a contact that is gone.
+func (f *deletionFixture) leavePastAddressRows(t *testing.T, email, contactID string) {
+	t.Helper()
+	id := sql.NullString{String: contactID, Valid: contactID != ""}
 	f.exec(t, `INSERT INTO message_history (id, contact_email, contact_id, template_id, template_version, channel, message_data, sent_at, created_at, updated_at)
 		VALUES ($1, $2, $3::uuid, 'tpl-1', 1, 'email', $4::jsonb, NOW(), NOW(), NOW())`,
 		uuid.New().String(), email, id, fmt.Sprintf(`{"data":{"contact":{"email":%q}}}`, email))
@@ -145,7 +155,7 @@ func (f *deletionFixture) addressRows(t *testing.T, email, contactID string) map
 	t.Helper()
 	rows := map[string]int{}
 	for table, column := range map[string]string{
-		"email_queue": "contact_email", "message_history": "contact_email",
+		"send_requests": "contact_email", "message_history": "contact_email",
 		"inbound_webhook_events": "recipient_email", "web_sessions": "contact_email",
 	} {
 		rows[table] = f.count(t, fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s = $1 AND contact_id IS NOT DISTINCT FROM NULLIF($2, '')::uuid`, table, column),
@@ -154,8 +164,8 @@ func (f *deletionFixture) addressRows(t *testing.T, email, contactID string) map
 	return rows
 }
 
-var oneRowPerAddressTable = map[string]int{"email_queue": 1, "message_history": 1, "inbound_webhook_events": 1, "web_sessions": 1}
-var noAddressRow = map[string]int{"email_queue": 0, "message_history": 0, "inbound_webhook_events": 0, "web_sessions": 0}
+var oneRowPerAddressTable = map[string]int{"send_requests": 1, "message_history": 2, "inbound_webhook_events": 1, "web_sessions": 1}
+var noAddressRow = map[string]int{"send_requests": 0, "message_history": 0, "inbound_webhook_events": 0, "web_sessions": 0}
 
 // rowsNaming returns "table (n)" for every table of the workspace whose contact_id column
 // still holds the id: the tables are read from the catalogue, so one added later is covered.
@@ -265,6 +275,19 @@ func (f *deletionFixture) hashes(t *testing.T, email string) int {
 	return countHashesFor(t, f.db, email)
 }
 
+// leaveComplaint leaves an address as a complaint does: stopped, whoever holds it.
+func (f *deletionFixture) leaveComplaint(t *testing.T, email string) {
+	t.Helper()
+	f.exec(t, `INSERT INTO address_states (address_hash) VALUES (contact_opt_out_hash($1)) ON CONFLICT DO NOTHING`, email)
+	f.exec(t, `INSERT INTO suppressions (address_hash, cause, active, suppressed_at) VALUES (contact_opt_out_hash($1), 'complaint', true, NOW())`, email)
+}
+
+// activeComplaints counts the complaints that stop an address.
+func (f *deletionFixture) activeComplaints(t *testing.T, email string) int {
+	t.Helper()
+	return f.count(t, `SELECT COUNT(*) FROM suppressions WHERE address_hash = contact_opt_out_hash($1) AND cause = 'complaint' AND active`, email)
+}
+
 // TestContactDeleteFinishesWhatItStarted covers the deletion of a contact designated by its
 // id, and every way a deletion that stopped is finished: by a new call, by id or by address,
 // and by the daily run. The states are set in SQL and by the deletion's own repository steps.
@@ -296,8 +319,11 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 		assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM webhook_deliveries WHERE event_type = 'contact.deleted' AND payload->'contact'->>'id' = $1`, id))
 		assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM webhook_deliveries WHERE event_type = 'segment.left' AND payload->>'contact_id' = $1 AND payload->>'email' = $2`, id, email),
 			"segment.left still names the address, although the contact row was gone when the membership went")
-		assert.Equal(t, 2, f.count(t, `SELECT COUNT(*) FROM message_history WHERE contact_email = 'DELETED_EMAIL' AND contact_id IS NULL AND message_data = '{}'::jsonb`),
-			"both messages are redacted in place")
+		// Two emails named the contact, and two its address alone: one of each was sent, and one waited.
+		assert.Equal(t, 4, f.count(t, `SELECT COUNT(*) FROM message_history WHERE contact_email = 'DELETED_EMAIL' AND contact_id IS NULL AND message_data = '{}'::jsonb`),
+			"every message is redacted in place")
+		assert.Equal(t, 2, f.count(t, `SELECT COUNT(*) FROM message_history WHERE status = 'skipped' AND cause = 'contact_deleted' AND sent_at IS NULL`),
+			"the emails that waited never leave")
 	})
 
 	t.Run("an id with the email its contact holds designates that contact", func(t *testing.T) {
@@ -368,13 +394,15 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 		f.leaveTrace(t, id, email)
 		request, err := f.erasure.OpenRequest(f.ctx, f.workspaceID, id, email)
 		require.NoError(t, err)
-		f.exec(t, `DELETE FROM email_queue WHERE contact_id = $1::uuid`, id)
+		scope := domain.ErasureScope{ContactID: id, Email: email, ContactAlive: true}
+		require.NoError(t, repository.NewSendingRepository(suite.ServerManager.GetApp().GetWorkspaceRepository()).EndContactEmails(f.ctx, f.workspaceID, scope))
+		require.Zero(t, f.count(t, `SELECT COUNT(*) FROM send_requests WHERE contact_id = $1::uuid`, id), "the control failed: nothing was erased yet")
 
 		f.dailyRun(t)
 
 		assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM contacts WHERE id = $1::uuid`, id))
 		assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM data_retention_erasure_queue WHERE id = $1::uuid`, request.ID))
-		assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM message_history WHERE contact_id = $1::uuid AND contact_email = $2`, id, email), "the message of a live contact is not redacted")
+		assert.Equal(t, 2, f.count(t, `SELECT COUNT(*) FROM message_history WHERE contact_id = $1::uuid AND contact_email = $2`, id, email), "the messages of a live contact are not redacted")
 		assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM contact_timeline WHERE contact_id = $1::uuid AND kind = 'contact.created' AND entity_id = 'x'`, id))
 
 		code, raw := f.delete(t, map[string]interface{}{"email": email})
@@ -499,17 +527,18 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 		assert.Equal(t, oneRowPerAddressTable, f.addressRows(t, email, id), "rows written under the old address still name the live contact")
 	})
 
-	// forget_opt_outs forgets the hashes of the address the contact holds when it is
+	// forget_opt_outs forgets the refusals of the address the contact holds when it is
 	// deleted, not those somebody else left at an address it held before.
-	t.Run("forget_opt_outs keeps the hash another contact left at an address the contact once held", func(t *testing.T) {
+	t.Run("forget_opt_outs keeps the refusals another contact left at an address the contact once held", func(t *testing.T) {
 		id, first := f.newContact(t, "forget")
 		f.exec(t, `INSERT INTO contact_lists (contact_id, list_id, status) VALUES ($1::uuid, $2, 'unsubscribed')`, id, f.listID)
 		current := "current-" + first
 		f.exec(t, `UPDATE contacts SET email = $2 WHERE id = $1::uuid`, id, current)
-		// Another contact took the first address, complained, and was deleted.
+		// Another contact took the first address, unsubscribed, complained, and was deleted.
 		otherID, _ := f.newContactAt(t, first)
-		f.exec(t, `INSERT INTO contact_lists (contact_id, list_id, status) VALUES ($1::uuid, $2, 'complained')
-			ON CONFLICT (contact_id, list_id) DO UPDATE SET status = EXCLUDED.status`, otherID, f.listID)
+		f.subscribe(t, otherID, "unsubscribed")
+		f.leaveComplaint(t, first)
+		f.leaveComplaint(t, current)
 		code, raw := f.delete(t, map[string]interface{}{"contact_id": otherID})
 		require.Equal(t, http.StatusOK, code, raw)
 		require.Equal(t, 1, f.hashes(t, first))
@@ -518,8 +547,10 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 		require.Equal(t, http.StatusOK, code, raw)
 
 		assert.Zero(t, f.hashes(t, current), "nothing is kept at the address the contact held")
-		assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM contact_opt_out_hashes WHERE email_hash = contact_opt_out_hash($1) AND status = 'complained'`, first),
-			"the complaint of the other contact is not forgotten")
+		assert.Zero(t, f.activeComplaints(t, current))
+		assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM contact_opt_out_hashes WHERE email_hash = contact_opt_out_hash($1) AND status = 'unsubscribed' AND source = 'delete'`, first),
+			"the unsubscribe of the other contact is not forgotten")
+		assert.Equal(t, 1, f.activeComplaints(t, first), "and neither is its complaint")
 	})
 
 	// Requests written before contacts had an id name an address only.
@@ -527,7 +558,7 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 		email := fmt.Sprintf("old-request-%s@example.com", strings.ToLower(uuid.New().String()[:8]))
 		f.leaveAddressRows(t, email, "")
 		orphan := uuid.New().String() // a contact id that designates nobody any more
-		f.leaveAddressRows(t, email, orphan)
+		f.leavePastAddressRows(t, email, orphan)
 		f.exec(t, `INSERT INTO webhook_deliveries (id, subscription_id, event_type, payload) VALUES ($1, 'sub-erasure', 'list.subscribed', jsonb_build_object('email', $2::text))`,
 			uuid.New().String(), email)
 		f.exec(t, `INSERT INTO data_retention_erasure_queue (email) VALUES ($1)`, email)
@@ -564,11 +595,8 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 		f.aDayLater(t, email)
 		f.dailyRun(t)
 		require.Zero(t, f.requests(t, email))
-		f.leaveAddressRows(t, email, "") // arrived once the deletion had ended
-		// Noted with the id of the contact that is gone. Only the four tables are looked
-		// at: a message is never stored for a contact that is gone, so the timeline entry
-		// this fixture's insert writes is not a state the erasure has to handle.
-		f.leaveAddressRows(t, email, id)
+		f.leaveAddressRows(t, email, "")     // arrived once the deletion had ended
+		f.leavePastAddressRows(t, email, id) // noted with the id of the contact that is gone
 
 		code, raw = f.delete(t, map[string]interface{}{"email": email})
 		require.Equal(t, http.StatusOK, code, raw)
@@ -596,13 +624,14 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 
 		workspaces := suite.ServerManager.GetApp().GetWorkspaceRepository()
 		scope := domain.ErasureScope{ContactID: id, Email: email, ContactAlive: true}
-		_, err := repository.NewEmailQueueRepository(workspaces).DeleteForContact(f.ctx, f.workspaceID, scope)
-		require.NoError(t, err)
-		require.NoError(t, repository.NewMessageHistoryRepository(workspaces).DeleteForContact(f.ctx, f.workspaceID, scope))
+		require.NoError(t, repository.NewSendingRepository(workspaces).EndContactEmails(f.ctx, f.workspaceID, scope))
 		require.NoError(t, repository.NewInboundWebhookEventRepository(workspaces).DeleteForContact(f.ctx, f.workspaceID, scope))
 		require.NoError(t, suite.ServerManager.GetApp().GetWebAnalyticsRepository().AnonymizeContact(f.ctx, f.workspaceID, scope))
 
-		assert.Equal(t, noAddressRow, f.addressRows(t, email, id), "the rows that name the contact go, whatever address they show")
+		// The messages wait for the contact row to be gone: the contact can still be written to until then.
+		assert.Equal(t, map[string]int{"send_requests": 0, "message_history": 2, "inbound_webhook_events": 0, "web_sessions": 0}, f.addressRows(t, email, id),
+			"the other rows that name the contact go, whatever address they show")
+		assert.Equal(t, 1, f.count(t, `SELECT COUNT(*) FROM message_history WHERE contact_id = $1::uuid AND status = 'skipped' AND cause = 'contact_deleted'`, id), "the email that waited never leaves")
 		assert.Equal(t, oneRowPerAddressTable, f.addressRows(t, email, ""))
 		assert.Equal(t, oneRowPerAddressTable, f.addressRows(t, email, holderID))
 	})
@@ -649,7 +678,7 @@ func TestContactDeleteFinishesWhatItStarted(t *testing.T) {
 		f.aDayLater(t, "stale-"+email)
 		runID := uuid.New().String()
 
-		retention := repository.NewDataRetentionRepository(suite.ServerManager.GetApp().GetWorkspaceRepository())
+		retention := repository.NewDataRetentionRepository(suite.ServerManager.GetApp().GetWorkspaceRepository(), repository.NewSendingRepository(suite.ServerManager.GetApp().GetWorkspaceRepository()))
 		deleted, _, err := retention.DeleteExpiredContacts(f.ctx, f.workspaceID, runID,
 			domain.ExpiredContactsQuery{EngagedBefore: time.Now()}, []string{id})
 		require.NoError(t, err)

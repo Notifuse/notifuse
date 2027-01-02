@@ -30,6 +30,7 @@ const input = (over: Partial<SummaryInput> = {}): SummaryInput => ({
   estimate: { available: true, count: 1200, counting: false, error: false },
   templates: { 'tpl-a': withLink, 'tpl-b': withoutLink },
   hasMarketingProvider: true,
+  hasTransactionalProvider: true,
   senderIds: ['s1'],
   issue: null,
   booked: false,
@@ -53,6 +54,16 @@ describe('summaryChecks', () => {
   it('errs without a list, and warns when the audience counts nobody', () => {
     expect(level(summaryChecks(input({ values: values({ list: undefined }) })), 'audience')).toBe('error')
     expect(level(summaryChecks(input({ estimate: { available: true, count: 0, counting: false, error: false } })), 'audience')).toBe('warning')
+  })
+
+  it('errs on a missing sender in a translation, unless the variant imposes its own', () => {
+    const translated = { ...withLink, translations: { fr: { email: { ...withLink.email, sender_id: 'gone' } } } } as unknown as Template
+    const check = (sender_id?: string) =>
+      summaryChecks(
+        input({ templates: { 'tpl-a': translated }, values: values({ variants: [{ variation_name: 'A', template_id: 'tpl-a', sender_id }] }) })
+      ).filter((c) => c.level === 'error').length
+    expect(check()).toBe(1)
+    expect(check('s1')).toBe(0)
   })
 
   it('errs when a variant has no template', () => {
@@ -90,6 +101,17 @@ describe('summaryChecks', () => {
     )
     expect(level(checks, 'provider')).toBe('error')
     expect(checks.find((c) => c.key === 'sender-0')).toMatchObject({ level: 'error', senderId: 'gone' })
+  })
+
+  it('errs without a transactional provider, which the server asks for too', () => {
+    expect(level(summaryChecks(input({ hasTransactionalProvider: false })), 'transactional-provider')).toBe('error')
+  })
+
+  it("errs for a template's own sender that left the integration, unless the variant has another one", () => {
+    const templates = { 'tpl-a': { ...withLink, email: { ...withLink.email, sender_id: 'gone' } } as Template }
+    expect(summaryChecks(input({ templates })).find((c) => c.key === 'sender-0')).toMatchObject({ level: 'error', senderId: 'gone' })
+    const chosen = values({ variants: [{ variation_name: 'A', template_id: 'tpl-a', sender_id: 's1' }] })
+    expect(summaryChecks(input({ templates, values: chosen })).find((c) => c.key === 'sender-0')).toBeUndefined()
   })
 
   it('adds the reason validateDraft gives, unless a line already says it', () => {
@@ -170,6 +192,6 @@ describe('SendSummary', () => {
     expect(screen.getByText('The template has no unsubscribe link (default, fr)')).toBeInTheDocument()
     expect(screen.getByText('No marketing email provider')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Configure provider' })).toHaveAttribute('href', '/console/workspace/ws1/settings/email-sending')
-    expect(screen.getByText('Variant A: sender gone no longer exists')).toBeInTheDocument()
+    expect(screen.getByText('Sender gone no longer exists. Choose another one.')).toBeInTheDocument()
   })
 })

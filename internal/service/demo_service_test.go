@@ -401,12 +401,11 @@ func TestDemoService_CreateSampleLists_Error(t *testing.T) {
 	mockContactRepo := domainmocks.NewMockContactRepository(ctrl)
 	mockAuth := domainmocks.NewMockAuthService(ctrl)
 	mockAuth.EXPECT().RequireCompliantRootSession(gomock.Any()).Return(nil).AnyTimes()
-	mockEmail := domainmocks.NewMockEmailServiceInterface(ctrl)
 	mockWorkspaceRepo := domainmocks.NewMockWorkspaceRepository(ctrl)
 	mockMessageHistoryRepo := domainmocks.NewMockMessageHistoryRepository(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 
-	listSvc := NewListService(mockListRepo, mockWorkspaceRepo, mockContactListRepo, mockContactRepo, mockMessageHistoryRepo, mockAuth, mockEmail, logger.NewLoggerWithLevel("disabled"), "https://api.test", mockCache)
+	listSvc := NewListService(mockListRepo, mockWorkspaceRepo, mockContactListRepo, mockContactRepo, mockMessageHistoryRepo, mockAuth, logger.NewLoggerWithLevel("disabled"), "https://api.test", mockCache)
 
 	svc := &DemoService{
 		logger:      logger.NewLoggerWithLevel("disabled"),
@@ -438,7 +437,6 @@ func TestDemoService_SubscribeContactsToList_Success(t *testing.T) {
 	mockContactListRepo := domainmocks.NewMockContactListRepository(ctrl)
 	mockAuth := domainmocks.NewMockAuthService(ctrl)
 	mockAuth.EXPECT().RequireCompliantRootSession(gomock.Any()).Return(nil).AnyTimes()
-	mockEmail := domainmocks.NewMockEmailServiceInterface(ctrl)
 	mockWorkspaceRepo := domainmocks.NewMockWorkspaceRepository(ctrl)
 
 	// Services
@@ -446,8 +444,8 @@ func TestDemoService_SubscribeContactsToList_Success(t *testing.T) {
 	mockInboundWebhookEventRepo := domainmocks.NewMockInboundWebhookEventRepository(ctrl)
 	mockContactTimelineRepo := domainmocks.NewMockContactTimelineRepository(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
-	contactSvc := NewContactService(mockContactRepo, mockWorkspaceRepo, mockAuth, mockMessageHistoryRepo, mockInboundWebhookEventRepo, mockContactListRepo, mockContactTimelineRepo, nil, nil, nil, nil, nil, logger.NewLoggerWithLevel("disabled"))
-	listSvc := NewListService(mockListRepo, mockWorkspaceRepo, mockContactListRepo, mockContactRepo, mockMessageHistoryRepo, mockAuth, mockEmail, logger.NewLoggerWithLevel("disabled"), "https://api.test", mockCache)
+	contactSvc := NewContactService(mockContactRepo, mockWorkspaceRepo, mockAuth, mockInboundWebhookEventRepo, mockContactListRepo, mockContactTimelineRepo, nil, nil, nil, nil, logger.NewLoggerWithLevel("disabled"))
+	listSvc := NewListService(mockListRepo, mockWorkspaceRepo, mockContactListRepo, mockContactRepo, mockMessageHistoryRepo, mockAuth, logger.NewLoggerWithLevel("disabled"), "https://api.test", mockCache)
 
 	svc := &DemoService{
 		logger:         logger.NewLoggerWithLevel("disabled"),
@@ -682,12 +680,11 @@ func TestDemoService_CreateSampleLists_Success(t *testing.T) {
 	mockContactRepo := domainmocks.NewMockContactRepository(ctrl)
 	mockAuth := domainmocks.NewMockAuthService(ctrl)
 	mockAuth.EXPECT().RequireCompliantRootSession(gomock.Any()).Return(nil).AnyTimes()
-	mockEmail := domainmocks.NewMockEmailServiceInterface(ctrl)
 	mockWorkspaceRepo := domainmocks.NewMockWorkspaceRepository(ctrl)
 	mockMessageHistoryRepo := domainmocks.NewMockMessageHistoryRepository(ctrl)
 	mockCache := pkgmocks.NewMockCache(ctrl)
 
-	listSvc := NewListService(mockListRepo, mockWorkspaceRepo, mockContactListRepo, mockContactRepo, mockMessageHistoryRepo, mockAuth, mockEmail, logger.NewLoggerWithLevel("disabled"), "https://api.test", mockCache)
+	listSvc := NewListService(mockListRepo, mockWorkspaceRepo, mockContactListRepo, mockContactRepo, mockMessageHistoryRepo, mockAuth, logger.NewLoggerWithLevel("disabled"), "https://api.test", mockCache)
 
 	svc := &DemoService{
 		logger:      logger.NewLoggerWithLevel("disabled"),
@@ -762,8 +759,6 @@ func TestDemoService_GenerateMessagesPerContact(t *testing.T) {
 			}
 			return nil
 		}).AnyTimes()
-	// The broadcasts are only given their counters here; saveSampleBroadcasts writes them.
-	mockBroadcastRepo.EXPECT().UpdateBroadcast(gomock.Any(), gomock.Any()).Times(0)
 	// Mock SetOpened and SetClicked for message_history updates (triggers timeline entries)
 	mockMessageHistoryRepo.EXPECT().SetOpened(ctx, "demo", gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	mockMessageHistoryRepo.EXPECT().SetClicked(ctx, "demo", gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
@@ -781,15 +776,8 @@ func TestDemoService_GenerateMessagesPerContact(t *testing.T) {
 	// With 60 contacts getting 2-4 messages each, expect at least 120 messages
 	assert.GreaterOrEqual(t, count, 120)
 
-	// Every broadcast has its emails as enqueued_count; only the A/B test has phase counts,
-	// which add up to them.
 	for _, b := range broadcasts {
-		assert.Equal(t, recipients[b.ID], b.EnqueuedCount, b.ID)
-		if b.ID == "bc-4" {
-			assert.Equal(t, recipients[b.ID], b.TestPhaseRecipientCount+b.WinnerPhaseRecipientCount)
-		} else {
-			assert.Zero(t, b.TestPhaseRecipientCount+b.WinnerPhaseRecipientCount, b.ID)
-		}
+		assert.Equal(t, recipients[b.ID], b.AudienceTotal, b.ID)
 	}
 }
 

@@ -654,7 +654,6 @@ func setupGapExecService(t *testing.T) (*TaskService, *mocks.MockTaskRepository,
 	repo := mocks.NewMockTaskRepository(ctrl)
 	settingRepo := mocks.NewMockSettingRepository(ctrl)
 	svc := NewTaskService(repo, settingRepo, gapTaskLogger(ctrl), nil, "http://localhost:8080")
-	svc.SetAutoExecuteImmediate(false)
 	repo.EXPECT().WithTransaction(gomock.Any(), gomock.Any()).
 		DoAndReturn(func(ctx context.Context, fn func(*sql.Tx) error) error {
 			return fn(nil)
@@ -666,7 +665,7 @@ func registerGapSendBroadcast(ctrl *gomock.Controller, svc *TaskService) *mocks.
 	proc := mocks.NewMockTaskProcessor(ctrl)
 	for _, supportedType := range getTaskTypes() {
 		proc.EXPECT().CanProcess(supportedType).
-			Return(supportedType == "send_broadcast").AnyTimes()
+			Return(supportedType == "build_segment").AnyTimes()
 	}
 	svc.RegisterProcessor(proc)
 	return proc
@@ -675,7 +674,7 @@ func registerGapSendBroadcast(ctrl *gomock.Controller, svc *TaskService) *mocks.
 func gapPendingTask() *domain.Task {
 	bid := "bc-gap"
 	return &domain.Task{
-		ID: "task-gap", WorkspaceID: "ws-gap", Type: "send_broadcast",
+		ID: "task-gap", WorkspaceID: "ws-gap", Type: "build_segment",
 		Status: domain.TaskStatusPending, MaxRuntime: 60, BroadcastID: &bid,
 	}
 }
@@ -726,7 +725,7 @@ func TestGapTask_GetTaskCarriesBroadcastID(t *testing.T) {
 
 	bid := "bc-gap-get"
 	want := &domain.Task{ID: "task-gap", WorkspaceID: "ws-gap",
-		Type: "send_broadcast", Status: domain.TaskStatusPending, BroadcastID: &bid}
+		Type: "build_segment", Status: domain.TaskStatusPending, BroadcastID: &bid}
 	repo.EXPECT().Get(gomock.Any(), "ws-gap", "task-gap").Return(want, nil)
 
 	got, err := svc.GetTask(context.Background(), "ws-gap", "task-gap")
@@ -960,65 +959,6 @@ func TestGapTask_ExecuteTaskTimeoutWriteFailure(t *testing.T) {
 	assert.ErrorIs(t, err, sentinel)
 }
 
-func TestGapTask_HandleBroadcastPausedGuards(t *testing.T) {
-	newSvc := func(t *testing.T) (*TaskService, *mocks.MockTaskRepository, *gomock.Controller) {
-		ctrl := gomock.NewController(t)
-		repo := mocks.NewMockTaskRepository(ctrl)
-		svc := NewTaskService(repo, mocks.NewMockSettingRepository(ctrl),
-			gapTaskLogger(ctrl), nil, "http://localhost:8080")
-		svc.SetAutoExecuteImmediate(false)
-		return svc, repo, ctrl
-	}
-	payload := func(data map[string]interface{}) domain.EventPayload {
-		return domain.EventPayload{Type: domain.EventBroadcastPaused, WorkspaceID: "ws-gap", Data: data}
-	}
-
-	t.Run("missing mistyped and empty broadcast ids never reach the repository", func(t *testing.T) {
-		for _, data := range []map[string]interface{}{
-			nil,
-			{},
-			{"broadcast_id": 42},
-			{"broadcast_id": ""},
-		} {
-			svc, _, ctrl := newSvc(t)
-			// No repository expectation: any call fails the controller.
-			svc.handleBroadcastPaused(context.Background(), payload(data))
-			ctrl.Finish()
-		}
-	})
-
-	t.Run("unknown broadcast leaves the task untouched", func(t *testing.T) {
-		svc, repo, ctrl := newSvc(t)
-		defer ctrl.Finish()
-		repo.EXPECT().GetTaskByBroadcastID(gomock.Any(), "ws-gap", "bc-gap").
-			Return(nil, errors.New("sql: no rows in result set"))
-		// No MarkAsPaused expectation: lookup failure must not pause anything.
-		svc.handleBroadcastPaused(context.Background(),
-			payload(map[string]interface{}{"broadcast_id": "bc-gap"}))
-	})
-
-	t.Run("pause write failure is swallowed after exactly one attempt", func(t *testing.T) {
-		svc, repo, ctrl := newSvc(t)
-		defer ctrl.Finish()
-		task := &domain.Task{ID: "task-gap", WorkspaceID: "ws-gap",
-			Type: "send_broadcast", Status: domain.TaskStatusPending}
-		repo.EXPECT().GetTaskByBroadcastID(gomock.Any(), "ws-gap", "bc-gap").Return(task, nil)
-		var pausedAt time.Time
-		repo.EXPECT().MarkAsPaused(gomock.Any(), "ws-gap", "task-gap", gomock.Any()).
-			DoAndReturn(func(_ context.Context, _, _ string, at time.Time) error {
-				pausedAt = at
-				return errors.New("pause write unavailable")
-			})
-
-		before := time.Now().UTC()
-		svc.handleBroadcastPaused(context.Background(),
-			payload(map[string]interface{}{"broadcast_id": "bc-gap"}))
-		delay := pausedAt.Sub(before)
-		assert.True(t, delay > 23*time.Hour && delay < 25*time.Hour,
-			"a pause must shelve the task for about 24h, got %v", delay)
-	})
-}
-
 func TestGapTask_ResetTaskWriteFailure(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
@@ -1074,12 +1014,11 @@ func TestGapTask_ExecutePendingTasksConflictDispatch(t *testing.T) {
 	repo := mocks.NewMockTaskRepository(ctrl)
 	settingRepo := mocks.NewMockSettingRepository(ctrl)
 	svc := NewTaskService(repo, settingRepo, gapTaskLogger(ctrl), nil, server.URL)
-	svc.SetAutoExecuteImmediate(false)
 
 	settingRepo.EXPECT().SetLastCronRun(gomock.Any()).Return(nil)
 	bid := "bc-gap-409"
 	repo.EXPECT().GetNextBatch(gomock.Any(), 1).Return([]*domain.Task{
-		{ID: "task-gap-409", WorkspaceID: "ws-gap", Type: "send_broadcast",
+		{ID: "task-gap-409", WorkspaceID: "ws-gap", Type: "build_segment",
 			Status: domain.TaskStatusPending, MaxRuntime: 60, BroadcastID: &bid},
 	}, nil)
 

@@ -216,7 +216,7 @@ func TestDKIMSigningE2E(t *testing.T) {
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastName("DKIM broadcast"),
 			testutil.WithBroadcastTemplateID(template.ID),
-			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}))
+			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}))
 		require.NoError(t, err)
 
 		resp, err := client.ScheduleBroadcast(map[string]interface{}{"workspace_id": workspace.ID, "id": broadcast.ID, "send_now": true})
@@ -224,7 +224,7 @@ func TestDKIMSigningE2E(t *testing.T) {
 		scheduleBody, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		require.Equal(t, http.StatusOK, resp.StatusCode, string(scheduleBody))
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID, []string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID, []string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		msg, err := testutil.WaitForMailpitMessageByRecipient(t, to, 15*time.Second)

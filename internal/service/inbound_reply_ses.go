@@ -2,30 +2,15 @@ package service
 
 import (
 	"context"
-	"crypto"
-	"crypto/rsa"
-	"crypto/sha1" //nolint:gosec // SNS SignatureVersion 1 mandates SHA-1; v2 (SHA-256) also supported.
-	"crypto/sha256"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 )
-
-// snsHostRe matches a legitimate Amazon SNS host for SigningCertURL / SubscribeURL, so a
-// forged message can't point us at an arbitrary host (defence in depth alongside the
-// SSRF-safe HTTP client and the signature check).
-var snsHostRe = regexp.MustCompile(`^sns\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$`)
 
 const sesInboundFetchTimeout = 10 * time.Second
 
@@ -37,8 +22,7 @@ const sesInboundFetchTimeout = 10 * time.Second
 // messages are RSA-signed, so this parser verifies the signature before trusting anything,
 // and handles the SNS SubscriptionConfirmation / UnsubscribeConfirmation control messages.
 type SESReplyParser struct {
-	httpClient *http.Client // SSRF-safe client for cert fetch + subscription confirmation
-	certCache  sync.Map     // SigningCertURL -> *rsa.PublicKey
+	snsVerifier // its client also confirms the subscription
 }
 
 // NewSESReplyParser builds the parser with an SSRF-safe HTTP client (used to fetch the SNS
@@ -47,7 +31,7 @@ func NewSESReplyParser(httpClient *http.Client) *SESReplyParser {
 	if httpClient == nil {
 		httpClient = http.DefaultClient
 	}
-	return &SESReplyParser{httpClient: httpClient}
+	return &SESReplyParser{snsVerifier: snsVerifier{httpClient: httpClient}}
 }
 
 // Source identifies the provider this parser handles.
@@ -197,116 +181,6 @@ func decodeSNSEnvelope(req *domain.InboundRequest) (*domain.SESWebhookPayload, e
 	return &env, nil
 }
 
-// verifySNSSignature validates the SNS RSA signature over the canonical string-to-sign.
-func (p *SESReplyParser) verifySNSSignature(ctx context.Context, env *domain.SESWebhookPayload) error {
-	sts, err := snsStringToSign(env)
-	if err != nil {
-		return err
-	}
-	sig, err := base64.StdEncoding.DecodeString(env.Signature)
-	if err != nil {
-		return fmt.Errorf("invalid signature encoding: %w", err)
-	}
-	pub, err := p.signingKey(ctx, env.SigningCertURL)
-	if err != nil {
-		return err
-	}
-
-	switch env.SignatureVersion {
-	case "1":
-		sum := sha1.Sum([]byte(sts)) //nolint:gosec // AWS SNS v1 mandates SHA-1.
-		err = rsa.VerifyPKCS1v15(pub, crypto.SHA1, sum[:], sig)
-	case "2":
-		sum := sha256.Sum256([]byte(sts))
-		err = rsa.VerifyPKCS1v15(pub, crypto.SHA256, sum[:], sig)
-	default:
-		return fmt.Errorf("unsupported SNS signature version %q", env.SignatureVersion)
-	}
-	if err != nil {
-		return fmt.Errorf("SNS signature verification failed: %w", err)
-	}
-	return nil
-}
-
-// snsStringToSign builds the canonical string AWS signs: each included field as
-// "Name\nValue\n", in AWS's fixed key order (which differs for control vs notification).
-func snsStringToSign(env *domain.SESWebhookPayload) (string, error) {
-	var keys []string
-	switch env.Type {
-	case "Notification":
-		keys = []string{"Message", "MessageId", "Subject", "Timestamp", "TopicArn", "Type"}
-	case "SubscriptionConfirmation", "UnsubscribeConfirmation":
-		keys = []string{"Message", "MessageId", "SubscribeURL", "Timestamp", "Token", "TopicArn", "Type"}
-	default:
-		return "", fmt.Errorf("unsupported SNS message type %q", env.Type)
-	}
-	values := map[string]string{
-		"Message":      env.Message,
-		"MessageId":    env.MessageID,
-		"Subject":      env.Subject,
-		"SubscribeURL": env.SubscribeURL,
-		"Timestamp":    env.Timestamp,
-		"Token":        env.Token,
-		"TopicArn":     env.TopicARN,
-		"Type":         env.Type,
-	}
-	var b strings.Builder
-	for _, k := range keys {
-		v := values[k]
-		// Subject is only part of the signed string when present in the message.
-		if k == "Subject" && v == "" {
-			continue
-		}
-		b.WriteString(k)
-		b.WriteByte('\n')
-		b.WriteString(v)
-		b.WriteByte('\n')
-	}
-	return b.String(), nil
-}
-
-// signingKey fetches (and caches) the RSA public key from the SNS signing certificate,
-// validating the URL is a genuine AWS SNS host first.
-func (p *SESReplyParser) signingKey(ctx context.Context, certURL string) (*rsa.PublicKey, error) {
-	if v, ok := p.certCache.Load(certURL); ok {
-		return v.(*rsa.PublicKey), nil
-	}
-	if err := validateSNSURL(certURL); err != nil {
-		return nil, fmt.Errorf("signing cert: %w", err)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, certURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := p.httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("fetch signing cert: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("signing cert fetch returned status %d", resp.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return nil, fmt.Errorf("read signing cert: %w", err)
-	}
-	block, _ := pem.Decode(body)
-	if block == nil {
-		return nil, fmt.Errorf("signing cert is not valid PEM")
-	}
-	cert, err := x509.ParseCertificate(block.Bytes)
-	if err != nil {
-		return nil, fmt.Errorf("parse signing cert: %w", err)
-	}
-	pub, ok := cert.PublicKey.(*rsa.PublicKey)
-	if !ok {
-		return nil, fmt.Errorf("signing cert public key is not RSA")
-	}
-	p.certCache.Store(certURL, pub)
-	return pub, nil
-}
-
 // confirmSubscription GETs the SNS SubscribeURL to activate the HTTPS subscription. The
 // caller MUST have verified the signature first.
 func (p *SESReplyParser) confirmSubscription(ctx context.Context, subscribeURL string) error {
@@ -324,18 +198,6 @@ func (p *SESReplyParser) confirmSubscription(ctx context.Context, subscribeURL s
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("subscribe URL returned status %d", resp.StatusCode)
-	}
-	return nil
-}
-
-// validateSNSURL ensures the URL is https and a genuine AWS SNS host.
-func validateSNSURL(raw string) error {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return fmt.Errorf("invalid URL: %w", err)
-	}
-	if u.Scheme != "https" || !snsHostRe.MatchString(u.Host) {
-		return fmt.Errorf("URL is not a valid AWS SNS host: %q", raw)
 	}
 	return nil
 }

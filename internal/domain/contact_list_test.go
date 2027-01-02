@@ -2,7 +2,6 @@ package domain_test
 
 import (
 	"database/sql"
-	"slices"
 	"testing"
 	"time"
 
@@ -192,11 +191,31 @@ func (m *contactListMockScanner) Scan(dest ...interface{}) error {
 	return nil
 }
 
-func TestOptOutContactListStatuses(t *testing.T) {
-	statuses := domain.OptOutContactListStatuses()
-	for _, status := range []domain.ContactListStatus{domain.ContactListStatusActive, domain.ContactListStatusPending, domain.ContactListStatusUnsubscribed,
-		domain.ContactListStatusBounced, domain.ContactListStatusComplained, "", "unknown"} {
-		assert.Equal(t, domain.IsOptOutContactListStatus(status), slices.Contains(statuses, status), "status %q", status)
+func TestIsOptOutContactListStatus(t *testing.T) {
+	for status, want := range map[domain.ContactListStatus]bool{
+		domain.ContactListStatusActive:       false,
+		domain.ContactListStatusPending:      false,
+		domain.ContactListStatusUnsubscribed: true,
+		domain.ContactListStatusBounced:      true,
+		domain.ContactListStatusComplained:   true,
+		"":                                   false,
+		"unknown":                            false,
+	} {
+		assert.Equal(t, want, domain.IsOptOutContactListStatus(status), "status %q", status)
+	}
+}
+
+func TestContactListStatusStored(t *testing.T) {
+	for status, want := range map[domain.ContactListStatus]domain.ContactListStatus{
+		domain.ContactListStatusActive:       domain.ContactListStatusActive,
+		domain.ContactListStatusPending:      domain.ContactListStatusPending,
+		domain.ContactListStatusUnsubscribed: domain.ContactListStatusUnsubscribed,
+		domain.ContactListStatusBounced:      domain.ContactListStatusUnsubscribed,
+		domain.ContactListStatusComplained:   domain.ContactListStatusUnsubscribed,
+		"":                                   "",
+		"unknown":                            "unknown",
+	} {
+		assert.Equal(t, want, status.Stored(), "status %q", status)
 	}
 }
 

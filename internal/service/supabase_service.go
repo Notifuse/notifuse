@@ -242,7 +242,8 @@ func (s *SupabaseService) sendTransactionalNotification(ctx context.Context, wor
 		Contact: &domain.Contact{
 			Email: toEmail,
 		},
-		Data: data,
+		Data:   data,
+		Source: domain.SendSourceAuthHook,
 	}
 
 	// Send the notification

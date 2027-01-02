@@ -68,7 +68,7 @@ func TestWorkspaceService_UpdateWorkspace_CustomDomainIsNotShared(t *testing.T) 
 		existing := existingWorkspaceForUpdate()
 		endpoint := "https://mail.brand-a.example"
 		existing.Settings.CustomEndpointURL = &endpoint
-		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(existing, nil)
+		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(existing, nil).MinTimes(1)
 		deps.repo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
 
 		_, err := svc.UpdateWorkspace(ctx, "ws1", "Old Name", settingsWith(endpoint))
@@ -86,7 +86,7 @@ func TestWorkspaceService_UpdateWorkspace_CustomDomainIsNotShared(t *testing.T) 
 		existing := existingWorkspaceForUpdate()
 		previous := "http://mail.shared.example"
 		existing.Settings.CustomEndpointURL = &previous
-		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(existing, nil)
+		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(existing, nil).MinTimes(1)
 		deps.repo.EXPECT().ListCustomEndpoints(gomock.Any()).Times(0)
 		verifier.EXPECT().VerifyDomainOwnership(gomock.Any(), "https://MAIL.shared.example/").Return(nil).Times(1)
 		deps.repo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil).Times(1)
@@ -181,7 +181,7 @@ func TestWorkspaceService_UpdateWorkspace_InstanceHostIsForAdministrators(t *tes
 		if previous != "" {
 			existing.Settings.CustomEndpointURL = &previous
 		}
-		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(existing, nil)
+		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(existing, nil).MinTimes(1)
 		return svc, deps
 	}
 

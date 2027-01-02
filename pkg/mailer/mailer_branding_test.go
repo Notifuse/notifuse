@@ -93,12 +93,10 @@ func TestSMTPMailer_SystemEmailsCarryTheBrand(t *testing.T) {
 		build := map[string]func() (*mail.Msg, error){
 			"invitation": func() (*mail.Msg, error) { return m.invitationMessage("u@example.com", "Team", "Ada", "tok", locale) },
 			"magic code": func() (*mail.Msg, error) { return m.magicCodeMessage("u@example.com", "123456", locale) },
-			"circuit": func() (*mail.Msg, error) {
-				return m.circuitBreakerAlertMessage("u@example.com", "Team", "Launch", "bounces", locale)
-			},
 			"retention": func() (*mail.Msg, error) {
 				return m.dataRetentionPendingMessage("u@example.com", "ws1", "Team", at, locale)
 			},
+			"chain down": func() (*mail.Msg, error) { return m.chainDownMessage("u@example.com", "Team", true, locale) },
 			"2FA enabled": func() (*mail.Msg, error) {
 				msg, _, err := m.securityNoticeMessage("u@example.com", SecurityNotice{Kind: SecurityNoticeTwoFactorEnabled, At: at}, locale)
 				return msg, err
@@ -168,12 +166,10 @@ func TestSMTPMailer_ABrandWithAPercentStaysWhole(t *testing.T) {
 		build := map[string]func() (*mail.Msg, error){
 			"invitation": func() (*mail.Msg, error) { return m.invitationMessage("u@example.com", "Team", "Ada", "tok", locale) },
 			"magic code": func() (*mail.Msg, error) { return m.magicCodeMessage("u@example.com", "123456", locale) },
-			"circuit": func() (*mail.Msg, error) {
-				return m.circuitBreakerAlertMessage("u@example.com", "Team", "Launch", "bounces", locale)
-			},
 			"retention": func() (*mail.Msg, error) {
 				return m.dataRetentionPendingMessage("u@example.com", "ws1", "Team", at, locale)
 			},
+			"chain down": func() (*mail.Msg, error) { return m.chainDownMessage("u@example.com", "Team", true, locale) },
 			"recovery code used": func() (*mail.Msg, error) {
 				msg, _, err := m.securityNoticeMessage("u@example.com", SecurityNotice{Kind: SecurityNoticeRecoveryCodeUsed, At: at, RecoveryCodesLeft: 3}, locale)
 				return msg, err
@@ -200,7 +196,7 @@ func TestSMTPMailer_NamesTypedByMembersAreEscapedInHTML(t *testing.T) {
 	const hostile = `<a href="https://evil.example">Verify</a>`
 	invitation, err := m.invitationMessage("u@example.com", hostile, hostile, "tok", "en")
 	require.NoError(t, err)
-	alert, err := m.circuitBreakerAlertMessage("u@example.com", hostile, hostile, hostile, "en")
+	alert, err := m.chainDownMessage("u@example.com", hostile, true, "en")
 	require.NoError(t, err)
 	for name, msg := range map[string]*mail.Msg{"invitation": invitation, "alert": alert} {
 		html := htmlPart(renderedMessage(t, msg))

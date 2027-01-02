@@ -69,17 +69,6 @@ func TestPreserveEmailProviderSecrets_KeepsStoredCredentialWhenClientSendsNone(t
 			},
 		},
 		{
-			name: "sparkpost api key",
-			existing: domain.EmailProvider{
-				Kind:      domain.EmailProviderKindSparkPost,
-				SparkPost: &domain.SparkPostSettings{EncryptedAPIKey: "stored-cipher"},
-			},
-			incoming: domain.EmailProvider{Kind: domain.EmailProviderKindSparkPost, SparkPost: &domain.SparkPostSettings{}},
-			assert: func(t *testing.T, got domain.EmailProvider) {
-				assert.Equal(t, "stored-cipher", got.SparkPost.EncryptedAPIKey)
-			},
-		},
-		{
 			name: "postmark server token",
 			existing: domain.EmailProvider{
 				Kind:     domain.EmailProviderKindPostmark,
@@ -99,18 +88,6 @@ func TestPreserveEmailProviderSecrets_KeepsStoredCredentialWhenClientSendsNone(t
 			incoming: domain.EmailProvider{Kind: domain.EmailProviderKindMailgun, Mailgun: &domain.MailgunSettings{}},
 			assert: func(t *testing.T, got domain.EmailProvider) {
 				assert.Equal(t, "stored-cipher", got.Mailgun.EncryptedAPIKey)
-			},
-		},
-		{
-			name: "mailjet api key and secret key",
-			existing: domain.EmailProvider{
-				Kind:    domain.EmailProviderKindMailjet,
-				Mailjet: &domain.MailjetSettings{EncryptedAPIKey: "stored-api", EncryptedSecretKey: "stored-secret"},
-			},
-			incoming: domain.EmailProvider{Kind: domain.EmailProviderKindMailjet, Mailjet: &domain.MailjetSettings{}},
-			assert: func(t *testing.T, got domain.EmailProvider) {
-				assert.Equal(t, "stored-api", got.Mailjet.EncryptedAPIKey)
-				assert.Equal(t, "stored-secret", got.Mailjet.EncryptedSecretKey)
 			},
 		},
 		{
@@ -234,15 +211,6 @@ func TestHydrateEmailProviderCredentials(t *testing.T) {
 			incoming: domain.EmailProvider{Kind: domain.EmailProviderKindSendGrid, SendGrid: &domain.SendGridSettings{}},
 			assert: func(t *testing.T, got domain.EmailProvider) {
 				assert.Equal(t, "stored", got.SendGrid.APIKey)
-			},
-		},
-		{
-			name:     "mailjet pair",
-			stored:   domain.EmailProvider{Kind: domain.EmailProviderKindMailjet, Mailjet: &domain.MailjetSettings{APIKey: "k", SecretKey: "s"}},
-			incoming: domain.EmailProvider{Kind: domain.EmailProviderKindMailjet, Mailjet: &domain.MailjetSettings{}},
-			assert: func(t *testing.T, got domain.EmailProvider) {
-				assert.Equal(t, "k", got.Mailjet.APIKey)
-				assert.Equal(t, "s", got.Mailjet.SecretKey)
 			},
 		},
 	}

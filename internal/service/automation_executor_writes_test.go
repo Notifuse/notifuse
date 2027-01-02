@@ -156,8 +156,8 @@ func TestAutomationExecutor_Execute_StepThatRanIsSavedWhenTheRunIsCancelled(t *t
 	}, nil)
 
 	h.expectProcessingRow(t, "x")
-	h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).
-		DoAndReturn(func(wctx context.Context, _ string, ca *domain.ContactAutomation) (bool, error) {
+	h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).
+		DoAndReturn(func(wctx context.Context, _ string, _ domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {
 			live(t, wctx)
 			assert.Equal(t, domain.ContactAutomationStatusCompleted, ca.Status)
 			return true, nil
@@ -185,8 +185,8 @@ func TestAutomationExecutor_Execute_CancelledRunStartsNoOtherStep(t *testing.T) 
 	}, &y)
 
 	h.expectProcessingRow(t, "x")
-	h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ string, ca *domain.ContactAutomation) (bool, error) {
+	h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, _ domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {
 			cancel() // the shutdown lands during X's save
 			assert.Equal(t, "y", *ca.CurrentNodeID)
 			return true, nil
@@ -225,15 +225,15 @@ func TestAutomationExecutor_Execute_FailedSaveAfterAStep(t *testing.T) {
 
 		h.expectProcessingRow(t, "x") // and no failed row: no step failed
 		gomock.InOrder(
-			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).Return(false, saveErr),
+			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).Return(false, saveErr),
 			h.repo.EXPECT().UpdateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).
 				DoAndReturn(func(_ context.Context, _ string, ne *domain.NodeExecution) error {
 					assert.Equal(t, "x", ne.NodeID)
 					assert.Equal(t, domain.NodeActionCompleted, ne.Action)
 					return nil
 				}),
-			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).
-				DoAndReturn(func(_ context.Context, _ string, ca *domain.ContactAutomation) (bool, error) {
+			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).
+				DoAndReturn(func(_ context.Context, _ string, _ domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {
 					assert.Equal(t, "y", *ca.CurrentNodeID)
 					assert.Equal(t, domain.ContactAutomationStatusActive, ca.Status)
 					assert.Equal(t, 1, ca.RetryCount)
@@ -255,10 +255,10 @@ func TestAutomationExecutor_Execute_FailedSaveAfterAStep(t *testing.T) {
 
 		h.expectProcessingRow(t, "x")
 		gomock.InOrder(
-			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).Return(false, saveErr),
+			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).Return(false, saveErr),
 			h.repo.EXPECT().UpdateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil),
-			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).
-				DoAndReturn(func(_ context.Context, _ string, ca *domain.ContactAutomation) (bool, error) {
+			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).
+				DoAndReturn(func(_ context.Context, _ string, _ domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {
 					assert.True(t, ca.ScheduledAt.Equal(resume), "scheduled %v, want %v", ca.ScheduledAt, resume)
 					return true, nil
 				}),
@@ -274,10 +274,10 @@ func TestAutomationExecutor_Execute_FailedSaveAfterAStep(t *testing.T) {
 
 		h.expectProcessingRow(t, "x")
 		gomock.InOrder(
-			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).Return(false, saveErr),
+			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).Return(false, saveErr),
 			h.repo.EXPECT().UpdateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil),
-			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).
-				DoAndReturn(func(_ context.Context, _ string, ca *domain.ContactAutomation) (bool, error) {
+			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).
+				DoAndReturn(func(_ context.Context, _ string, _ domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {
 					assert.Equal(t, domain.ContactAutomationStatusActive, ca.Status, "not stored completed with a retry time")
 					assert.Nil(t, ca.CurrentNodeID)
 					assert.NotNil(t, ca.ScheduledAt)
@@ -288,8 +288,8 @@ func TestAutomationExecutor_Execute_FailedSaveAfterAStep(t *testing.T) {
 
 		// The retry finds no current node and completes the journey.
 		gomock.InOrder(
-			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).
-				DoAndReturn(func(_ context.Context, _ string, ca *domain.ContactAutomation) (bool, error) {
+			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).
+				DoAndReturn(func(_ context.Context, _ string, _ domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {
 					assert.Equal(t, domain.ContactAutomationStatusCompleted, ca.Status)
 					return true, nil
 				}),
@@ -311,10 +311,10 @@ func TestAutomationExecutor_Execute_FailedSaveAfterAStep(t *testing.T) {
 
 		h.expectProcessingRow(t, "x")
 		gomock.InOrder(
-			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).Return(false, saveErr),
+			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).Return(false, saveErr),
 			h.repo.EXPECT().UpdateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil),
-			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).
-				DoAndReturn(func(_ context.Context, _ string, ca *domain.ContactAutomation) (bool, error) {
+			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).
+				DoAndReturn(func(_ context.Context, _ string, _ domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {
 					assert.Equal(t, domain.ContactAutomationStatusActive, ca.Status)
 					assert.Equal(t, "unsubscribed", *ca.ExitReason)
 					return true, nil
@@ -323,8 +323,8 @@ func TestAutomationExecutor_Execute_FailedSaveAfterAStep(t *testing.T) {
 		require.NoError(t, h.executor.Execute(context.Background(), writesWorkspace, h.ca))
 
 		gomock.InOrder(
-			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).
-				DoAndReturn(func(_ context.Context, _ string, ca *domain.ContactAutomation) (bool, error) {
+			h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).
+				DoAndReturn(func(_ context.Context, _ string, _ domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {
 					assert.Equal(t, domain.ContactAutomationStatusExited, ca.Status)
 					assert.Equal(t, "unsubscribed", *ca.ExitReason)
 					return true, nil
@@ -346,14 +346,14 @@ func TestAutomationExecutor_Execute_FailedSaveAfterAStep(t *testing.T) {
 func TestAutomationExecutor_EndsCountedOnlyWhenTheRowChanged(t *testing.T) {
 	ends := map[string]func(e *AutomationExecutor, ca *domain.ContactAutomation) error{
 		"completed": func(e *AutomationExecutor, ca *domain.ContactAutomation) error {
-			return e.markAsCompleted(context.Background(), writesWorkspace, ca, "completed")
+			return e.markAsCompleted(context.Background(), writesWorkspace, positionOf(ca), ca, "completed")
 		},
 		"exited": func(e *AutomationExecutor, ca *domain.ContactAutomation) error {
-			return e.markAsExited(context.Background(), writesWorkspace, ca, "automation_node_deleted")
+			return e.markAsExited(context.Background(), writesWorkspace, positionOf(ca), ca, "automation_node_deleted")
 		},
 		"failed": func(e *AutomationExecutor, ca *domain.ContactAutomation) error {
 			ca.RetryCount = ca.MaxRetries - 1
-			return e.handleError(context.Background(), writesWorkspace, ca, nil, errors.New("boom"), "node execution failed")
+			return e.handleError(context.Background(), writesWorkspace, positionOf(ca), ca, nil, errors.New("boom"), "node execution failed")
 		},
 	}
 	for stat, end := range ends {
@@ -371,7 +371,7 @@ func TestAutomationExecutor_EndsCountedOnlyWhenTheRowChanged(t *testing.T) {
 				ca := &domain.ContactAutomation{ID: "ca1", AutomationID: "auto1", CurrentNodeID: &x, Status: domain.ContactAutomationStatusActive, MaxRetries: 3}
 
 				repo.EXPECT().CreateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil).AnyTimes()
-				repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).Return(updated, nil)
+				repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).Return(updated, nil)
 				times := 0
 				if updated {
 					times = 1
@@ -427,8 +427,8 @@ func TestAutomationExecutor_Execute_FailedSaveOnACancelledRun(t *testing.T) {
 
 	h.expectProcessingRow(t, "x")
 	gomock.InOrder(
-		h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).
-			DoAndReturn(func(wctx context.Context, _ string, _ *domain.ContactAutomation) (bool, error) {
+		h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).
+			DoAndReturn(func(wctx context.Context, _ string, _ domain.JourneyPosition, _ *domain.ContactAutomation) (bool, error) {
 				live(t, wctx)
 				return false, errors.New("db down")
 			}),
@@ -438,8 +438,8 @@ func TestAutomationExecutor_Execute_FailedSaveOnACancelledRun(t *testing.T) {
 				assert.Equal(t, domain.NodeActionCompleted, ne.Action)
 				return nil
 			}),
-		h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).
-			DoAndReturn(func(wctx context.Context, _ string, ca *domain.ContactAutomation) (bool, error) {
+		h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).
+			DoAndReturn(func(wctx context.Context, _ string, _ domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {
 				live(t, wctx)
 				assert.Equal(t, "y", *ca.CurrentNodeID)
 				assert.Equal(t, 1, ca.RetryCount)
@@ -465,7 +465,7 @@ func TestAutomationExecutor_Execute_FailedAttemptRecordsTheStepType(t *testing.T
 			failure = ne
 			return nil
 		})
-	h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).Return(true, nil)
+	h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).Return(true, nil)
 
 	require.NoError(t, h.executor.Execute(context.Background(), writesWorkspace, h.ca))
 	require.NotNil(t, failure)
@@ -524,7 +524,7 @@ func TestAutomationExecutor_Execute_RunsOnTheContactItsIDDesignates(t *testing.T
 	repo.EXPECT().GetNodeExecutions(gomock.Any(), writesWorkspace, "ca1").Return(nil, nil).AnyTimes()
 	repo.EXPECT().CreateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil).AnyTimes()
 	repo.EXPECT().UpdateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil).AnyTimes()
-	repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any()).Return(true, nil).AnyTimes()
+	repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).Return(true, nil).AnyTimes()
 	repo.EXPECT().IncrementAutomationStat(gomock.Any(), writesWorkspace, "auto1", gomock.Any()).Return(nil).AnyTimes()
 	var ends []*domain.ContactTimelineEntry
 	timeline.EXPECT().Create(gomock.Any(), writesWorkspace, gomock.Any()).
@@ -544,4 +544,76 @@ func TestAutomationExecutor_Execute_RunsOnTheContactItsIDDesignates(t *testing.T
 	for _, entry := range ends {
 		assert.Equal(t, contactID, entry.ContactID)
 	}
+}
+
+// positionOf is where a run finds ca before it changes it.
+func positionOf(ca *domain.ContactAutomation) *domain.JourneyPosition {
+	return &domain.JourneyPosition{NodeID: ca.CurrentNodeID, ScheduledAt: ca.ScheduledAt}
+}
+
+// Each write of a run requires the journey to be where the run left it: first the token of the
+// renewed claim, then the time the database stored for the write before.
+func TestAutomationExecutor_ProcessBatch_EachWriteRequiresThePreviousPosition(t *testing.T) {
+	y := "y"
+	h := newWritesHarness(t, func(context.Context, NodeExecutionParams) (*NodeExecutionResult, error) {
+		return &NodeExecutionResult{NextNodeID: &y, Status: domain.ContactAutomationStatusActive}, nil
+	}, &y)
+	claimed := time.Date(2026, 12, 28, 8, 0, 0, 0, time.UTC)
+	renewed, stored := claimed.Add(time.Minute), claimed.Add(2*time.Minute)
+	h.ca.ScheduledAt = &claimed
+	h.repo.EXPECT().ClaimScheduledContactAutomationsGlobal(gomock.Any(), 50, inTickResumeLease).
+		Return([]*domain.ContactAutomationWithWorkspace{{WorkspaceID: writesWorkspace, ContactAutomation: *h.ca}}, nil)
+	h.repo.EXPECT().RenewContactAutomationClaim(gomock.Any(), writesWorkspace, "ca1", claimed, inTickResumeLease).Return(renewed, true, nil)
+	h.repo.EXPECT().CreateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil).Times(2)
+	h.repo.EXPECT().UpdateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil).Times(2)
+
+	var positions []domain.JourneyPosition
+	h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, from domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {
+			positions = append(positions, from)
+			ca.ScheduledAt = &stored
+			return true, nil
+		}).Times(2)
+
+	processed, err := h.executor.ProcessBatch(context.Background(), 50)
+	require.NoError(t, err)
+	assert.Equal(t, 1, processed)
+	require.Len(t, positions, 2)
+	assert.Equal(t, "x", *positions[0].NodeID)
+	assert.Equal(t, renewed, *positions[0].ScheduledAt)
+	assert.Equal(t, "y", *positions[1].NodeID)
+	assert.Equal(t, stored, *positions[1].ScheduledAt)
+}
+
+// A failed attempt of a run that no longer holds the journey leaves no trace: another instance
+// runs the step.
+func TestAutomationExecutor_Execute_FailureAfterTheJourneyMovedWritesNothing(t *testing.T) {
+	h := newWritesHarness(t, func(context.Context, NodeExecutionParams) (*NodeExecutionResult, error) {
+		return nil, errors.New("boom")
+	}, nil)
+	h.expectProcessingRow(t, "x")
+	h.repo.EXPECT().UpdateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil)
+	h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).Return(false, nil)
+	// No failed entry, no stat.
+
+	require.NoError(t, h.executor.Execute(context.Background(), writesWorkspace, h.ca))
+}
+
+// The save of a last delay can take longer than the delay: the tick ends there, and the next one
+// completes the journey.
+func TestLastDelayEndedDuringItsSaveStopsTheTick(t *testing.T) {
+	h := newWritesHarness(t, func(context.Context, NodeExecutionParams) (*NodeExecutionResult, error) {
+		resume := time.Now().UTC().Add(20 * time.Millisecond)
+		return &NodeExecutionResult{Status: domain.ContactAutomationStatusActive, ScheduledAt: &resume}, nil
+	}, nil)
+	h.expectProcessingRow(t, "x")
+	h.repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), writesWorkspace, gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, _ domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {
+			assert.Equal(t, domain.ContactAutomationStatusActive, ca.Status)
+			assert.Nil(t, ca.CurrentNodeID)
+			time.Sleep(time.Until(*ca.ScheduledAt) + 5*time.Millisecond)
+			return true, nil
+		})
+	h.repo.EXPECT().UpdateNodeExecution(gomock.Any(), writesWorkspace, gomock.Any()).Return(nil)
+	require.NoError(t, h.executor.Execute(context.Background(), writesWorkspace, h.ca))
 }

@@ -83,7 +83,9 @@ export default function SendTemplateModal({
   const emailIntegrations = React.useMemo(
     () =>
       workspace?.integrations?.filter(
-        (integration) => integration.type === 'email' && integration.email_provider?.kind
+        (integration) =>
+          integration.type === 'email' &&
+          integration.email_provider?.kind
       ) || [],
     [workspace?.integrations]
   )

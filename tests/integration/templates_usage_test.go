@@ -53,8 +53,8 @@ func TestTemplatesUsage(t *testing.T) {
 	// A draft A/B broadcast using the template in both variations counts once.
 	draft, err := factory.CreateBroadcast(workspace.ID, withVariations(domain.BroadcastStatusDraft, "A draft", tid, tid))
 	require.NoError(t, err)
-	// A processed broadcast is done with its template.
-	_, err = factory.CreateBroadcast(workspace.ID, withVariations(domain.BroadcastStatusProcessed, "B processed", tid))
+	// A completed broadcast is done with its template.
+	_, err = factory.CreateBroadcast(workspace.ID, withVariations(domain.BroadcastStatusCompleted, "B completed", tid))
 	require.NoError(t, err)
 
 	notification, err := factory.CreateTransactionalNotification(workspace.ID, func(n *domain.TransactionalNotification) {
@@ -155,18 +155,19 @@ func TestTemplatesUsage(t *testing.T) {
 		require.NoError(t, err)
 		b, err := factory.CreateTemplate(workspace.ID)
 		require.NoError(t, err)
-		winner := func(id string) testutil.BroadcastOption {
-			return func(bc *domain.Broadcast) { bc.WinningTemplate = &id }
+		setWinner := func(broadcast *domain.Broadcast, id string) {
+			_, err := workspaceDB.ExecContext(ctx, `UPDATE broadcasts SET winning_template = $2 WHERE id = $1`, broadcast.ID, id)
+			require.NoError(t, err)
 		}
-		inTest, err := factory.CreateBroadcast(workspace.ID, withVariations(domain.BroadcastStatusTesting, "A/B testing", a.ID, b.ID))
+		inTest, err := factory.CreateBroadcast(workspace.ID, withVariations(domain.BroadcastStatusSending, "A/B testing", a.ID, b.ID))
 		require.NoError(t, err)
-		won, err := factory.CreateBroadcast(workspace.ID, withVariations(domain.BroadcastStatusWinnerSelected, "A/B won by A", a.ID, b.ID), winner(a.ID))
+		won, err := factory.CreateBroadcast(workspace.ID, withVariations(domain.BroadcastStatusSending, "A/B won by A", a.ID, b.ID))
 		require.NoError(t, err)
-		// A winner that is none of the variations counts every variation, as VariationsToSend
-		// reads it. The orchestrator would send the winner's own template, which this does not
-		// count (known, not handled).
-		strayWinner, err := factory.CreateBroadcast(workspace.ID, withVariations(domain.BroadcastStatusWinnerSelected, "A/B stray winner", a.ID, b.ID), winner(tid))
+		setWinner(won, a.ID)
+		// A winner that is none of the variations: they all count.
+		strayWinner, err := factory.CreateBroadcast(workspace.ID, withVariations(domain.BroadcastStatusSending, "A/B stray winner", a.ID, b.ID))
 		require.NoError(t, err)
+		setWinner(strayWinner, tid)
 
 		all := usage(t, map[string]string{})["usage"].(map[string]interface{})
 		assert.Equal(t, float64(3), all[a.ID].(map[string]interface{})["broadcasts"], "the broadcast A won, the open A/B test and the one with a stray winner")

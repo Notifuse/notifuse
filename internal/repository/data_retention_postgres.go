@@ -17,16 +17,18 @@ import (
 
 type dataRetentionRepository struct {
 	workspaceRepo domain.WorkspaceRepository
+	sending       *SendingRepository
 }
 
-// NewDataRetentionRepository creates the PostgreSQL repository of the retention engine.
-func NewDataRetentionRepository(workspaceRepo domain.WorkspaceRepository) domain.DataRetentionRepository {
-	return &dataRetentionRepository{workspaceRepo: workspaceRepo}
+// NewDataRetentionRepository creates the PostgreSQL repository of the retention engine. sending empties the
+// old messages, and ends those that wait.
+func NewDataRetentionRepository(workspaceRepo domain.WorkspaceRepository, sending *SendingRepository) domain.DataRetentionRepository {
+	return &dataRetentionRepository{workspaceRepo: workspaceRepo, sending: sending}
 }
 
 // inPurge runs fn in a transaction with notifuse.retention_purge on: the segment triggers
 // write no segment.left for an erased contact, and the contacts webhook announces a deleted
-// contact by its address only.
+// contact by its address only. A workspace being upgraded refuses it.
 func inPurge(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -34,6 +36,9 @@ func inPurge(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `SELECT set_config('`+schema.RetentionPurgeGUC+`', 'on', true)`); err != nil {
+		return err
+	}
+	if err := enterEngine(ctx, tx, false, 0); err != nil {
 		return err
 	}
 	if err := fn(tx); err != nil {
@@ -123,17 +128,26 @@ func (r *dataRetentionRepository) CountExpiredContacts(ctx context.Context, work
 	}
 	q.AfterContactID = ""
 	var contacts, optOuts int64
-	err = db.QueryRowContext(ctx, `WITH expired AS (
-			SELECT c.id `+expiredContactsFrom+expiredContactPredicate+`
+	query := `WITH expired AS (
+			SELECT c.id ` + expiredContactsFrom + expiredContactPredicate + `
 		)
 		SELECT (SELECT COUNT(*) FROM expired),
 			(SELECT COUNT(*) FROM contact_lists cl JOIN expired x ON x.id = cl.contact_id
-			 WHERE cl.status IN ('unsubscribed', 'bounced', 'complained'))`, expiredArgs(q)...).Scan(&contacts, &optOuts)
-	if err != nil {
+			 WHERE cl.status = 'unsubscribed')`
+	if err := db.QueryRowContext(ctx, query, expiredArgs(q)...).Scan(&contacts, &optOuts); err != nil {
 		return 0, 0, fmt.Errorf("failed to count expired contacts: %w", err)
 	}
 	return contacts, optOuts, nil
 }
+
+// dateLeftAddressesSQL dates the addresses $1 that something stops, when their contacts are deleted: they
+// are known for as long from now as the opt-outs are.
+const dateLeftAddressesSQL = `WITH stopped AS (
+		SELECT a.address_hash FROM address_states a
+		WHERE a.address_hash IN (SELECT contact_opt_out_hash(gone.email) FROM unnest($1::text[]) AS gone(email)) AND ` + activeSuppressionSQL + `
+		ORDER BY a.address_hash FOR UPDATE OF a
+	)
+	UPDATE address_states a SET last_activity_at = clock_timestamp() FROM stopped WHERE a.address_hash = stopped.address_hash`
 
 // The statements of the purge transaction take the contacts it deletes as two arrays of the
 // same order: $1 their ids, $2 the address each one holds, read under the lock on its row.
@@ -160,17 +174,11 @@ const (
 	INSERT INTO contact_opt_out_hashes (email_hash, list_id, status, removed, opted_out_at, recorded_at, source)
 	SELECT contact_opt_out_hash(gone.email), gone.list_id, gone.status, gone.deleted_at IS NOT NULL, gone.updated_at, NOW(), $3
 	FROM gone
-	WHERE gone.status IN ('unsubscribed', 'bounced', 'complained')
+	WHERE gone.status = 'unsubscribed'
 	ON CONFLICT (email_hash, list_id) DO UPDATE
 	SET status = EXCLUDED.status, removed = EXCLUDED.removed, opted_out_at = EXCLUDED.opted_out_at,
 		recorded_at = EXCLUDED.recorded_at, source = EXCLUDED.source
-	WHERE EXCLUDED.opted_out_at >= contact_opt_out_hashes.opted_out_at`
-
-	// Their queued mail: the rows noted with their id, and the rows noted with no contact
-	// at the address they hold, which the lock on their row keeps theirs.
-	deleteExpiredQueuedMailSQL = `DELETE FROM email_queue q
-		USING unnest($1::uuid[], $2::text[]) AS doomed(id, email)
-		WHERE q.contact_id = doomed.id OR (q.contact_id IS NULL AND q.contact_email = doomed.email)`
+	WHERE EXCLUDED.opted_out_at >= contact_opt_out_hashes.opted_out_at OR contact_opt_out_hashes.status <> 'unsubscribed'`
 )
 
 // DeleteExpiredContacts runs the short transaction of the batch erasure. The contacts are
@@ -198,6 +206,10 @@ func (r *dataRetentionRepository) DeleteExpiredContacts(ctx context.Context, wor
 		if err := lockExemptions(ctx, tx, q.ExemptListIDs, q.ExemptSegmentIDs); err != nil {
 			return err
 		}
+		// Locked in a statement of their own: the check that follows sees whatever they did until then.
+		if _, err := tx.ExecContext(ctx, `SELECT 1 FROM contacts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, pq.Array(contactIDs)); err != nil {
+			return fmt.Errorf("failed to lock expired contacts: %w", err)
+		}
 		args := append(expiredArgs(q), pq.Array(contactIDs))
 		rows, err := tx.QueryContext(ctx, `SELECT c.id::text, c.email `+expiredContactsFrom+`c.id = ANY($6::uuid[]) AND `+expiredContactPredicate+`
 			ORDER BY c.id
@@ -222,6 +234,12 @@ func (r *dataRetentionRepository) DeleteExpiredContacts(ctx context.Context, wor
 			return nil
 		}
 		doomed, addresses := pq.Array(deleted), pq.Array(emails)
+		if err := emptyUnnamedMessages(ctx, tx, emails); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, dateLeftAddressesSQL, addresses); err != nil {
+			return fmt.Errorf("failed to date the addresses of expired contacts: %w", err)
+		}
 		result, err := tx.ExecContext(ctx, deleteExpiredListRowsSQL, doomed, addresses, string(domain.OptOutHashSourceRetention))
 		if err != nil {
 			return fmt.Errorf("failed to record opt-out hashes: %w", err)
@@ -229,9 +247,8 @@ func (r *dataRetentionRepository) DeleteExpiredContacts(ctx context.Context, wor
 		if optOuts, err = result.RowsAffected(); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, deleteExpiredQueuedMailSQL, doomed, addresses); err != nil {
-			return fmt.Errorf("failed to delete expired contacts: %w", err)
-		}
+		// Their emails that wait are ended from the requests, one by one: their last check finds nobody
+		// meanwhile.
 		for _, statement := range []string{
 			`DELETE FROM contact_segments WHERE contact_id = ANY($1::uuid[])`,
 			`DELETE FROM contacts WHERE id = ANY($1::uuid[])`,
@@ -336,6 +353,16 @@ func (r *dataRetentionRepository) ErasureQueue(ctx context.Context, workspaceID 
 	return requests, rows.Err()
 }
 
+// finishedJourneysSQL are the journeys that ended. One stays while one of its emails can still leave: the last
+// check of the email reads it. The email is stored with the end of its journey, so whoever sees one sees the
+// other. In no order: sorting would read every journey and its emails again for each slice.
+const finishedJourneysSQL = `FROM contact_automations ca
+		WHERE ca.status IN ('completed', 'exited', 'failed') AND ca.entered_at < $1 AND NOT ` + journeyEmailCanLeaveSQL
+
+// oldFailedInputsSQL are the emails that failed before $1 and could still be sent again.
+const oldFailedInputsSQL = `FROM message_history m JOIN send_request_inputs i ON i.request_id = m.id
+			WHERE m.status = 'failed' AND m.failed_at < $1 AND NOT EXISTS (SELECT 1 FROM send_requests q WHERE q.id = m.id)`
+
 // The purge statement of each category: $1 the date before which rows go, $2 the batch size.
 // Each selects a bounded batch by its own date and deletes it by primary key.
 var purgeStatements = map[domain.RetentionCategory]string{
@@ -351,20 +378,15 @@ var purgeStatements = map[domain.RetentionCategory]string{
 			SELECT id FROM webhook_deliveries WHERE created_at < $1 ORDER BY created_at LIMIT $2
 		)
 		DELETE FROM webhook_deliveries t USING doomed WHERE t.id = doomed.id`,
-	// The rows the queue gave up on, as its own sweep selects them.
+	// What the failed emails were built from, which only a relaunch reads. Their history is locked: a relaunch
+	// comes before, and leaves a request, or after, and is refused.
 	domain.RetentionFailedEmails: `WITH doomed AS (
-			SELECT id FROM email_queue
-			WHERE status = 'failed' AND next_retry_at IS NULL AND processed_at IS NOT NULL AND processed_at < $1
-			ORDER BY processed_at LIMIT $2
+			SELECT m.id ` + oldFailedInputsSQL + ` ORDER BY m.id LIMIT $2 FOR UPDATE OF m SKIP LOCKED
 		)
-		DELETE FROM email_queue t USING doomed WHERE t.id = doomed.id`,
+		DELETE FROM send_request_inputs t USING doomed WHERE t.request_id = doomed.id`,
 	// Finished journeys only (their node executions cascade). Never the trigger log: it is
 	// what keeps a "once" automation from enrolling a contact twice.
-	domain.RetentionAutomationHistory: `WITH doomed AS (
-			SELECT id FROM contact_automations
-			WHERE status IN ('completed', 'exited', 'failed') AND entered_at < $1
-			ORDER BY entered_at LIMIT $2
-		)
+	domain.RetentionAutomationHistory: `WITH doomed AS (SELECT ca.id ` + finishedJourneysSQL + ` LIMIT $2)
 		DELETE FROM contact_automations t USING doomed WHERE t.id = doomed.id`,
 	// Designated events are folded into the contact's engagement date before they go (D10),
 	// so the custom-events period cannot shorten a contact's clock. $3 holds the names.
@@ -392,50 +414,11 @@ var countStatements = map[domain.RetentionCategory]string{
 	domain.RetentionContactTimeline:      `SELECT COUNT(*) FROM contact_timeline WHERE created_at < $1`,
 	domain.RetentionInboundWebhookEvents: `SELECT COUNT(*) FROM inbound_webhook_events WHERE timestamp < $1`,
 	domain.RetentionWebhookDeliveries:    `SELECT COUNT(*) FROM webhook_deliveries WHERE created_at < $1`,
-	domain.RetentionFailedEmails: `SELECT COUNT(*) FROM email_queue
-		WHERE status = 'failed' AND next_retry_at IS NULL AND processed_at IS NOT NULL AND processed_at < $1`,
-	domain.RetentionAutomationHistory: `SELECT COUNT(*) FROM contact_automations
-		WHERE status IN ('completed', 'exited', 'failed') AND entered_at < $1`,
+	domain.RetentionFailedEmails:         `SELECT COUNT(*) ` + oldFailedInputsSQL,
+	domain.RetentionAutomationHistory:    `SELECT COUNT(*) ` + finishedJourneysSQL,
 	domain.RetentionCustomEvents: `SELECT COUNT(*) FROM custom_events
 		WHERE occurred_at < $1 OR (deleted_at IS NOT NULL AND deleted_at < $1)`,
 }
-
-// redactMessageHistorySQL redacts a batch of messages older than $1, walking a keyset cursor
-// on (created_at, id) that starts after ($2, $3). It wipes what P5 lists and keeps the row,
-// whose timestamps the broadcast statistics read. The attachment files only these messages
-// held are deleted with them; one another message or a queued email still names is kept.
-// It returns the rows redacted and the new cursor.
-const redactMessageHistorySQL = `WITH batch AS (
-		SELECT id, created_at FROM message_history
-		WHERE created_at < $1 AND (created_at, id) > ($2::timestamptz, $3::varchar)
-			AND contact_email <> 'DELETED_EMAIL'
-		ORDER BY created_at, id
-		LIMIT $4
-	), files AS (
-		SELECT DISTINCT elem->>'checksum' AS checksum
-		FROM message_history mh
-		JOIN batch b ON b.id = mh.id,
-			jsonb_array_elements(CASE WHEN jsonb_typeof(mh.attachments) = 'array' THEN mh.attachments ELSE '[]'::jsonb END) elem
-	), redacted AS (
-		UPDATE message_history mh
-		SET contact_email = 'DELETED_EMAIL', contact_id = NULL, clicked_links = NULL, message_data = '{}'::jsonb,
-			channel_options = NULL, status_info = NULL, attachments = NULL
-		FROM batch b WHERE mh.id = b.id
-		RETURNING mh.id
-	), gone_files AS (
-		DELETE FROM message_attachments a
-		USING files f
-		WHERE a.checksum = f.checksum
-		AND NOT EXISTS (
-			SELECT 1 FROM message_history other
-			WHERE other.id NOT IN (SELECT id FROM batch)
-			AND other.attachments @> jsonb_build_array(jsonb_build_object('checksum', a.checksum))
-		)
-		AND NOT EXISTS (SELECT 1 FROM email_queue q WHERE strpos(q.payload::text, a.checksum) > 0)
-	), last AS (
-		SELECT created_at, id FROM batch ORDER BY created_at DESC, id DESC LIMIT 1
-	)
-	SELECT (SELECT COUNT(*) FROM redacted), (SELECT created_at FROM last), (SELECT id FROM last)`
 
 // timelineCreatedAtIndex is the plain index the timeline purge needs (the partial
 // idx_contact_timeline_billable leaves out web rows). It is built CONCURRENTLY the first time
@@ -468,9 +451,6 @@ func (r *dataRetentionRepository) PurgeCategory(ctx context.Context, workspaceID
 	if err != nil {
 		return 0, err
 	}
-	if category == domain.RetentionMessageHistory {
-		return r.redactMessageHistory(ctx, db, before, limit)
-	}
 	statement, ok := purgeStatements[category]
 	if !ok {
 		return 0, fmt.Errorf("no purge statement for %s", category)
@@ -499,37 +479,8 @@ func (r *dataRetentionRepository) PurgeCategory(ctx context.Context, workspaceID
 	return affected, nil
 }
 
-func (r *dataRetentionRepository) redactMessageHistory(ctx context.Context, db *sql.DB, before time.Time, limit int) (int64, error) {
-	var redacted int64
-	err := inPurge(ctx, db, func(tx *sql.Tx) error {
-		var cursorAt sql.NullTime
-		var cursorID sql.NullString
-		err := tx.QueryRowContext(ctx, `SELECT message_history_cursor_at, message_history_cursor_id FROM data_retention_state WHERE id = 1 FOR UPDATE`).
-			Scan(&cursorAt, &cursorID)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		from := time.Time{}
-		if cursorAt.Valid {
-			from = cursorAt.Time
-		}
-		var lastAt sql.NullTime
-		var lastID sql.NullString
-		if err := tx.QueryRowContext(ctx, redactMessageHistorySQL, before, from, cursorID.String, limit).Scan(&redacted, &lastAt, &lastID); err != nil {
-			return err
-		}
-		if !lastAt.Valid {
-			return nil
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO data_retention_state (id, message_history_cursor_at, message_history_cursor_id) VALUES (1, $1, $2)
-			ON CONFLICT (id) DO UPDATE SET message_history_cursor_at = EXCLUDED.message_history_cursor_at,
-				message_history_cursor_id = EXCLUDED.message_history_cursor_id`, lastAt.Time, lastID.String)
-		return err
-	})
-	if err != nil {
-		return 0, fmt.Errorf("failed to redact message history: %w", err)
-	}
-	return redacted, nil
+func (r *dataRetentionRepository) EmptyOldMessages(ctx context.Context, workspaceID string, before time.Time, from domain.OldMessagesPosition, limit int) (int64, domain.OldMessagesPosition, bool, error) {
+	return r.sending.emptyOldMessages(ctx, workspaceID, before, from, limit)
 }
 
 func (r *dataRetentionRepository) CountCategory(ctx context.Context, workspaceID string, category domain.RetentionCategory, before time.Time) (int64, error) {

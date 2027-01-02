@@ -331,24 +331,19 @@ func (r *workspaceRepository) PatchIntegrationSESSettings(ctx context.Context, w
 		return fmt.Errorf("failed to encode SES settings patch: %w", err)
 	}
 
-	// The index of the integration is resolved in the same statement, so no read happens in Go.
+	// The integration is found by its ID in the row being updated: once the lock is obtained,
+	// PostgreSQL computes this again from the last committed integrations, so that one deleted
+	// meanwhile does not move the patch to its neighbour.
 	const query = `
 		UPDATE workspaces AS w
-		SET integrations = jsonb_set(
-				w.integrations,
-				ARRAY[(target.idx - 1)::text, 'email_provider', 'ses'],
-				COALESCE(w.integrations -> (target.idx - 1)::int -> 'email_provider' -> 'ses', '{}'::jsonb) || $3::jsonb,
-				true
+		SET integrations = (
+				SELECT jsonb_agg(CASE WHEN e.elem ->> 'id' = $2
+					THEN jsonb_set(e.elem, '{email_provider,ses}', COALESCE(e.elem -> 'email_provider' -> 'ses', '{}'::jsonb) || $3::jsonb, true)
+					ELSE e.elem END ORDER BY e.position)
+				FROM jsonb_array_elements(w.integrations) WITH ORDINALITY AS e(elem, position)
 			),
 			updated_at = $4
-		FROM (
-			SELECT e.ordinality AS idx
-			FROM workspaces inner_w,
-				 jsonb_array_elements(inner_w.integrations) WITH ORDINALITY AS e(elem, ordinality)
-			WHERE inner_w.id = $1 AND e.elem ->> 'id' = $2
-			LIMIT 1
-		) AS target
-		WHERE w.id = $1
+		WHERE w.id = $1 AND w.integrations @> jsonb_build_array(jsonb_build_object('id', $2::text))
 	`
 
 	result, err := r.systemDB.ExecContext(ctx, query, workspaceID, integrationID, encoded, time.Now().UTC())
@@ -518,6 +513,48 @@ func (r *workspaceRepository) SetDataRetentionSettings(ctx context.Context, work
 }
 
 func (r *workspaceRepository) Update(ctx context.Context, workspace *domain.Workspace) error {
+	return r.save(ctx, r.systemDB, workspace)
+}
+
+// Change reads the workspace under its lock, so that what it writes starts from the last committed values.
+func (r *workspaceRepository) Change(ctx context.Context, id string, change func(*domain.Workspace) error) (*domain.Workspace, error) {
+	tx, err := r.systemDB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return nil, fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	workspace, err := domain.ScanWorkspace(tx.QueryRowContext(ctx, `
+		SELECT id, name, settings, integrations, created_at, updated_at
+		FROM workspaces
+		WHERE id = $1
+		FOR NO KEY UPDATE
+	`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, &domain.ErrWorkspaceNotFound{WorkspaceID: id}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the workspace: %w", err)
+	}
+	if err := workspace.AfterLoad(r.secretKey); err != nil {
+		return nil, err
+	}
+	if err := change(workspace); err != nil {
+		return nil, err
+	}
+	if err := r.save(ctx, tx, workspace); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("failed to commit: %w", err)
+	}
+	return workspace, nil
+}
+
+// save writes the whole workspace, but the settings that have a writer of their own.
+func (r *workspaceRepository) save(ctx context.Context, db interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}, workspace *domain.Workspace) error {
 	workspace.UpdatedAt = time.Now().UTC()
 
 	if err := workspace.BeforeSave(r.secretKey); err != nil {
@@ -551,7 +588,7 @@ func (r *workspaceRepository) Update(ctx context.Context, workspace *domain.Work
 			integrations = $3, updated_at = $4
 		WHERE id = $5
 	`
-	result, err := r.systemDB.ExecContext(ctx, query,
+	result, err := db.ExecContext(ctx, query,
 		workspace.Name,
 		settings,
 		integrations,

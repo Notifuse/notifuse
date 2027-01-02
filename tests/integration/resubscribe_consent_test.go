@@ -27,6 +27,8 @@ import (
 // out unless the caller says so, through the real HTTP routes and the real automation
 // scheduler, as an integration sends them: raw JSON bodies, an API key and a console
 // session.
+//
+// Requirements: SEND-024, SEND-081.
 func TestResubscribeConsent(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -48,6 +50,8 @@ func TestResubscribeConsent(t *testing.T) {
 	workspace, err := factory.CreateWorkspace()
 	require.NoError(t, err)
 	require.NoError(t, factory.AddUserToWorkspace(user.ID, workspace.ID, "owner"))
+	_, err = factory.SetupWorkspaceWithSMTPProvider(workspace.ID, withFastProvider)
+	require.NoError(t, err)
 	require.NoError(t, console.Login(user.Email, "password"))
 	console.SetWorkspaceID(workspace.ID)
 	db, err := suite.DBManager.GetWorkspaceDB(workspace.ID)
@@ -154,8 +158,6 @@ func TestResubscribeConsent(t *testing.T) {
 		}{
 			{domain.ContactListStatusUnsubscribed, domain.ContactListStatusActive},
 			{domain.ContactListStatusUnsubscribed, domain.ContactListStatusPending},
-			{domain.ContactListStatusBounced, domain.ContactListStatusUnsubscribed},
-			{domain.ContactListStatusComplained, domain.ContactListStatusBounced},
 		} {
 			email := newContactWithStatus(t, tc.stored)
 			code, body := updateStatus(t, apiKey, email, tc.target, false)
@@ -163,45 +165,59 @@ func TestResubscribeConsent(t *testing.T) {
 			assert.Equal(t, string(tc.stored), body["status"])
 			assert.Equal(t, tc.stored, statusOf(t, email))
 		}
-
-		// A stronger opt-out is fine.
-		email := newContactWithStatus(t, domain.ContactListStatusUnsubscribed)
-		code, _ := updateStatus(t, apiKey, email, domain.ContactListStatusComplained, false)
-		assert.Equal(t, http.StatusOK, code)
-		assert.Equal(t, domain.ContactListStatusComplained, statusOf(t, email))
 	})
 
-	t.Run("the flag clears an unsubscribe for anyone, a bounce for a console user only, never a complaint", func(t *testing.T) {
+	t.Run("bounced and complained cannot be set on a list", func(t *testing.T) {
+		for _, stored := range []domain.ContactListStatus{domain.ContactListStatusUnsubscribed, domain.ContactListStatusActive} {
+			for _, target := range []domain.ContactListStatus{domain.ContactListStatusBounced, domain.ContactListStatusComplained} {
+				email := newContactWithStatus(t, stored)
+				code, body := updateStatus(t, apiKey, email, target, false)
+				assert.Equal(t, http.StatusBadRequest, code)
+				assert.Contains(t, body["error"], "blocked for the whole workspace")
+				assert.Equal(t, stored, statusOf(t, email))
+			}
+		}
+	})
+
+	t.Run("the flag clears an unsubscribe for anyone, and what blocks the address for nobody", func(t *testing.T) {
+		want := map[string]string{}
+		for name, client := range map[string]*testutil.APIClient{"an API key": apiKey, "a console user": console} {
+			for cause, outcome := range map[domain.SuppressionCause]string{
+				"":                                "sent",
+				domain.SuppressionCauseHardBounce: "skipped:hard_bounce",
+				domain.SuppressionCauseComplaint:  "skipped:complaint",
+				domain.SuppressionCauseSoftBounce: "skipped:soft_bounce_block",
+			} {
+				email := newContactWithStatus(t, domain.ContactListStatusUnsubscribed)
+				if cause != "" {
+					blockAddressForCause(t, db, email, cause)
+				}
+				code, _ := updateStatus(t, client, email, domain.ContactListStatusActive, true)
+				assert.Equal(t, http.StatusOK, code, "%s, %s", name, cause)
+				assert.Equal(t, domain.ContactListStatusActive, statusOf(t, email), "%s, %s", name, cause)
+				assert.Len(t, auditEntries(t, "contactLists.updateStatus", email), 1, "%s, %s", name, cause)
+				assert.Equal(t, string(cause), blockingCauses(t, db, email), name)
+				want[email] = outcome
+			}
+		}
+		outcomes := commercialEmailOutcomes(t, console, factory, workspace.ID, list.ID)
+		for email, outcome := range want {
+			assert.Equal(t, outcome, outcomes[email])
+		}
+
 		unsubscribed := newContactWithStatus(t, domain.ContactListStatusUnsubscribed)
-		code, _ := updateStatus(t, apiKey, unsubscribed, domain.ContactListStatusActive, true)
-		assert.Equal(t, http.StatusOK, code)
-		assert.Equal(t, domain.ContactListStatusActive, statusOf(t, unsubscribed))
-		assert.Len(t, auditEntries(t, "contactLists.updateStatus", unsubscribed), 1)
-
-		bounced := newContactWithStatus(t, domain.ContactListStatusBounced)
-		code, _ = updateStatus(t, apiKey, bounced, domain.ContactListStatusActive, true)
-		assert.Equal(t, http.StatusConflict, code, "an API key cannot clear a bounce")
-		assert.Equal(t, domain.ContactListStatusBounced, statusOf(t, bounced))
-		assert.Empty(t, auditEntries(t, "contactLists.updateStatus", bounced), "a refusal is not audited")
-
-		code, _ = updateStatus(t, console, bounced, domain.ContactListStatusActive, true)
-		assert.Equal(t, http.StatusOK, code, "a console user can, after a mailbox was fixed")
-		assert.Equal(t, domain.ContactListStatusActive, statusOf(t, bounced))
-
-		complained := newContactWithStatus(t, domain.ContactListStatusComplained)
-		code, _ = updateStatus(t, console, complained, domain.ContactListStatusActive, true)
-		assert.Equal(t, http.StatusConflict, code)
-		assert.Equal(t, domain.ContactListStatusComplained, statusOf(t, complained))
-
-		code, body := updateStatus(t, console, complained, domain.ContactListStatusPending, true)
+		code, body := updateStatus(t, console, unsubscribed, domain.ContactListStatusPending, true)
 		assert.Equal(t, http.StatusBadRequest, code, "resubscribe goes with status active: %v", body)
+		assert.Equal(t, domain.ContactListStatusUnsubscribed, statusOf(t, unsubscribed))
 	})
 
 	// Someone posts the public form with an unsubscribed contact's address, then the
 	// workspace's own sync subscribes them without the flag. Neither step may bring them back.
 	t.Run("an anonymous form post followed by a plain API call leaves the contact unsubscribed", func(t *testing.T) {
+		confirmation, err := factory.CreateTemplate(workspace.ID)
+		require.NoError(t, err)
 		publicList, err := factory.CreateList(workspace.ID, testutil.WithListPublic(true), func(l *domain.List) {
-			l.DoubleOptInTemplate = &domain.TemplateReference{ID: "doi-template", Version: 1}
+			l.DoubleOptInTemplate = &domain.TemplateReference{ID: confirmation.ID, Version: 1}
 		})
 		require.NoError(t, err)
 		email := fmt.Sprintf("resub-form-%s@example.com", uuid.New().String()[:8])

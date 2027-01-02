@@ -19,7 +19,6 @@ const stored = (provider: Record<string, unknown>) =>
 describe('emailProviderFormValues', () => {
   it('names a new integration after its provider, as the catalogue does', () => {
     expect(emailProviderFormValues('ses').name).toBe('Amazon SES')
-    expect(emailProviderFormValues('sparkpost').name).toBe('SparkPost')
     expect(emailProviderFormValues('sendgrid').name).toBe('SendGrid')
     expect(emailProviderFormValues('smtp').name).toBe('SMTP')
   })
@@ -29,21 +28,26 @@ describe('emailProviderFormValues', () => {
   })
 
   it('gives each kind the defaults its form had', () => {
-    expect(emailProviderFormValues('smtp').smtp).toEqual({ use_tls: true, auth_type: 'basic' })
-    expect(emailProviderFormValues('sparkpost').sparkpost).toEqual({ sandbox_mode: false })
+    expect(emailProviderFormValues('smtp').smtp).toEqual({ use_tls: true, max_connections: 1, auth_type: 'basic' })
     expect(emailProviderFormValues('postmark').postmark).toEqual({ message_stream: 'outbound' })
     expect(emailProviderFormValues('mailgun').mailgun).toEqual({ region: 'US' })
-    expect(emailProviderFormValues('mailjet').mailjet).toEqual({ sandbox_mode: false })
     expect(emailProviderFormValues('ses').ses).toBeUndefined()
   })
 
   it('keeps what is stored, the defaults filling only what is missing', () => {
     const values = emailProviderFormValues(
       'smtp',
-      stored({ kind: 'smtp', smtp: { host: 'h', port: 25, use_tls: false, username: 'u' } })
+      stored({ kind: 'smtp', smtp: { host: 'h', port: 25, use_tls: false, max_connections: 4, username: 'u' } })
     )
     expect(values).toMatchObject({ name: 'Office relay', rate_limit_per_minute: 40 })
-    expect(values.smtp).toEqual({ host: 'h', port: 25, use_tls: false, username: 'u', auth_type: 'basic' })
+    expect(values.smtp).toEqual({
+      host: 'h',
+      port: 25,
+      use_tls: false,
+      max_connections: 4,
+      username: 'u',
+      auth_type: 'basic'
+    })
     expect(emailProviderFormValues('postmark', stored({ kind: 'postmark', postmark: {} })).postmark).toEqual({
       message_stream: 'outbound'
     })

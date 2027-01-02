@@ -892,6 +892,9 @@ func (h *WorkspaceHandler) handleCreateIntegration(w http.ResponseWriter, r *htt
 		if writeStaleCredential(w, err) {
 			return
 		}
+		if writeServiceError(w, err, "Failed to create integration") {
+			return
+		}
 
 		WriteJSONError(w, "Failed to create integration", http.StatusInternalServerError)
 		return

@@ -502,8 +502,6 @@ ContactList:
         - active
         - pending
         - unsubscribed
-        - bounced
-        - complained
       description: Subscription status
       example: active
     created_at:
@@ -548,7 +546,7 @@ SubscribeToListsRequest:
     resubscribe:
       type: boolean
       default: false
-      description: Set to `true` to subscribe a contact who unsubscribed from a list again. They become `active` with no confirmation email. Without it they stay `unsubscribed`. It never changes `bounced` or `complained`, and the public `/subscribe` endpoint ignores it.
+      description: Set to `true` to subscribe a contact who unsubscribed from a list again. They become `active` with no confirmation email. Without it they stay `unsubscribed`. It does not unblock an address that bounced or complained, and the public `/subscribe` endpoint ignores it.
     honeypot:
       type: string
       description: The value of a form field hidden from people. A request where it is filled is answered as a success and nothing is written. Read by the public `/subscribe` endpoint only.
@@ -819,7 +817,7 @@ DeleteContactRequest:
     forget_opt_outs:
       type: boolean
       default: false
-      description: Also forget the lists the contact unsubscribed from, bounced on or complained about, which are otherwise kept as a hash for 3 years and put back if the address returns. For test data, or when the person asked to be forgotten.
+      description: Also forget the lists the contact unsubscribed from and what blocks their address, which are otherwise kept with a hash of the address for 3 years. For test data, or when the person asked to be forgotten.
 
 BatchImportContactsRequest:
   type: object
@@ -937,14 +935,12 @@ UpdateContactListStatusRequest:
         - active
         - pending
         - unsubscribed
-        - bounced
-        - complained
       description: New subscription status
       example: active
     resubscribe:
       type: boolean
       default: false
-      description: With `status` set to `active`, subscribes an `unsubscribed` contact again. A user signed in to the console can also clear `bounced`; an API key can't. `complained` never changes.
+      description: With `status` set to `active`, subscribes an `unsubscribed` contact again. It does not unblock an address that bounced or complained.
 
 UpdateContactListStatusResponse:
   type: object

@@ -84,6 +84,7 @@ const (
 	AuditTargetFile         = "file"
 	AuditTargetContact      = "contact"
 	AuditTargetCompany      = "company"
+	AuditTargetMessage      = "message"
 	AuditTargetAnnotation   = "annotation"
 	AuditTargetLicence      = "licence"
 	AuditTargetSettings     = "settings"
@@ -245,7 +246,9 @@ var AuditedActions = map[string]AuditActionSpec{
 	// and skipped (AuditResubscribedListIDs).
 	"lists.subscribe":           {Category: AuditCategoryContacts, TargetType: AuditTargetContact, TargetKey: "contact.email"},
 	"contactLists.updateStatus": {Category: AuditCategoryContacts, TargetType: AuditTargetContact, TargetKey: "email"},
-	"customEvents.import":       {Category: AuditCategoryContacts},
+	// Emails go again to an address that bounced or complained.
+	"suppressions.lift":   {Category: AuditCategoryContacts, TargetType: AuditTargetContact, TargetKey: "email"},
+	"customEvents.import": {Category: AuditCategoryContacts},
 	// companies follow contacts: their deletion and their import are recorded
 	"companies.delete": {Category: AuditCategoryContacts, TargetType: AuditTargetCompany, TargetKey: "id"},
 	"companies.import": {Category: AuditCategoryContacts},
@@ -288,6 +291,7 @@ var AuditExcludedRoutes = map[string]struct{}{
 	"customEvents.upsert":        {},
 	"transactional.send":         {},
 	"transactional.testTemplate": {},
+	"messages.relaunch":          {},
 	"contactLists.removeContact": {},
 	"companies.upsert":           {},
 	"companies.link":             {},
@@ -379,6 +383,7 @@ var AuditExcludedRoutes = map[string]struct{}{
 	"messages.broadcastVariationStats": {},
 	"messages.count":                   {},
 	"messages.list":                    {},
+	"suppressions.get":                 {},
 	"segments.contacts":                {},
 	"segments.get":                     {},
 	"segments.list":                    {},
@@ -409,6 +414,7 @@ var AuditExcludedRoutes = map[string]struct{}{
 	"workspaces.listDKIMDomains":       {},
 	"workspaces.members":               {},
 	"workspaces.pendingInvitations":    {},
+	"workspaces.sendingStatus":         {},
 	"workspaces.verifyInvitationToken": {},
 }
 
@@ -426,6 +432,7 @@ var MCPAuditedActions = map[string]AuditActionSpec{
 	"contactLists.removeContact": {Category: AuditCategoryContacts, TargetType: AuditTargetContact},
 	"transactional.send":         {Category: AuditCategoryTransactional, TargetType: AuditTargetNotification},
 	"transactional.testTemplate": {Category: AuditCategoryTransactional, TargetType: AuditTargetTemplate},
+	"messages.relaunch":          {Category: AuditCategoryTransactional, TargetType: AuditTargetMessage},
 }
 
 // AuditSelfRecordedRoutes are the routes whose service writes its rows itself,

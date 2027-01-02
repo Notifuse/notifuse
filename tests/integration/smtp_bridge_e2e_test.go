@@ -131,6 +131,7 @@ func TestSMTPBridgeE2E(t *testing.T) {
 		return app.NewApp(cfg)
 	})
 	defer suite.Cleanup()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	factory := suite.DataFactory
 	appInstance := suite.ServerManager.GetApp()

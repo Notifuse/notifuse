@@ -7,7 +7,6 @@ package mocks
 import (
 	context "context"
 	reflect "reflect"
-	time "time"
 
 	domain "github.com/Notifuse/notifuse/internal/domain"
 	gomock "github.com/golang/mock/gomock"
@@ -36,21 +35,6 @@ func (m *MockInboundWebhookEventRepository) EXPECT() *MockInboundWebhookEventRep
 	return m.recorder
 }
 
-// CountConsecutiveSoftBounces mocks base method.
-func (m *MockInboundWebhookEventRepository) CountConsecutiveSoftBounces(arg0 context.Context, arg1 string, arg2 []string) (map[string]int, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CountConsecutiveSoftBounces", arg0, arg1, arg2)
-	ret0, _ := ret[0].(map[string]int)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// CountConsecutiveSoftBounces indicates an expected call of CountConsecutiveSoftBounces.
-func (mr *MockInboundWebhookEventRepositoryMockRecorder) CountConsecutiveSoftBounces(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountConsecutiveSoftBounces", reflect.TypeOf((*MockInboundWebhookEventRepository)(nil).CountConsecutiveSoftBounces), arg0, arg1, arg2)
-}
-
 // DeleteForContact mocks base method.
 func (m *MockInboundWebhookEventRepository) DeleteForContact(arg0 context.Context, arg1 string, arg2 domain.ErasureScope) error {
 	m.ctrl.T.Helper()
@@ -63,21 +47,6 @@ func (m *MockInboundWebhookEventRepository) DeleteForContact(arg0 context.Contex
 func (mr *MockInboundWebhookEventRepositoryMockRecorder) DeleteForContact(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteForContact", reflect.TypeOf((*MockInboundWebhookEventRepository)(nil).DeleteForContact), arg0, arg1, arg2)
-}
-
-// FirstStoredAt mocks base method.
-func (m *MockInboundWebhookEventRepository) FirstStoredAt(arg0 context.Context, arg1 string, arg2 []string) (map[string]time.Time, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "FirstStoredAt", arg0, arg1, arg2)
-	ret0, _ := ret[0].(map[string]time.Time)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// FirstStoredAt indicates an expected call of FirstStoredAt.
-func (mr *MockInboundWebhookEventRepositoryMockRecorder) FirstStoredAt(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FirstStoredAt", reflect.TypeOf((*MockInboundWebhookEventRepository)(nil).FirstStoredAt), arg0, arg1, arg2)
 }
 
 // ListEvents mocks base method.
@@ -107,19 +76,4 @@ func (m *MockInboundWebhookEventRepository) StoreEvents(arg0 context.Context, ar
 func (mr *MockInboundWebhookEventRepositoryMockRecorder) StoreEvents(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "StoreEvents", reflect.TypeOf((*MockInboundWebhookEventRepository)(nil).StoreEvents), arg0, arg1, arg2)
-}
-
-// StoreReplyEvent mocks base method.
-func (m *MockInboundWebhookEventRepository) StoreReplyEvent(arg0 context.Context, arg1 string, arg2 *domain.InboundWebhookEvent) (bool, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "StoreReplyEvent", arg0, arg1, arg2)
-	ret0, _ := ret[0].(bool)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// StoreReplyEvent indicates an expected call of StoreReplyEvent.
-func (mr *MockInboundWebhookEventRepositoryMockRecorder) StoreReplyEvent(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "StoreReplyEvent", reflect.TypeOf((*MockInboundWebhookEventRepository)(nil).StoreReplyEvent), arg0, arg1, arg2)
 }

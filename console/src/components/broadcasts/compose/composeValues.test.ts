@@ -13,8 +13,8 @@ const stored = (over: Partial<Broadcast> = {}): Broadcast =>
     id: 'b1',
     name: 'Weekly News',
     status: 'draft',
-    audience: { list: 'news', segments: ['vip'], exclude_unsubscribed: false },
-    schedule: { is_scheduled: false, use_recipient_timezone: false },
+    commercial: false,
+    audience: { list: 'news', segments: ['vip'] },
     test_settings: {
       enabled: true,
       sample_percentage: 20,
@@ -45,7 +45,7 @@ describe('newDraft', () => {
     expect(values).toMatchObject({
       name: 'Broadcast 11/12/2026',
       segments: [],
-      excludeUnsubscribed: true,
+      commercial: true,
       abEnabled: false,
       variants: [{ variation_name: 'A', template_id: '' }],
       samplePercentage: 50,
@@ -74,7 +74,7 @@ describe('fromBroadcast', () => {
       name: 'Weekly News',
       list: 'news',
       segments: ['vip'],
-      excludeUnsubscribed: false,
+      commercial: false,
       abEnabled: true,
       variants: [
         { variation_name: 'A', template_id: 't1', sender_id: 's1' },
@@ -101,16 +101,10 @@ describe('fromBroadcast', () => {
     expect(withName(values, 'Other').utmCampaign).toBe('promo')
   })
 
-  it('reads the schedule choice of a draft back', () => {
+  it('reads the date back in the workspace timezone', () => {
     const values = fromBroadcast(
       stored({
-        schedule: {
-          is_scheduled: false,
-          scheduled_date: '2026-12-01',
-          scheduled_time: '09:30',
-          timezone: 'America/New_York',
-          use_recipient_timezone: false
-        }
+        scheduled_at: '2026-12-01T08:30:00Z'
       }),
       workspace
     )
@@ -118,7 +112,7 @@ describe('fromBroadcast', () => {
       sendChoice: 'schedule',
       scheduledDate: '2026-12-01',
       scheduledTime: '09:30',
-      timezone: 'America/New_York'
+      timezone: 'Europe/Paris'
     })
   })
 

@@ -150,7 +150,7 @@ test.describe('sign-in background', () => {
     await expect.poll(() => background.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
     expect(referer).toBeUndefined()
     expect(await background.evaluate((img) => getComputedStyle(img).objectFit)).toBe('cover')
-    await expect(page.getByRole('link', { name: 'Photo by Sean Oulashin' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Photo by James Donaldson' })).toHaveCount(0)
     expect(photoRequests).toEqual([])
 
     // The form paints above the fixed image: the element under the middle of the card is the card's.
@@ -174,7 +174,7 @@ test.describe('sign-in background', () => {
 
     await expect(page.getByLabel('Email')).toBeVisible()
     await expect(page.getByTestId('custom-background')).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Photo by Sean Oulashin' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Photo by James Donaldson' })).toHaveCount(0)
     expect(await page.locator('.ant-layout').first().evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none')
   })
 
@@ -183,7 +183,7 @@ test.describe('sign-in background', () => {
     await page.goto('/console/signin')
 
     await expect(page.getByLabel('Email')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Photo by Sean Oulashin' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Photo by James Donaldson' })).toBeVisible()
     expect(await page.locator('.ant-layout').first().evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('signin-background')
   })
 

@@ -16,8 +16,8 @@ func integrationWithEverySlot(value string) *Integration {
 	i := &Integration{
 		ID: "int-1", Name: "Every block", Type: IntegrationTypeEmail,
 		EmailProvider: EmailProvider{
-			SES: &AmazonSESSettings{}, SMTP: &SMTPSettings{}, SparkPost: &SparkPostSettings{}, Postmark: &PostmarkSettings{},
-			Mailgun: &MailgunSettings{}, Mailjet: &MailjetSettings{}, SendGrid: &SendGridSettings{},
+			SES: &AmazonSESSettings{}, SMTP: &SMTPSettings{}, Postmark: &PostmarkSettings{},
+			Mailgun: &MailgunSettings{}, SendGrid: &SendGridSettings{},
 		},
 		SupabaseSettings:  &SupabaseIntegrationSettings{},
 		LLMProvider:       &LLMProvider{Anthropic: &AnthropicSettings{}, OpenAI: &OpenAISettings{}, Gemini: &GeminiSettings{}},

@@ -55,16 +55,24 @@ describe('resolveVariationSender', () => {
     })
   })
 
-  it("falls back to the default sender when the template's is not on the integration", () => {
-    expect(resolveVariationSender(senders, '', 'elsewhere').sender).toEqual(byDefault)
-    expect(resolveVariationSender(senders).sender).toEqual(byDefault)
+  it('uses the default sender when neither the variation nor its template names one', () => {
+    expect(resolveVariationSender(senders)).toEqual({ sender: byDefault, chosen: false, missing: false })
+    expect(resolveVariationSender(senders, '', '')).toEqual({ sender: byDefault, chosen: false, missing: false })
+  })
+
+  it("reports a template's sender that has left the integration, without a fallback", () => {
+    expect(resolveVariationSender(senders, '', 'elsewhere')).toEqual({
+      chosen: false,
+      missing: true,
+      missingId: 'elsewhere'
+    })
   })
 
   it('reports a chosen sender that has left the integration, without a fallback', () => {
     expect(resolveVariationSender(senders, 'gone', 's2')).toEqual({
-      sender: undefined,
       chosen: true,
-      missing: true
+      missing: true,
+      missingId: 'gone'
     })
   })
 })

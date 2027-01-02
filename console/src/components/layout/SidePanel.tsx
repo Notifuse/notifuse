@@ -27,6 +27,8 @@ export interface SidePanelProps {
   /** Items of a metadata line under the title, separated by dots. */
   meta?: ReactNode[]
   actions?: ReactNode
+  /** An alert above the tabs, in view whatever the tab. */
+  alert?: ReactNode
   tabs?: SidePanelTabs
   nav?: DrawerNav
   /** A copy-link button (default). */
@@ -46,6 +48,7 @@ export function SidePanel({
   status,
   meta,
   actions,
+  alert,
   tabs,
   nav,
   copyLink = true,
@@ -117,6 +120,7 @@ export function SidePanel({
           <CloseButton onClose={onClose} />
         </div>
       </div>
+      {alert ? <div className="shrink-0 px-4 pt-1 pb-2">{alert}</div> : null}
       {tabs ? (
         // The active tab's content sits in its own tabpanel, which aria-controls names; the panel
         // fills what the header leaves, and only the body inside it scrolls.

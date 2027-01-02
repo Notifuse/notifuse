@@ -11,6 +11,7 @@ import (
 
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
@@ -221,7 +222,19 @@ func TestSendGridService_RegisterWebhooks(t *testing.T) {
 			Do(gomock.Any()).
 			DoAndReturn(func(req *http.Request) (*http.Response, error) {
 				assert.Equal(t, "PATCH", req.Method)
+				assert.Equal(t, "/v3/user/webhooks/event/settings", req.URL.Path)
 				return mockSendGridHTTPResponse(http.StatusOK, `{}`), nil
+			})
+		mockHTTPClient.EXPECT().
+			Do(gomock.Any()).
+			DoAndReturn(func(req *http.Request) (*http.Response, error) {
+				assert.Equal(t, "PATCH", req.Method)
+				assert.Equal(t, "/v3/user/webhooks/event/settings/signed", req.URL.Path)
+				assert.Equal(t, "Bearer SG.test-api-key", req.Header.Get("Authorization"))
+				body, err := io.ReadAll(req.Body)
+				require.NoError(t, err)
+				assert.JSONEq(t, `{"enabled":true}`, string(body))
+				return mockSendGridHTTPResponse(http.StatusOK, `{"id":"w","public_key":"the key"}`), nil
 			})
 
 		result, err := sendGridService.RegisterWebhooks(
@@ -234,9 +247,25 @@ func TestSendGridService_RegisterWebhooks(t *testing.T) {
 		)
 
 		assert.NoError(t, err)
+		assert.Equal(t, "the key", result.WebhookSecret)
 		assert.NotNil(t, result)
 		assert.True(t, result.IsRegistered)
 		assert.Equal(t, domain.EmailProviderKindSendGrid, result.EmailProviderKind)
+	})
+
+	t.Run("Events that SendGrid does not sign", func(t *testing.T) {
+		for _, answer := range []*http.Response{
+			mockSendGridHTTPResponse(http.StatusForbidden, `{}`), mockSendGridHTTPResponse(http.StatusOK, `{}`), mockSendGridHTTPResponse(http.StatusOK, `no`),
+		} {
+			gomock.InOrder(
+				mockHTTPClient.EXPECT().Do(gomock.Any()).Return(mockSendGridHTTPResponse(http.StatusOK, `{}`), nil),
+				mockHTTPClient.EXPECT().Do(gomock.Any()).Return(answer, nil),
+			)
+			result, err := sendGridService.RegisterWebhooks(context.Background(), "w", "i", "https://api.example.com", nil,
+				&domain.EmailProvider{Kind: domain.EmailProviderKindSendGrid, SendGrid: &domain.SendGridSettings{APIKey: "SG.key"}})
+			assert.ErrorContains(t, err, "SendGrid did not sign its events")
+			assert.Nil(t, result)
+		}
 	})
 
 	t.Run("Missing configuration", func(t *testing.T) {
@@ -431,6 +460,8 @@ func TestSendGridService_SendEmail(t *testing.T) {
 				// Verify request body contains custom_args
 				body, _ := io.ReadAll(req.Body)
 				assert.Contains(t, string(body), `"notifuse_message_id":"msg-789"`)
+				// The account can add an unsubscribe link: no email carries it.
+				assert.Contains(t, string(body), `"tracking_settings":{"subscription_tracking":{"enable":false}}`)
 
 				return mockSendGridHTTPResponse(http.StatusAccepted, `{}`), nil
 			})

@@ -1108,6 +1108,22 @@ func TestRegisterWebhooks_Success(t *testing.T) {
 	assert.Len(t, result.Endpoints, 2)
 }
 
+func TestEnsureEventTopic(t *testing.T) {
+	service, _, client, _, _, _ := createMockSESServiceWithV2(t)
+	config := &domain.EmailProvider{SES: &domain.AmazonSESSettings{AccessKey: "a", SecretKey: "s", Region: "us-east-1"}}
+	client.EXPECT().CreateTopicWithContext(gomock.Any(), &sns.CreateTopicInput{Name: aws.String("notifuse-ses-int")}).
+		Return(&sns.CreateTopicOutput{TopicArn: aws.String("arn:topic")}, nil)
+	topic, err := service.EnsureEventTopic(context.Background(), "int", config)
+	require.NoError(t, err)
+	assert.Equal(t, "arn:topic", topic)
+
+	client.EXPECT().CreateTopicWithContext(gomock.Any(), gomock.Any()).Return(nil, errors.New("denied"))
+	_, err = service.EnsureEventTopic(context.Background(), "int", config)
+	assert.ErrorContains(t, err, "denied")
+	_, err = service.EnsureEventTopic(context.Background(), "int", &domain.EmailProvider{})
+	assert.ErrorIs(t, err, ErrInvalidSESConfig)
+}
+
 // Test RegisterWebhooks - invalid config
 func TestRegisterWebhooks_InvalidConfig(t *testing.T) {
 	service, _, _, _, _ := createMockSESService(t)
@@ -1719,7 +1735,8 @@ func TestSendEmail_InvalidCredentials(t *testing.T) {
 	err := service.SendEmail(context.Background(), request)
 
 	assert.Error(t, err)
-	assert.Equal(t, ErrInvalidAWSCredentials, err)
+	assert.ErrorIs(t, err, ErrInvalidAWSCredentials)
+	assert.EqualError(t, err, "invalid AWS credentials")
 }
 
 // Test SendEmail - AWS error

@@ -29,6 +29,8 @@ import (
 
 // Two instances on one database: a journey is run by one of them at a time. The app's own
 // scheduler is not started; the test drives two executors of its own.
+//
+// Requirements: SEND-186.
 func TestAutomationClaim(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -62,9 +64,9 @@ func TestAutomationClaim(t *testing.T) {
 	automationRepo := repository.NewAutomationRepository(workspaceRepo, service.NewAutomationTriggerGenerator(service.NewQueryBuilder()))
 	newExecutor := func() *service.AutomationExecutor {
 		return service.NewAutomationExecutor(automationRepo, a.GetContactRepository(), workspaceRepo,
-			a.GetContactListRepository(), a.GetListRepository(), a.GetTemplateRepository(), a.GetEmailQueueRepository(),
-			repository.NewContactTimelineRepository(workspaceRepo), a.GetLogger(), a.GetConfig().APIEndpoint,
-			&http.Client{Timeout: 30 * time.Second}, nil)
+			a.GetContactListRepository(), a.GetTemplateRepository(), nil,
+			repository.NewContactTimelineRepository(workspaceRepo), a.GetLogger(),
+			&http.Client{Timeout: 30 * time.Second})
 	}
 
 	readBody := func(resp *http.Response) string {
@@ -382,15 +384,15 @@ func TestAutomationClaim(t *testing.T) {
 		require.Len(t, claimedByB, 1)
 		require.Equal(t, claimedByA[0].ID, claimedByB[0].ID)
 
-		renewed, err := automationRepo.RenewContactAutomationClaim(ctx, workspace.ID, claimedByA[0].ID, *claimedByA[0].ScheduledAt, 5*time.Minute)
+		_, renewed, err := automationRepo.RenewContactAutomationClaim(ctx, workspace.ID, claimedByA[0].ID, *claimedByA[0].ScheduledAt, 5*time.Minute)
 		require.NoError(t, err)
 		assert.False(t, renewed, "A lost the journey to B")
-		renewed, err = automationRepo.RenewContactAutomationClaim(ctx, workspace.ID, claimedByB[0].ID, *claimedByB[0].ScheduledAt, 5*time.Minute)
+		_, renewed, err = automationRepo.RenewContactAutomationClaim(ctx, workspace.ID, claimedByB[0].ID, *claimedByB[0].ScheduledAt, 5*time.Minute)
 		require.NoError(t, err)
 		assert.True(t, renewed, "B holds it")
 
 		// The same token, after its claim moved on, no longer matches.
-		renewed, err = automationRepo.RenewContactAutomationClaim(ctx, workspace.ID, claimedByB[0].ID, *claimedByB[0].ScheduledAt, 5*time.Minute)
+		_, renewed, err = automationRepo.RenewContactAutomationClaim(ctx, workspace.ID, claimedByB[0].ID, *claimedByB[0].ScheduledAt, 5*time.Minute)
 		require.NoError(t, err)
 		assert.False(t, renewed, "a renewal moves the claim, so its old token is spent")
 
@@ -401,7 +403,7 @@ func TestAutomationClaim(t *testing.T) {
 		var token time.Time
 		require.NoError(t, db.QueryRowContext(ctx, `UPDATE contact_automations SET scheduled_at = NOW() - INTERVAL '1 second'
 			WHERE id = $1 RETURNING scheduled_at`, claimedByA[1].ID).Scan(&token))
-		renewed, err = automationRepo.RenewContactAutomationClaim(ctx, workspace.ID, claimedByA[1].ID, token, 5*time.Minute)
+		_, renewed, err = automationRepo.RenewContactAutomationClaim(ctx, workspace.ID, claimedByA[1].ID, token, 5*time.Minute)
 		require.NoError(t, err)
 		assert.True(t, renewed, "an expired claim nobody took over")
 
@@ -409,7 +411,7 @@ func TestAutomationClaim(t *testing.T) {
 		var exitedToken time.Time
 		require.NoError(t, db.QueryRowContext(ctx, `UPDATE contact_automations SET status = 'exited', exit_reason = 'replied'
 			WHERE id = $1 RETURNING scheduled_at`, claimedByA[1].ID).Scan(&exitedToken))
-		renewed, err = automationRepo.RenewContactAutomationClaim(ctx, workspace.ID, claimedByA[1].ID, exitedToken, 5*time.Minute)
+		_, renewed, err = automationRepo.RenewContactAutomationClaim(ctx, workspace.ID, claimedByA[1].ID, exitedToken, 5*time.Minute)
 		require.NoError(t, err)
 		assert.False(t, renewed, "an exited journey")
 	})

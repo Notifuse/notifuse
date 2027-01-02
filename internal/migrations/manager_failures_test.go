@@ -68,6 +68,7 @@ func TestManager_RunMigrations_EarlyFailures(t *testing.T) {
 		expectVersionRow(mock, 40)
 		expectMigrationLockTaken(mock)
 		expectVersionRow(mock, 40) // the injected build's: up to date, nothing to migrate
+		expectNoUnfinishedUpgrade(mock)
 		mock.ExpectCommit()
 
 		m := NewManager(newRecordingLogger())

@@ -26,7 +26,8 @@ export const LICENSE_FEATURES = [
   'audit_logs',
   'template_i18n',
   'data_retention',
-  'branding'
+  'branding',
+  'fallback'
 ] as const
 
 export type LicenseFeature = (typeof LICENSE_FEATURES)[number]
@@ -84,7 +85,8 @@ export const LICENSE_REQUIRED_TIER: Record<LicenseFeature, string> = {
   audit_logs: 'Enterprise',
   template_i18n: 'Studio',
   data_retention: 'Enterprise',
-  branding: 'Agency'
+  branding: 'Agency',
+  fallback: 'Studio'
 }
 
 // The page the Additional Use Grant pins by URL. Restated from internal/http/utils.go, which

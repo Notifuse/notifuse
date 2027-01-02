@@ -64,6 +64,7 @@ func TestSignTaskExecuteRequest(t *testing.T) {
 	})
 }
 
+// Requirements: SEND-184.
 func TestVerifyTaskExecuteSignature(t *testing.T) {
 	key := TaskExecuteSigningKey("installation-secret")
 	body := []byte(`{"workspace_id":"ws-1","id":"task-1"}`)

@@ -24,7 +24,6 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/http/middleware"
 	"github.com/Notifuse/notifuse/internal/service"
-	"github.com/Notifuse/notifuse/internal/service/queue"
 	pkgCrypto "github.com/Notifuse/notifuse/pkg/crypto"
 	pkgDatabase "github.com/Notifuse/notifuse/pkg/database"
 	"github.com/Notifuse/notifuse/pkg/mailer"
@@ -76,6 +75,14 @@ func expectNoInstanceBranding(mock sqlmock.Sqlmock) {
 		WillReturnRows(sqlmock.NewRows([]string{"key", "value", "created_at", "updated_at"}))
 }
 
+// expectCloses lets the pool close every connection it opened: sqlmock counts one Close for each, and the
+// sending engine queries from several goroutines as soon as it starts.
+func expectCloses(mock sqlmock.Sqlmock) {
+	for range 20 {
+		mock.ExpectClose()
+	}
+}
+
 // setupTestDBMock creates a mock DB for testing
 func setupTestDBMock() (*sql.DB, sqlmock.Sqlmock, error) {
 	db, mock, err := sqlmock.New()
@@ -94,19 +101,6 @@ func setupTestDBMock() (*sql.DB, sqlmock.Sqlmock, error) {
 	mock.ExpectClose()
 
 	return db, mock, nil
-}
-
-// The two settings reach the worker, and every other setting keeps the worker's default.
-func TestNewEmailQueueWorkerConfig(t *testing.T) {
-	cfg := createTestConfig()
-	cfg.EmailQueue = config.EmailQueueConfig{Concurrency: 25, SMTPConcurrency: 4}
-
-	got := newEmailQueueWorkerConfig(cfg)
-
-	want := queue.DefaultWorkerConfig()
-	want.SendConcurrency = 25
-	want.SMTPSendConcurrency = 4
-	assert.Equal(t, want, got)
 }
 
 func TestNewApp(t *testing.T) {
@@ -633,7 +627,7 @@ func TestAppInitServices(t *testing.T) {
 	assert.NotNil(t, appImpl.broadcastService, "Broadcast service should be initialized")
 	assert.NotNil(t, appImpl.taskService, "Task service should be initialized")
 	assert.NotNil(t, appImpl.transactionalNotificationService, "TransactionalNotification service should be initialized")
-	assert.NotNil(t, appImpl.eventBus, "Event bus should be initialized")
+	assert.NotNil(t, appImpl.sendingEngine, "Sending engine should be initialized")
 	assert.NotNil(t, appImpl.annotationService, "Annotation service should be initialized")
 	assert.NotNil(t, appImpl.supabaseService, "Supabase service should be initialized")
 	assert.NotNil(t, appImpl.oauthRepo, "OAuth repository should be initialized")
@@ -645,67 +639,6 @@ func TestAppInitServices(t *testing.T) {
 	assert.Equal(t, "API_ENDPOINT is not https", appImpl.oauthService.Unavailable())
 	cfg.APIEndpoint = "https://notifuse.example.com"
 	assert.Equal(t, "", appImpl.oauthService.Unavailable())
-}
-
-// TestAppInitServicesSubscribesAnnotationServiceToEventBus pins the annotation
-// service's event-bus subscription. Nothing else in the system notices its
-// absence: the broadcast orchestrator would keep publishing sending-started into
-// a bus with no handler and no broadcast would ever be annotated.
-//
-// The probe publishes an incomplete payload on purpose — the handler logs and
-// returns before touching any repository, so the log line is the observable proof
-// that a handler ran at all.
-func TestAppInitServicesSubscribesAnnotationServiceToEventBus(t *testing.T) {
-	mockDB, _, err := setupTestDBMock()
-	require.NoError(t, err)
-	defer func() { _ = mockDB.Close() }()
-
-	cfg := createTestConfig()
-
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
-	handled := make(chan struct{})
-
-	mockLogger := pkgmocks.NewMockLogger(ctrl)
-	// Declared before the catch-all below: gomock matches expectations in
-	// declaration order, so a leading Error(gomock.Any()).AnyTimes() would absorb
-	// this one and the test would never see the handler run.
-	mockLogger.EXPECT().
-		Error("Cannot annotate broadcast send: incomplete event payload").
-		Do(func(string) { close(handled) }).
-		Times(1)
-	mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
-	mockLogger.EXPECT().WithFields(gomock.Any()).Return(mockLogger).AnyTimes()
-	mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Debug(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Warn(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Fatal(gomock.Any()).AnyTimes()
-
-	app := NewApp(cfg, WithLogger(mockLogger), WithMockDB(mockDB))
-
-	err = pkgDatabase.InitializeConnectionManager(cfg, mockDB)
-	require.NoError(t, err)
-	defer pkgDatabase.ResetConnectionManager()
-
-	require.NoError(t, app.InitRepositories())
-	require.NoError(t, app.InitServices())
-
-	appImpl, ok := app.(*App)
-	require.True(t, ok, "app should be *App")
-
-	appImpl.eventBus.Publish(context.Background(), domain.EventPayload{
-		Type: domain.EventBroadcastSendingStarted,
-	})
-
-	// A plain Publish dispatches handlers into detached goroutines, so wait rather
-	// than read straight after.
-	select {
-	case <-handled:
-	case <-time.After(5 * time.Second):
-		t.Fatal("annotation service is not subscribed to broadcast.sending_started")
-	}
 }
 
 // TestAppInitSecretKey covers the startup pass over the stored data: only a SECRET_KEY
@@ -1621,6 +1554,8 @@ func TestGracefulShutdownMiddleware(t *testing.T) {
 }
 
 // TestGracefulShutdownTimeout tests shutdown timeout handling
+//
+// Requirements: SEND-140.
 func TestGracefulShutdownTimeout(t *testing.T) {
 	cfg := createTestConfig()
 
@@ -1981,7 +1916,7 @@ func TestTaskSchedulerDelayedStart(t *testing.T) {
 		mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
 
 		// Only expect Close to be called during shutdown
-		mock.ExpectClose()
+		expectCloses(mock)
 
 		app := NewApp(cfg, WithLogger(mockLogger), WithMockDB(mockDB))
 		appImpl, ok := app.(*App)
@@ -2068,7 +2003,7 @@ func TestTaskSchedulerDelayedStart(t *testing.T) {
 		mockLogger.EXPECT().Warn(gomock.Any()).AnyTimes()
 		mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
 
-		mock.ExpectClose()
+		expectCloses(mock)
 
 		app := NewApp(cfg, WithLogger(mockLogger), WithMockDB(mockDB))
 
@@ -2138,7 +2073,7 @@ func TestTaskSchedulerDelayedStart(t *testing.T) {
 		require.NoError(t, err)
 		defer func() { _ = mockDB.Close() }()
 
-		mock.ExpectClose()
+		expectCloses(mock)
 
 		app := NewApp(cfg, WithLogger(mockLogger), WithMockDB(mockDB))
 		app.SetShutdownTimeout(2 * time.Second)

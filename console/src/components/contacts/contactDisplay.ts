@@ -25,12 +25,10 @@ export function contactInitials(contact: Named): string {
 export const LIST_STATUS_TONE: Record<string, PillTone> = {
   active: 'success',
   pending: 'warning',
-  unsubscribed: 'neutral',
-  bounced: 'danger',
-  complained: 'danger'
+  unsubscribed: 'neutral'
 }
 
-/** The name of a list subscription status. */
+/** The name of a list subscription status. The activity of a contact still holds the last two, which no list has any more. */
 export const LIST_STATUS_LABEL: Record<string, MessageDescriptor> = {
   active: msg`Active`,
   pending: msg`Pending`,
@@ -39,22 +37,17 @@ export const LIST_STATUS_LABEL: Record<string, MessageDescriptor> = {
   complained: msg`Complained`
 }
 
-const LIST_STATUSES = ['active', 'pending', 'unsubscribed', 'bounced', 'complained'] as const
-
-const OPT_OUTS: readonly string[] = ['unsubscribed', 'bounced', 'complained']
+const LIST_STATUSES = ['active', 'pending', 'unsubscribed'] as const
 
 /**
- * The statuses "Change status" offers from the current one, as the server allows them: a
- * contact who opted out only moves to a stronger opt-out (unsubscribed, then bounced, then
- * complained). Bringing them back is "Re-subscribe", which says what it overrides.
+ * The statuses "Change status" offers from the current one, as the server allows them: a contact who
+ * unsubscribed stays so. Bringing them back is "Re-subscribe", which says what it overrides.
  */
 export function contactListStatusOptions(current: string): string[] {
-  const rank = OPT_OUTS.indexOf(current)
-  if (rank < 0) return [...LIST_STATUSES]
-  return OPT_OUTS.slice(rank)
+  return current === 'active' || current === 'pending' ? [...LIST_STATUSES] : [current]
 }
 
-/** Whether "Re-subscribe" applies: an unsubscribe, or a bounce once the address works again. */
+/** Whether "Re-subscribe" applies. */
 export function canResubscribe(status: string): boolean {
-  return status === 'unsubscribed' || status === 'bounced'
+  return status === 'unsubscribed'
 }

@@ -221,6 +221,14 @@ type Integration struct {
 	FirecrawlSettings *FirecrawlSettings           `json:"firecrawl_settings,omitempty"`
 	ZapierSettings    *ZapierSettings              `json:"zapier_settings,omitempty"`
 	TurnstileSettings *TurnstileSettings           `json:"turnstile_settings,omitempty"`
+	// Sending is how the sending engine uses an email integration; nil means in use, without
+	// a cap.
+	Sending *IntegrationSending `json:"sending,omitempty"`
+	// EncryptedWebhookSecret holds WebhookSecret, which checks that the events received for an
+	// email integration come from its provider: a public key for SendGrid, the signing key for
+	// Mailgun, the ARN of the topic for SES. Requests can write it, and none is answered it.
+	EncryptedWebhookSecret string `json:"encrypted_webhook_secret,omitempty"`
+	WebhookSecret          string `json:"-"`
 	// CredentialHints maps a credential to its last few characters, so an owner
 	// can tell which key is configured without the key being served. Computed by
 	// Redact at the API boundary and cleared by BeforeSave — never stored.
@@ -316,6 +324,13 @@ func (i *Integration) BeforeSave(secretkey string) error {
 		if err := i.EmailProvider.EncryptSecretKeys(secretkey); err != nil {
 			return fmt.Errorf("failed to encrypt integration provider secrets: %w", err)
 		}
+		if i.WebhookSecret != "" {
+			encrypted, err := crypto.EncryptString(i.WebhookSecret, secretkey)
+			if err != nil {
+				return fmt.Errorf("failed to encrypt integration webhook secret: %w", err)
+			}
+			i.EncryptedWebhookSecret, i.WebhookSecret = encrypted, ""
+		}
 	case IntegrationTypeSupabase:
 		if i.SupabaseSettings != nil {
 			if err := i.SupabaseSettings.EncryptSignatureKeys(secretkey); err != nil {
@@ -352,6 +367,13 @@ func (i *Integration) AfterLoad(secretkey string) error {
 	case IntegrationTypeEmail:
 		if err := i.EmailProvider.DecryptSecretKeys(secretkey); err != nil {
 			return fmt.Errorf("failed to decrypt integration provider secrets: %w", err)
+		}
+		if i.EncryptedWebhookSecret != "" {
+			secret, err := crypto.DecryptFromHexString(i.EncryptedWebhookSecret, secretkey)
+			if err != nil {
+				return fmt.Errorf("failed to decrypt integration webhook secret: %w", err)
+			}
+			i.WebhookSecret = secret
 		}
 	case IntegrationTypeSupabase:
 		if i.SupabaseSettings != nil {
@@ -490,8 +512,12 @@ type WorkspaceSettings struct {
 	FileManager                  FileManagerSettings `json:"file_manager,omitempty"`
 	TransactionalEmailProviderID string              `json:"transactional_email_provider_id,omitempty"`
 	MarketingEmailProviderID     string              `json:"marketing_email_provider_id,omitempty"`
-	EncryptedSecretKey           string              `json:"encrypted_secret_key,omitempty"`
-	EmailTrackingEnabled         bool                `json:"email_tracking_enabled"`
+	// The integrations that take over, in order, when the one above cannot send. No request
+	// can write them yet: UpdateWorkspace never copies them from a body.
+	TransactionalFallbackIDs []string `json:"transactional_fallback_ids,omitempty"`
+	MarketingFallbackIDs     []string `json:"marketing_fallback_ids,omitempty"`
+	EncryptedSecretKey       string   `json:"encrypted_secret_key,omitempty"`
+	EmailTrackingEnabled     bool     `json:"email_tracking_enabled"`
 	// EmailTracking splits the tracking switch into opens and clicks and says
 	// what an unknown consent means. nil on every workspace created before it
 	// existed: TrackingPolicy then reads EmailTrackingEnabled alone. After an
@@ -956,14 +982,6 @@ func (w *Workspace) GetEmailProviderWithIntegrationID(isMarketing bool) (*EmailP
 		return nil, "", fmt.Errorf("integration with ID %s not found", integrationID)
 	}
 
-	// A transactional-only provider (e.g. Mailjet, whose API rewrites unsubscribe
-	// links) must never serve marketing sends. Enforced here — the resolution
-	// point every send path goes through — so assignments made before the
-	// restriction existed are blocked too, not just new ones at settings-save.
-	if isMarketing && integration.EmailProvider.Kind.IsTransactionalOnly() {
-		return nil, "", fmt.Errorf("%s cannot be used as a marketing email provider", integration.EmailProvider.Kind)
-	}
-
 	return &integration.EmailProvider, integrationID, nil
 }
 
@@ -1238,6 +1256,11 @@ type WorkspaceRepository interface {
 	ListCustomEndpoints(ctx context.Context) (map[string]string, error)
 	List(ctx context.Context) ([]*Workspace, error)
 	Update(ctx context.Context, workspace *Workspace) error
+	// Change hands the stored workspace to change under the lock of its row, writes what change
+	// left, as Update does, and returns it. An error of change is returned as it is, and nothing
+	// is written. Two changes of one workspace wait for each other, so neither undoes the other:
+	// change must not call a provider, nor the database through another connection.
+	Change(ctx context.Context, id string, change func(*Workspace) error) (*Workspace, error)
 
 	// PatchIntegrationSESSettings merges patch into one integration's SES settings in a single
 	// statement. Update() rewrites the whole row, so a read-modify-write there races with any
@@ -1486,6 +1509,8 @@ type CreateIntegrationRequest struct {
 	LLMProvider       *LLMProvider                 `json:"llm_provider,omitempty"`       // For LLM integrations
 	FirecrawlSettings *FirecrawlSettings           `json:"firecrawl_settings,omitempty"` // For Firecrawl integrations
 	TurnstileSettings *TurnstileSettings           `json:"turnstile_settings,omitempty"` // For Cloudflare Turnstile integrations
+	Sending           *IntegrationSendingUpdate    `json:"sending,omitempty"`            // For email integrations
+	WebhookSecret     string                       `json:"webhook_secret,omitempty"`     // For email integrations, see Integration.SetWebhookSecret
 }
 
 func (r *CreateIntegrationRequest) Validate(passphrase string) error {
@@ -1503,6 +1528,10 @@ func (r *CreateIntegrationRequest) Validate(passphrase string) error {
 
 	if err := r.checkSentCiphertexts(); err != nil {
 		return err
+	}
+
+	if r.Sending != nil && r.Type != IntegrationTypeEmail {
+		return fmt.Errorf("only an email integration has sending settings")
 	}
 
 	// Validate based on integration type
@@ -1566,6 +1595,8 @@ type UpdateIntegrationRequest struct {
 	LLMProvider       *LLMProvider                 `json:"llm_provider,omitempty"`       // For LLM integrations
 	FirecrawlSettings *FirecrawlSettings           `json:"firecrawl_settings,omitempty"` // For Firecrawl integrations
 	TurnstileSettings *TurnstileSettings           `json:"turnstile_settings,omitempty"` // For Cloudflare Turnstile integrations
+	Sending           *IntegrationSendingUpdate    `json:"sending,omitempty"`            // For email integrations
+	WebhookSecret     string                       `json:"webhook_secret,omitempty"`     // For email integrations; empty keeps the stored one
 
 	// providerOmitted records that the body named no provider. The three settings
 	// above are pointers, so nil already says that for them; Provider is a value,
@@ -1737,6 +1768,8 @@ var preservableWorkspaceSettingKeys = []string{
 	"file_manager",
 	"transactional_email_provider_id",
 	"marketing_email_provider_id",
+	"transactional_fallback_ids",
+	"marketing_fallback_ids",
 	"email_tracking_enabled",
 	"email_tracking",
 	"custom_endpoint_url",
@@ -1811,6 +1844,8 @@ func (ws *WorkspaceSettings) PreserveOmitted(stored WorkspaceSettings) {
 	keep("file_manager", func() { ws.FileManager = stored.FileManager })
 	keep("transactional_email_provider_id", func() { ws.TransactionalEmailProviderID = stored.TransactionalEmailProviderID })
 	keep("marketing_email_provider_id", func() { ws.MarketingEmailProviderID = stored.MarketingEmailProviderID })
+	keep("transactional_fallback_ids", func() { ws.TransactionalFallbackIDs = stored.TransactionalFallbackIDs })
+	keep("marketing_fallback_ids", func() { ws.MarketingFallbackIDs = stored.MarketingFallbackIDs })
 	keep("email_tracking_enabled", func() { ws.EmailTrackingEnabled = stored.EmailTrackingEnabled })
 	keep("email_tracking", func() { ws.EmailTracking = nil })
 	keep("custom_endpoint_url", func() { ws.CustomEndpointURL = stored.CustomEndpointURL })

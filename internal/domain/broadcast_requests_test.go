@@ -284,10 +284,6 @@ func TestFeedRequests_Validate(t *testing.T) {
 }
 
 func TestBroadcastErrorTypes_Error(t *testing.T) {
-	// ErrBroadcastRetryNotAllowed must surface its reason verbatim: the
-	// handler shows it to the user as the 400 body.
-	assert.Equal(t, "broadcast is not in a failed state",
-		(&ErrBroadcastRetryNotAllowed{Reason: "broadcast is not in a failed state"}).Error())
 	assert.Equal(t, "Contact not found with email: a@example.com",
 		(&ErrContactNotFoundForFeed{Email: "a@example.com"}).Error())
 }
@@ -384,17 +380,6 @@ func TestEstimateAudienceRequest(t *testing.T) {
 		require.NoError(t, json.Unmarshal([]byte(body), &req))
 		return req
 	}
-
-	t.Run("exclude_unsubscribed omitted or null means true, false and true kept", func(t *testing.T) {
-		for body, want := range map[string]bool{
-			`{"workspace_id":"ws","audience":{"list":"l1"}}`:                              true,
-			`{"workspace_id":"ws","audience":{"list":"l1","exclude_unsubscribed":null}}`:  true,
-			`{"workspace_id":"ws","audience":{"list":"l1","exclude_unsubscribed":false}}`: false,
-			`{"workspace_id":"ws","audience":{"list":"l1","exclude_unsubscribed":true}}`:  true,
-		} {
-			assert.Equal(t, want, decode(t, body).Audience.ExcludeUnsubscribed, body)
-		}
-	})
 
 	t.Run("workspace_id and list required", func(t *testing.T) {
 		req := decode(t, `{"audience":{"list":"l1"}}`)

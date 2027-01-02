@@ -98,10 +98,10 @@ describe('NodeStatsFooter', () => {
     expect(screen.getByText('1 in progress')).toBeInTheDocument()
   })
 
-  it('shows the skipped emails with their reasons', async () => {
+  it('shows the skipped emails with their reasons, those of older journeys included', async () => {
     renderFooter('email', stats({ skipped: 2, skip_reasons: { unsubscribed: 1, bounced: 1 }, email }))
     fireEvent.mouseEnter(screen.getByText('2 skipped'))
-    expect(await screen.findByText('Unsubscribed: 1 · Bounced: 1')).toBeInTheDocument()
+    expect(await screen.findByText('The contact unsubscribed: 1 · Bounced: 1')).toBeInTheDocument()
   })
 
   it('counts zero for a saved step no journey reached', () => {

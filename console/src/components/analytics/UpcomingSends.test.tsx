@@ -49,12 +49,8 @@ const broadcast = (id: string, date: string, extra: Partial<Broadcast> = {}): Br
     name: `Broadcast ${id}`,
     status: 'scheduled',
     audience: { list: 'l1' },
-    schedule: {
-      is_scheduled: true,
-      scheduled_date: date,
-      scheduled_time: '08:30',
-      timezone: 'Europe/Paris'
-    },
+    // 08:30 in Paris, in winter.
+    scheduled_at: date ? `${date}T07:30:00Z` : undefined,
     test_settings: { enabled: false },
     ...extra
   }) as unknown as Broadcast
@@ -122,34 +118,6 @@ describe('UpcomingSends', () => {
     expect(screen.getByText('Nov 27, 08:30')).toBeInTheDocument()
     // The undated broadcast is counted in total_count but has nothing to show.
     expect(screen.queryByText(/more$/)).not.toBeInTheDocument()
-  })
-
-  it('names the zone of a schedule in another timezone, and recipient-time sends', async () => {
-    listBroadcasts.mockResolvedValue({
-      broadcasts: [
-        broadcast('ny', '2026-11-27', {
-          schedule: {
-            is_scheduled: true,
-            scheduled_date: '2026-11-27',
-            scheduled_time: '08:30',
-            timezone: 'America/New_York'
-          }
-        } as Partial<Broadcast>),
-        broadcast('local', '2026-11-28', {
-          schedule: {
-            is_scheduled: true,
-            scheduled_date: '2026-11-28',
-            scheduled_time: '09:00',
-            use_recipient_timezone: true
-          }
-        } as Partial<Broadcast>)
-      ],
-      total_count: 2
-    })
-    renderCard()
-
-    expect(await screen.findByText('Nov 27, 08:30 EST')).toBeInTheDocument()
-    expect(screen.getByText('Nov 28, 09:00 local time')).toBeInTheDocument()
   })
 
   it('says « 1 list » without the right to read lists', async () => {

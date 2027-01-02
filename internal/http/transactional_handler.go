@@ -241,12 +241,12 @@ func (h *TransactionalNotificationHandler) handleSend(w http.ResponseWriter, r *
 		return
 	}
 
-	messageID, err := h.service.SendNotification(r.Context(), req.WorkspaceID, req.Notification)
+	result, err := h.service.SendNotificationWithResult(r.Context(), req.WorkspaceID, req.Notification)
 	if err != nil {
 		if writePermissionError(w, err) {
 			return
 		}
-		if writeTemplateRenderError(w, err) {
+		if writeTemplateRenderError(w, err) || writeSendingBusy(w, err) {
 			return
 		}
 		// The contact the send designates: an id that is nobody's is a 404, identifiers of
@@ -275,12 +275,6 @@ func (h *TransactionalNotificationHandler) handleSend(w http.ResponseWriter, r *
 		// caller has to change, it is never transient, and it names itself — where the 500 it
 		// used to fall into answered a bare "Failed to send notification" with the cause only
 		// in our logs.
-		//
-		// "failed to send notification through any channel" deliberately does NOT join them.
-		// It is the catch-all for every other SendEmailForTemplate failure — provider outage, rate
-		// limit, timeout — with the real cause logged and dropped, so it names
-		// nothing a 400 would help the caller fix, and telling a client not to retry a
-		// provider that was briefly down loses a send that would have gone out.
 		if strings.Contains(err.Error(), "not found") ||
 			strings.Contains(err.Error(), "not active") ||
 			strings.Contains(err.Error(), "no valid channels") ||
@@ -293,10 +287,24 @@ func (h *TransactionalNotificationHandler) handleSend(w http.ResponseWriter, r *
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"message_id": messageID,
+	response := map[string]interface{}{
+		"message_id": result.MessageID,
 		"success":    true,
-	})
+	}
+	// The email is only stored: what became of it is in the message history.
+	if result.Status != "" {
+		response["status"] = result.Status
+	}
+	if result.Deduplicated {
+		response["already"] = true
+		if result.Status == "" {
+			response["previous_version"] = true
+		}
+	}
+	if result.PossibleDuplicate {
+		response["possible_duplicate"] = true
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 // handleTestTemplate handles requests to test a template

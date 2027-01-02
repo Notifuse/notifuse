@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -177,23 +178,36 @@ func TestRunServer_ServerClosedForReloadExitsWhenTheShutdownOutlivesItsTimeout(t
 	}
 }
 
-func TestRunServer_ASignalDuringTheReloadShutdownExitsAtOnce(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	mockLogger := pkgmocks.NewMockLogger(ctrl)
-	mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
-	mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Warn("Signal received while the shutdown for the new configuration runs - exiting now").Times(1)
+// A signal asks for the shutdown that already runs: only a second one leaves its work behind.
+func TestRunServer_ASecondSignalDuringTheReloadShutdownExitsAtOnce(t *testing.T) {
+	for name, ends := range map[string]bool{"the shutdown ends": true, "a second signal comes first": false} {
+		t.Run(name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			mockLogger := pkgmocks.NewMockLogger(ctrl)
+			mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
+			mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
+			mockLogger.EXPECT().Warn(gomock.Any()).AnyTimes()
 
-	// A shutdown that never ends, then Ctrl+C
-	done, signals := runSelfClosed(t, &selfClosedApp{shutdownEnds: make(chan struct{})}, mockLogger)
-	time.Sleep(50 * time.Millisecond)
-	signals <- os.Interrupt
-
-	select {
-	case err := <-done:
-		assert.ErrorIs(t, err, http.ErrServerClosed)
-	case <-time.After(5 * time.Second):
-		t.Fatal("runServer ignored a signal while it waited for the reload's shutdown")
+			shutdown := make(chan struct{})
+			done, signals := runSelfClosed(t, &selfClosedApp{shutdownEnds: shutdown}, mockLogger)
+			time.Sleep(50 * time.Millisecond) // the server is stopped, and its shutdown runs
+			signals <- syscall.SIGTERM
+			select {
+			case <-done:
+				t.Fatal("one signal cut the shutdown short")
+			case <-time.After(200 * time.Millisecond):
+			}
+			if ends {
+				close(shutdown)
+			} else {
+				signals <- os.Interrupt
+			}
+			select {
+			case err := <-done:
+				assert.ErrorIs(t, err, http.ErrServerClosed)
+			case <-time.After(5 * time.Second):
+				t.Fatal("runServer still waits")
+			}
+		})
 	}
 }

@@ -450,6 +450,8 @@ func TestProcessUserCreatedHook_NeverBlocksSignup(t *testing.T) {
 // Each hook has its own key, and one is often left without. That hook must refuse a request
 // signed with an empty key, which anyone can compute, whatever the key of the other hook.
 // The mocks expect no call beyond the workspace lookup: nothing is stored, sent or created.
+//
+// Requirements: SEND-094.
 func TestSupabaseHooks_WithoutKeyRefuseEmptyKeySignature(t *testing.T) {
 	ctx := context.Background()
 

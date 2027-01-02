@@ -37,7 +37,7 @@ func TestTransactionalNotificationService_TypedErrorsReachTheCaller(t *testing.T
 			}, nil).AnyTimes()
 
 		repo := mocks.NewMockTransactionalNotificationRepository(ctrl)
-		svc := NewTransactionalNotificationService(repo, mocks.NewMockMessageHistoryRepository(ctrl),
+		svc := NewTransactionalNotificationService(repo,
 			mocks.NewMockTemplateService(ctrl), mocks.NewMockContactService(ctrl),
 			mocks.NewMockEmailServiceInterface(ctrl), authService, logger,
 			mocks.NewMockWorkspaceRepository(ctrl), mocks.NewMockListRepository(ctrl), "https://api.example.com")

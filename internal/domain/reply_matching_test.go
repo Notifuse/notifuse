@@ -30,8 +30,7 @@ func TestRFCMessageIDValueAndHeader(t *testing.T) {
 func TestProviderSetsOwnMessageID(t *testing.T) {
 	setOwn := []EmailProviderKind{EmailProviderKindMailgun}
 	other := []EmailProviderKind{
-		EmailProviderKindSendGrid, EmailProviderKindSparkPost,
-		EmailProviderKindMailjet, EmailProviderKindPostmark,
+		EmailProviderKindSendGrid, EmailProviderKindPostmark,
 		EmailProviderKindSES, EmailProviderKindSMTP,
 	}
 	for _, k := range setOwn {
@@ -43,24 +42,6 @@ func TestProviderSetsOwnMessageID(t *testing.T) {
 		if ProviderSetsOwnMessageID(k) {
 			t.Errorf("ProviderSetsOwnMessageID(%s) = true, want false (not yet wired)", k)
 		}
-	}
-}
-
-func TestProviderCapturesMessageID(t *testing.T) {
-	if !ProviderCapturesMessageID(EmailProviderKindSES) {
-		t.Error("ProviderCapturesMessageID(SES) = false, want true")
-	}
-	// Mailgun sets its own id (not capture); others not wired.
-	for _, k := range []EmailProviderKind{
-		EmailProviderKindMailgun, EmailProviderKindSendGrid, EmailProviderKindSMTP,
-	} {
-		if ProviderCapturesMessageID(k) {
-			t.Errorf("ProviderCapturesMessageID(%s) = true, want false", k)
-		}
-	}
-	// A set_own and a capture provider must never both claim the same kind.
-	if ProviderSetsOwnMessageID(EmailProviderKindSES) {
-		t.Error("SES must not be a set_own provider")
 	}
 }
 

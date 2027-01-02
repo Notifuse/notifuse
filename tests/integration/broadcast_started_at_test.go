@@ -67,7 +67,7 @@ func TestBroadcastScheduledSendRecordsStartedAt(t *testing.T) {
 	resp, err := client.CreateBroadcast(map[string]interface{}{
 		"workspace_id": workspace.ID,
 		"name":         "Scheduled start date",
-		"audience":     map[string]interface{}{"list": list.ID, "exclude_unsubscribed": true},
+		"audience":     map[string]interface{}{"list": list.ID},
 		"test_settings": map[string]interface{}{
 			"enabled":    false,
 			"variations": []map[string]interface{}{{"template_id": template.ID}},
@@ -88,13 +88,12 @@ func TestBroadcastScheduledSendRecordsStartedAt(t *testing.T) {
 	// Past due, so the task runs at the next tick. Minutes only: the schedule has no seconds.
 	scheduledFor := time.Now().UTC().Add(-2 * time.Minute)
 	resp, err = client.ScheduleBroadcast(map[string]interface{}{
-		"workspace_id":           workspace.ID,
-		"id":                     broadcastID,
-		"send_now":               false,
-		"scheduled_date":         scheduledFor.Format("2006-01-02"),
-		"scheduled_time":         scheduledFor.Format("15:04"),
-		"timezone":               "UTC",
-		"use_recipient_timezone": false,
+		"workspace_id":   workspace.ID,
+		"id":             broadcastID,
+		"send_now":       false,
+		"scheduled_date": scheduledFor.Format("2006-01-02"),
+		"scheduled_time": scheduledFor.Format("15:04"),
+		"timezone":       "UTC",
 	})
 	require.NoError(t, err)
 	body, _ = io.ReadAll(resp.Body)
@@ -110,8 +109,8 @@ func TestBroadcastScheduledSendRecordsStartedAt(t *testing.T) {
 	require.False(t, startedAtOf(t).Valid, "scheduling sets no start date")
 
 	beforeSend := time.Now().UTC()
-	_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID,
-		[]string{"processed", "completed"}, 60*time.Second)
+	_, err = testutil.WaitForBroadcastStatus(t, client, broadcastID,
+		[]string{"completed"}, 60*time.Second)
 	require.NoError(t, err)
 
 	startedAt := startedAtOf(t)
@@ -153,14 +152,14 @@ func TestV44BroadcastStartedAtBackfill(t *testing.T) {
 	firstMessage := time.Now().UTC().Add(-10 * 24 * time.Hour).Truncate(time.Microsecond)
 	alreadySet := time.Now().UTC().Add(-20 * 24 * time.Hour).Truncate(time.Microsecond)
 
-	broadcast := func(status domain.BroadcastStatus, startedAt *time.Time) string {
+	broadcast := func(status string, startedAt *time.Time) string {
 		t.Helper()
 		id := uuid.New().String()[:32]
 		var at interface{}
 		if startedAt != nil {
 			at = *startedAt
 		}
-		insertV45Broadcast(t, db, id, string(status), at)
+		insertV45Broadcast(t, db, id, status, at)
 		return id
 	}
 	message := func(broadcastID string, at time.Time) {
@@ -173,23 +172,23 @@ func TestV44BroadcastStartedAtBackfill(t *testing.T) {
 	}
 
 	// A scheduled send of a released version: processed, messages, no start date.
-	scheduledSend := broadcast(domain.BroadcastStatusProcessed, nil)
+	scheduledSend := broadcast("processed", nil)
 	message(scheduledSend, firstMessage.Add(time.Hour))
 	message(scheduledSend, firstMessage)
 	message(scheduledSend, firstMessage.Add(2*time.Hour))
 	// Paused in the middle of a scheduled send.
-	pausedSend := broadcast(domain.BroadcastStatusPaused, nil)
+	pausedSend := broadcast("paused", nil)
 	message(pausedSend, firstMessage)
 	// Sent now: its start date is kept.
-	sentNow := broadcast(domain.BroadcastStatusProcessed, &alreadySet)
+	sentNow := broadcast("processed", &alreadySet)
 	message(sentNow, firstMessage)
 	// Nothing was ever sent.
-	noMessage := broadcast(domain.BroadcastStatusProcessed, nil)
+	noMessage := broadcast("processed", nil)
 	// A draft and a scheduled broadcast with messages: test sends, or for the scheduled one a
 	// send still in progress, which its next sending run dates.
-	draftWithTest := broadcast(domain.BroadcastStatusDraft, nil)
+	draftWithTest := broadcast("draft", nil)
 	message(draftWithTest, firstMessage)
-	scheduledWithTest := broadcast(domain.BroadcastStatusScheduled, nil)
+	scheduledWithTest := broadcast("scheduled", nil)
 	message(scheduledWithTest, firstMessage)
 
 	startedAtOf := func(t *testing.T, id string) sql.NullTime {
@@ -224,53 +223,5 @@ func TestV44BroadcastStartedAtBackfill(t *testing.T) {
 			require.True(t, got.Valid, "run %d: %s", run, name)
 			assert.True(t, want.want.Equal(got.Time), "run %d: %s: got %s, want %s", run, name, got.Time, *want.want)
 		}
-	}
-}
-
-// A cancel or an update that read the broadcast before a sending run dated it writes back a
-// copy without a start date: the stored one is kept.
-func TestBroadcastStartedAtSurvivesAnOlderCopy(t *testing.T) {
-	testutil.SkipIfShort(t)
-	testutil.SetupTestEnvironment()
-	defer testutil.CleanupTestEnvironment()
-
-	suite := testutil.NewIntegrationTestSuite(t, appFactory)
-	defer func() { suite.Cleanup() }()
-	factory := suite.DataFactory
-	ctx := context.Background()
-	repo := suite.ServerManager.GetApp().GetBroadcastRepository()
-
-	workspace, db := newV45Workspace(t, suite)
-	stamped := time.Now().UTC().Truncate(time.Microsecond)
-
-	for name, write := range map[string]func(b *domain.Broadcast) error{
-		"a cancel": func(b *domain.Broadcast) error {
-			return repo.WithTransaction(ctx, workspace.ID, func(tx *sql.Tx) error {
-				return repo.UpdateBroadcastStatusTx(ctx, tx, b)
-			})
-		},
-		"an update": func(b *domain.Broadcast) error { return repo.UpdateBroadcast(ctx, b) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			created, err := factory.CreateBroadcast(workspace.ID, testutil.WithBroadcastStatus(domain.BroadcastStatusScheduled))
-			require.NoError(t, err)
-			older, err := repo.GetBroadcast(ctx, workspace.ID, created.ID)
-			require.NoError(t, err)
-			require.Nil(t, older.StartedAt)
-
-			require.NoError(t, repo.MarkBroadcastStarted(ctx, workspace.ID, created.ID, stamped))
-			if name == "a cancel" {
-				now := time.Now().UTC()
-				older.Status, older.CancelledAt = domain.BroadcastStatusCancelled, &now
-			} else {
-				older.Name = "Renamed"
-			}
-			require.NoError(t, write(older))
-
-			var startedAt sql.NullTime
-			require.NoError(t, db.QueryRowContext(ctx, `SELECT started_at FROM broadcasts WHERE id = $1`, created.ID).Scan(&startedAt))
-			require.True(t, startedAt.Valid)
-			assert.True(t, stamped.Equal(startedAt.Time), "got %s, want %s", startedAt.Time, stamped)
-		})
 	}
 }

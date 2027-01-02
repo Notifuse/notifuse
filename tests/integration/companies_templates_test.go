@@ -10,7 +10,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -258,12 +257,6 @@ func (e *companyTemplatesEnv) assertWebVersionKeepsSentCompanies(t *testing.T, r
 // its id.
 func (e *companyTemplatesEnv) sendBroadcast(opts []testutil.BroadcastOption, emails ...string) string {
 	e.t.Helper()
-	return e.sendBroadcastAt(nil, opts, emails...)
-}
-
-// sendBroadcastAt is sendBroadcast scheduled at a time, or sent now when at is nil.
-func (e *companyTemplatesEnv) sendBroadcastAt(at *time.Time, opts []testutil.BroadcastOption, emails ...string) string {
-	e.t.Helper()
 	list, err := e.suite.DataFactory.CreateList(e.ws)
 	require.NoError(e.t, err)
 	for _, email := range emails {
@@ -272,23 +265,18 @@ func (e *companyTemplatesEnv) sendBroadcastAt(at *time.Time, opts []testutil.Bro
 		require.NoError(e.t, err)
 	}
 	broadcast, err := e.suite.DataFactory.CreateBroadcast(e.ws,
-		append([]testutil.BroadcastOption{testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true})}, opts...)...)
+		append([]testutil.BroadcastOption{testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID})}, opts...)...)
 	require.NoError(e.t, err)
-	schedule := map[string]any{"id": broadcast.ID, "send_now": true}
-	if at != nil {
-		schedule = map[string]any{"id": broadcast.ID, "send_now": false, "scheduled_date": at.Format("2006-01-02"),
-			"scheduled_time": at.Format("15:04"), "timezone": "UTC"}
-	}
-	code, out := e.post("/api/broadcasts.schedule", schedule)
+	code, out := e.post("/api/broadcasts.schedule", map[string]any{"id": broadcast.ID, "send_now": true})
 	require.Equal(e.t, http.StatusOK, code, out)
 	return broadcast.ID
 }
 
 func (e *companyTemplatesEnv) waitBroadcastProcessed(broadcastID string, timeout time.Duration) {
 	e.t.Helper()
-	status, err := testutil.WaitForBroadcastStatus(e.t, e.client, broadcastID, []string{"processed", "failed", "paused", "cancelled"}, timeout)
+	status, err := testutil.WaitForBroadcastStatus(e.t, e.client, broadcastID, []string{"completed", "failed", "paused", "cancelled"}, timeout)
 	require.NoError(e.t, err)
-	require.Equal(e.t, "processed", status)
+	require.Equal(e.t, "completed", status)
 }
 
 // sendTransactional sends the template as a transactional email to email, through the API.
@@ -454,19 +442,6 @@ func (e *companyTemplatesEnv) companiesWarnings() []timedLogEntry {
 	return e.log.matching(func(entry timedLogEntry) bool {
 		return entry.level == "warn" && entry.fields["workspace_id"] == e.ws && strings.HasPrefix(entry.msg, "Companies not read for templates")
 	})
-}
-
-// batchFallbacks returns, for each broadcast batch the queue sender enqueued, its fallback
-// count, in order.
-func (e *companyTemplatesEnv) batchFallbacks(broadcastID string) []int {
-	var out []int
-	for _, entry := range e.log.matching(func(entry timedLogEntry) bool {
-		return entry.msg == "Batch enqueued successfully" && entry.fields["broadcast_id"] == broadcastID
-	}) {
-		n, _ := entry.fields["companies_fallback"].(int)
-		out = append(out, n)
-	}
-	return out
 }
 
 // ---------------------------------------------------------------------------------------
@@ -669,6 +644,10 @@ func TestTemplateCompaniesRenderOnEverySendPath(t *testing.T) {
 	}
 }
 
+// directSendReads is how many times a direct send reads the companies its content shows: when it
+// is asked for, to refuse a template that cannot be rendered, and when the email leaves.
+const directSendReads = 2
+
 // A send whose content does not show companies reads none; one whose content does, through
 // any place, reads them; a send that cannot read them in time renders the template without
 // them.
@@ -735,7 +714,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 		assert.Contains(t, msg.HTML, "EN plain")
 
 		frEmail, _ := contactWithCompanies(t, "fb-fr", testutil.WithContactLanguage("fr"))
-		assert.Equal(t, 1, readsDuring(func() { msg = e.mustSendTransactional(tm.ID, frEmail, nil) }))
+		assert.Equal(t, directSendReads, readsDuring(func() { msg = e.mustSendTransactional(tm.ID, frEmail, nil) }))
 		assert.Equal(t, "FR Acme", msg.Subject)
 		assert.Contains(t, msg.HTML, "FR Acme")
 	})
@@ -745,13 +724,13 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 		tm := template(t, testutil.WithTemplateSubject("Plain"), testutil.WithTemplateEmailContent("plain body"))
 		email, _ := contactWithCompanies(t, "fb-subject")
 		var msg *testutil.MailpitMessage
-		assert.Equal(t, 1, readsDuring(func() {
+		assert.Equal(t, directSendReads, readsDuring(func() {
 			msg = e.mustSendTransactional(tm.ID, email, map[string]any{"email_options": map[string]any{"subject": "For {{ contact.company.name }}"}})
 		}))
 		assert.Equal(t, "For Acme", msg.Subject)
 
 		email, _ = contactWithCompanies(t, "fb-preview")
-		assert.Equal(t, 1, readsDuring(func() {
+		assert.Equal(t, directSendReads, readsDuring(func() {
 			msg = e.mustSendTransactional(tm.ID, email, map[string]any{"email_options": map[string]any{"subject_preview": "Preview {{ contact.company.name }}"}})
 		}))
 		assert.Contains(t, msg.HTML, "Preview Acme")
@@ -764,7 +743,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 		})
 		email, _ := contactWithCompanies(t, "fb-preheader")
 		var msg *testutil.MailpitMessage
-		assert.Equal(t, 1, readsDuring(func() { msg = e.mustSendTransactional(tm.ID, email, nil) }))
+		assert.Equal(t, directSendReads, readsDuring(func() { msg = e.mustSendTransactional(tm.ID, email, nil) }))
 		assert.Contains(t, msg.HTML, "Pre Acme")
 	})
 
@@ -799,7 +778,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 
 				email, _ := contactWithCompanies(t, "fb-cond")
 				var msg *testutil.MailpitMessage
-				assert.Equal(t, 1, readsDuring(func() { msg = e.mustSendTransactional(tm.ID, email, nil) }))
+				assert.Equal(t, directSendReads, readsDuring(func() { msg = e.mustSendTransactional(tm.ID, email, nil) }))
 				assert.Equal(t, tc.withCompany, strings.Contains(msg.HTML, "BLOCK-"+tc.op))
 
 				bare := e.newEmail("fb-cond-bare")
@@ -823,7 +802,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 				tm := template(t, testutil.WithTemplateSubject("Plain"), testutil.WithTemplateEmailContent(content))
 				email, _ := contactWithCompanies(t, "fb-tag")
 				var msg *testutil.MailpitMessage
-				assert.Equal(t, 1, readsDuring(func() { msg = e.mustSendTransactional(tm.ID, email, nil) }))
+				assert.Equal(t, directSendReads, readsDuring(func() { msg = e.mustSendTransactional(tm.ID, email, nil) }))
 				assert.Contains(t, msg.HTML, "X Acme")
 			})
 		}
@@ -851,7 +830,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 
 		tm.Email.VisualEditorTree = testutil.CreateMJMLBlockWithContent("V2 {{ contact.company.name }}")
 		require.NoError(t, factory.UpdateTemplate(e.ws, tm))
-		assert.Equal(t, 1, readsDuring(func() { msg = send() }))
+		assert.Equal(t, directSendReads, readsDuring(func() { msg = send() }))
 		assert.Contains(t, msg.HTML, "V2 Acme")
 	})
 
@@ -885,7 +864,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 				var msg *testutil.MailpitMessage
 				n := readsDuring(func() { msg = env.mustSendTransactional(id, email, nil) })
 				if env == e {
-					assert.Equal(t, 1, n)
+					assert.Equal(t, directSendReads, n)
 					assert.Contains(t, msg.HTML, "X Acme")
 				} else {
 					assert.Equal(t, 0, n)
@@ -911,6 +890,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 				b.TestSettings.AutoSendWinner = false
 			},
 		}, emails...)
+		e.waitBroadcastProcessed(broadcastID, 60*time.Second)
 		seen := map[string]int{}
 		for _, email := range emails {
 			msg, err := testutil.WaitForMailpitMessageByRecipient(t, email, 60*time.Second)
@@ -919,13 +899,8 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 			assert.Contains(t, []string{"A Acme", "B plain"}, msg.Subject, "variation A shows the company, B does not")
 		}
 		assert.Len(t, seen, 2, "both variations were sent: %v", seen)
-		// The test phase covers everyone and then waits for a winner: the messages are what
-		// is waited for.
-		var data map[string]map[string]any
-		require.Eventually(t, func() bool {
-			_, data = e.messageData(e.client, map[string]string{"broadcast_id": broadcastID})
-			return len(data) == len(emails)
-		}, 30*time.Second, 300*time.Millisecond)
+		_, data := e.messageData(e.client, map[string]string{"broadcast_id": broadcastID})
+		require.Len(t, data, len(emails))
 		for _, email := range emails {
 			msg, err := testutil.WaitForMailpitMessageByRecipient(t, email, 5*time.Second)
 			require.NoError(t, err)
@@ -937,15 +912,13 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 				assert.NotContains(t, contact, "companies", email)
 			}
 		}
-		require.Eventually(t, func() bool { return len(e.batchFallbacks(broadcastID)) > 0 }, 30*time.Second, 200*time.Millisecond)
-		for _, n := range e.batchFallbacks(broadcastID) {
-			assert.Equal(t, 0, n)
-		}
+		assert.Empty(t, e.companiesWarnings(), "no email went without its companies")
 	})
 
 	t.Run("a template dividing by an absent headcount fails like an absent contact field", func(t *testing.T) {
 		e := e.on(t)
-		tm := template(t, testutil.WithTemplateSubject("Divide"), testutil.WithTemplateEmailContent("DIV[{{ 100 | divided_by: contact.company.employee_count }}]"))
+		tag := uuid.NewString()[:8]
+		tm := template(t, testutil.WithTemplateSubject("Divide "+tag), testutil.WithTemplateEmailContent("DIV[{{ 100 | divided_by: contact.company.employee_count }}]"))
 		withCompany, _ := contactWithCompanies(t, "fb-div-ok")
 		bare := e.newEmail("fb-div-bare")
 		e.newContact(bare)
@@ -958,19 +931,26 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, msg.HTML, "DIV[2]") // 100 / 50
 		e.waitBroadcastProcessed(broadcastID, 30*time.Second)
-		_, sent := e.messageData(e.client, map[string]string{"broadcast_id": broadcastID})
-		assert.Contains(t, sent, withCompany)
-		assert.NotContains(t, sent, bare, "the recipient whose template fails is not sent")
-		var failed int
-		require.NoError(t, e.db.QueryRow(`SELECT count(*) FROM email_queue WHERE source_id = $1`, broadcastID).Scan(&failed))
-		assert.Zero(t, failed, "nothing is left queued")
+		status := func(email string) (status, cause string) {
+			require.NoError(t, e.db.QueryRow(`SELECT status, COALESCE(cause, '') FROM message_history WHERE broadcast_id = $1 AND contact_email = $2`, broadcastID, email).Scan(&status, &cause))
+			return
+		}
+		sent, _ := status(withCompany)
+		assert.Equal(t, "sent", sent)
+		failed, cause := status(bare)
+		assert.Equal(t, "failed", failed, "the recipient whose template fails is not sent")
+		assert.Equal(t, "build_error", cause)
+		messages, err := testutil.CountMailpitMessagesBySubject(t, "Divide "+tag)
+		require.NoError(t, err)
+		assert.Equal(t, 1, messages)
+		assert.Zero(t, e.count(`SELECT count(*) FROM send_requests WHERE source_id = $1`, broadcastID), "nothing is left queued")
 	})
 
-	// A transactional send with a deadline, through a provider that answers in 700 ms, whose
-	// read of companies waits on a lock: the read stops at a quarter of the time left, the
-	// email leaves with the subject "Our company news" (a string literal the detector counts as
-	// a mention, so the read is attempted for nothing), and a replay with the same external_id
-	// during the blocked read sends nothing.
+	// A transactional send with a deadline, whose read of companies waits on a lock: the read stops
+	// at a quarter of the time left, and the request is answered while the lock is held. The email
+	// leaves with the subject "Our company news" (a string literal the detector counts as a mention,
+	// so the read is attempted for nothing), and a replay with the same external_id during the
+	// blocked read sends nothing.
 	t.Run("a read blocked by a lock stops at its budget and the send goes on", func(t *testing.T) {
 		e := e.on(t)
 		smtp := newSlowSMTPServer(t, 700*time.Millisecond)
@@ -1001,6 +981,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 			})
 		}
 
+		warnings := len(e.companiesWarnings())
 		release := e.lockContactCompanies()
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 		defer cancel()
@@ -1016,6 +997,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 		go func() { res, err := send(ctx); results <- outcome{res, err, time.Since(start)} }()
 		require.Eventually(t, func() bool { return e.companiesReadWaiters() == 2 }, time.Second, 10*time.Millisecond, "both reads wait on the lock")
 		first, second := <-results, <-results
+		blocked := e.companiesWarnings()[warnings:]
 		release()
 
 		require.NoError(t, first.err)
@@ -1026,17 +1008,22 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 		if sender.res.Deduplicated {
 			sender = second
 		}
+		require.Eventually(t, func() bool {
+			return e.count(`SELECT count(*) FROM message_history WHERE id = $1 AND status = 'sent'`, sender.res.MessageID) == 1
+		}, 30*time.Second, 50*time.Millisecond, "the email leaves")
 		require.Len(t, smtp.messagesTo(email), 1, "a single email")
 		assert.Contains(t, smtp.messagesTo(email)[0], "Our company news")
 		assert.Equal(t, 1, e.count(`SELECT count(*) FROM message_history WHERE contact_email = $1`, email))
-		warnings := e.companiesWarnings()
-		require.NotEmpty(t, warnings, "the fallback is logged")
-		budget, _ := warnings[len(warnings)-1].fields["budget_ms"].(int64)
-		assert.Positive(t, budget)
-		assert.LessOrEqual(t, budget, int64(1000), "the read had a quarter of the 4 s left")
+		assert.Zero(t, e.count(`SELECT count(*) FROM send_requests WHERE contact_email = $1`, email), "nothing else is to be sent")
+		require.GreaterOrEqual(t, len(blocked), 2, "both reads are logged")
+		for _, warning := range blocked[:2] {
+			budget, _ := warning.fields["budget_ms"].(int64)
+			assert.Positive(t, budget)
+			assert.LessOrEqual(t, budget, int64(1000), "the read had a quarter of the 4 s left")
+		}
 
-		// With a quarter of what was left (under 1 s) and not 2 s, the send that went out,
-		// provider included, ended well before the 4 s deadline.
+		// With a quarter of what was left (under 1 s) and not 2 s, the send was accepted well
+		// before the 4 s deadline.
 		assert.Less(t, sender.at, 2500*time.Millisecond)
 	})
 
@@ -1048,9 +1035,7 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 			domain.ChannelTemplates{domain.TransactionalChannelEmail: domain.ChannelTemplate{TemplateID: tm.ID, Settings: map[string]any{}}}))
 		require.NoError(t, err)
 		svc := e.suite.ServerManager.GetApp().GetTransactionalNotificationService()
-		reached := false
 		reads.setWait(func(ctx context.Context, deadline time.Time) {
-			reached = true
 			waitUntil(ctx, deadline.Add(-300*time.Millisecond))
 		})
 		defer reads.setWait(nil)
@@ -1061,11 +1046,14 @@ func TestTemplateCompaniesFallbackRenders(t *testing.T) {
 			ID: notification.ID, Contact: &domain.Contact{Email: email}, Channels: []domain.TransactionalChannel{domain.TransactionalChannelEmail},
 		})
 		require.NoError(t, err)
-		assert.True(t, reached)
 		msg, err := testutil.WaitForMailpitMessageByRecipient(t, email, 20*time.Second)
 		require.NoError(t, err)
 		assert.Equal(t, "Hi your team", msg.Subject)
-		assert.Len(t, e.companiesWarnings(), warnings+1)
+		logged := e.companiesWarnings()[warnings:]
+		require.GreaterOrEqual(t, len(logged), directSendReads, "neither the request nor the email that leaves reads them")
+		for _, warning := range logged {
+			assert.Contains(t, warning.msg, "too little time left")
+		}
 	})
 }
 
@@ -1149,12 +1137,6 @@ func TestTemplateCompaniesPayloadSize(t *testing.T) {
 		}
 	}
 
-	// The queue rows are sent and deleted as they come: a trigger keeps each payload as written.
-	e.exec(`CREATE TABLE payloads_seen (contact_email TEXT NOT NULL, payload JSONB NOT NULL)`)
-	e.exec(`CREATE FUNCTION keep_payload() RETURNS trigger AS $$
-		BEGIN INSERT INTO payloads_seen VALUES (NEW.contact_email, NEW.payload); RETURN NEW; END; $$ LANGUAGE plpgsql`)
-	e.exec(`CREATE TRIGGER keep_payload AFTER INSERT ON email_queue FOR EACH ROW EXECUTE FUNCTION keep_payload()`)
-
 	// A full page: one contact without companies, then contacts with two companies more than
 	// templates show, all with full fields.
 	const page = 50
@@ -1167,7 +1149,6 @@ func TestTemplateCompaniesPayloadSize(t *testing.T) {
 		}
 		emails = append(emails, email)
 	}
-	bare := emails[0]
 	broadcastID := e.sendBroadcast([]testutil.BroadcastOption{testutil.WithBroadcastTemplateID(tm.ID)}, emails...)
 	e.waitBroadcastProcessed(broadcastID, 60*time.Second)
 
@@ -1178,33 +1159,6 @@ func TestTemplateCompaniesPayloadSize(t *testing.T) {
 		return len(raw)
 	}
 
-	rows, err := e.db.Query(`SELECT contact_email, payload FROM payloads_seen`)
-	require.NoError(t, err)
-	sizes := map[string]int{}
-	total := 0
-	for rows.Next() {
-		var email string
-		var raw []byte
-		require.NoError(t, rows.Scan(&email, &raw))
-		var payload domain.EmailQueuePayload
-		require.NoError(t, json.Unmarshal(raw, &payload))
-		require.NotContains(t, sizes, email)
-		sizes[email] = len(raw)
-		total += len(raw)
-		if email != bare {
-			assert.LessOrEqual(t, companiesBytes(payload.TemplateData), domain.MaxTemplateCompaniesBytes, email)
-			assert.NotEmpty(t, sentCompanyName(payload.TemplateData))
-		}
-	}
-	require.NoError(t, rows.Err())
-	_ = rows.Close()
-	require.Len(t, sizes, page)
-	for _, email := range emails[1:] {
-		assert.LessOrEqual(t, sizes[email]-sizes[bare], domain.MaxTemplateCompaniesBytes+64, email)
-	}
-	t.Logf("a page of %d recipients with %d full companies each: %d bytes of queue payload (%d bytes without companies)",
-		page, domain.MaxTemplateCompanies+2, total, sizes[bare]*page)
-
 	var data map[string]map[string]any
 	require.Eventually(t, func() bool {
 		_, data = e.messageData(e.client, map[string]string{"broadcast_id": broadcastID})
@@ -1214,22 +1168,6 @@ func TestTemplateCompaniesPayloadSize(t *testing.T) {
 		assert.LessOrEqual(t, companiesBytes(data[email]), domain.MaxTemplateCompaniesBytes, email)
 		assert.NotEmpty(t, sentCompanyName(data[email]), email)
 	}
-}
-
-// scheduleBroadcastWithRuntime sends a broadcast of the template to emails, with its task's
-// maximum runtime set to seconds before the task is due: the broadcast is scheduled an hour
-// ahead, then its task gets the runtime and becomes due, in one statement.
-func (e *companyTemplatesEnv) scheduleBroadcastWithRuntime(templateID string, seconds int, emails ...string) string {
-	e.t.Helper()
-	at := time.Now().UTC().Add(time.Hour)
-	broadcastID := e.sendBroadcastAt(&at, []testutil.BroadcastOption{testutil.WithBroadcastTemplateID(templateID)}, emails...)
-	res, err := e.suite.DBManager.GetDB().Exec(`UPDATE tasks SET max_runtime = $1, next_run_after = NOW()
-		WHERE workspace_id = $2 AND broadcast_id = $3 AND status = 'pending' AND next_run_after > NOW()`, seconds, e.ws, broadcastID)
-	require.NoError(e.t, err)
-	n, err := res.RowsAffected()
-	require.NoError(e.t, err)
-	require.Equal(e.t, int64(1), n, "the runtime is set before the task is due")
-	return broadcastID
 }
 
 // assertEachSentOnce checks that the broadcast is processed and every recipient got exactly
@@ -1251,8 +1189,8 @@ func (e *companyTemplatesEnv) assertEachSentOnce(broadcastID string, emails []st
 	return shown
 }
 
-// A broadcast page that cannot read the companies in time, or whose read fails, is sent
-// without them, counted and logged; the broadcast's cursor neither skips nor repeats anyone.
+// An email of a broadcast that cannot read the companies of its contact, in time or at all, is
+// sent without them and logged. The emails of the other contacts keep theirs.
 func TestTemplateCompaniesNearDeadlineSendsWithoutCompany(t *testing.T) {
 	for _, mode := range schedulerModes() {
 		t.Run(mode.name, func(t *testing.T) {
@@ -1270,60 +1208,52 @@ func TestTemplateCompaniesNearDeadlineSendsWithoutCompany(t *testing.T) {
 				return emails, ids
 			}
 
-			t.Run("a page brought under the budget's floor reads nothing", func(t *testing.T) {
+			t.Run("an email brought under the budget's floor reads nothing", func(t *testing.T) {
 				e := e.on(t)
 				emails, ids := recipients(e, 3, "nd-skip")
 				for _, id := range ids {
 					e.giveCompanies(id)
 				}
-				var reached sync.Once
-				reachedAt := make(chan time.Time, 1)
 				reads.setWait(func(ctx context.Context, deadline time.Time) {
-					reached.Do(func() { reachedAt <- deadline })
 					waitUntil(ctx, deadline.Add(-300*time.Millisecond))
 				})
 				defer reads.setWait(nil)
-				warnings := len(e.companiesWarnings())
+				before, warnings := reads.count(), len(e.companiesWarnings())
 
-				broadcastID := e.scheduleBroadcastWithRuntime(template.ID, 5, emails...)
+				broadcastID := e.sendBroadcast([]testutil.BroadcastOption{testutil.WithBroadcastTemplateID(template.ID)}, emails...)
 				shown := e.assertEachSentOnce(broadcastID, emails)
-				select {
-				case <-reachedAt:
-				default:
-					t.Fatal("the hook was never reached")
-				}
+				assert.Equal(t, before+len(emails), reads.count(), "each email reaches its read once")
 				for _, email := range emails {
 					assert.Empty(t, shown[email], "%s is sent without companies", email)
+					msg, err := testutil.WaitForMailpitMessageByRecipient(t, email, 10*time.Second)
+					require.NoError(t, err)
+					assert.Equal(t, "Hi your team", msg.Subject)
 				}
-				assert.Contains(t, e.batchFallbacks(broadcastID), 3)
-				require.Greater(t, len(e.companiesWarnings()), warnings)
-				assert.Contains(t, e.companiesWarnings()[warnings].msg, "too little time left")
+				logged := e.companiesWarnings()[warnings:]
+				require.Len(t, logged, len(emails))
+				for _, warning := range logged {
+					assert.Contains(t, warning.msg, "too little time left")
+				}
 			})
 
-			// One value the read cannot convert fails the page's whole read: the page goes
-			// without companies, the next page reads its own.
+			// One value the read cannot convert fails the read of the contacts who have that main
+			// company, and of nobody else.
 			for _, bad := range []struct {
 				name, column, value string
 			}{
 				{"a query error", "annual_revenue", "1e400"},
 				{"a scan error", "custom_datetime_1", "infinity"},
 			} {
-				t.Run(bad.name+" sends its page without companies", func(t *testing.T) {
+				t.Run(bad.name+" sends its email without companies", func(t *testing.T) {
 					e := e.on(t)
 					shared := "co" + shortuuid.New()[:12]
 					e.exec(`INSERT INTO companies (id, name) VALUES ($1, 'Shared')`, shared)
-					emails, ids := recipients(e, 55, "nd-bad")
-					first := 0
-					for i := range ids {
-						if ids[i] < ids[first] {
-							first = i
-						}
-					}
 					broken := "co" + shortuuid.New()[:12]
 					e.exec(`INSERT INTO companies (id, name, `+bad.column+`) VALUES ($1, 'Broken', $2)`, broken, bad.value)
+					emails, ids := recipients(e, 5, "nd-bad")
 					for i, id := range ids {
 						primary := shared
-						if i == first {
+						if i == 0 {
 							primary = broken
 						}
 						e.exec(`INSERT INTO contact_companies (contact_id, company_id, is_primary, source) VALUES ($1::uuid, $2, true, 'api')`, id, primary)
@@ -1332,20 +1262,10 @@ func TestTemplateCompaniesNearDeadlineSendsWithoutCompany(t *testing.T) {
 
 					broadcastID := e.sendBroadcast([]testutil.BroadcastOption{testutil.WithBroadcastTemplateID(template.ID)}, emails...)
 					shown := e.assertEachSentOnce(broadcastID, emails)
-					firstPage := map[string]bool{}
-					sorted := append([]string(nil), ids...)
-					sort.Strings(sorted)
-					for _, id := range sorted[:50] {
-						firstPage[id] = true
+					assert.Empty(t, shown[emails[0]], "its main company cannot be read")
+					for _, email := range emails[1:] {
+						assert.Equal(t, "Shared", shown[email], email)
 					}
-					for i, email := range emails {
-						if firstPage[ids[i]] {
-							assert.Empty(t, shown[email], "%s is in the failed page", email)
-						} else {
-							assert.Equal(t, "Shared", shown[email], "%s is in the next page", email)
-						}
-					}
-					assert.Equal(t, []int{50, 0}, e.batchFallbacks(broadcastID))
 					require.Len(t, e.companiesWarnings(), warnings+1)
 					assert.NotEmpty(t, e.companiesWarnings()[warnings].fields["error"])
 
@@ -1362,56 +1282,9 @@ func TestTemplateCompaniesNearDeadlineSendsWithoutCompany(t *testing.T) {
 					for _, email := range emails {
 						assert.Equal(t, "Shared", shown[email])
 					}
-					assert.Equal(t, []int{0}, e.batchFallbacks(broadcastID))
+					assert.Len(t, e.companiesWarnings(), warnings+1, "no other email went without its companies")
 				})
 			}
-
-			t.Run("a read that waits on a lock stops at its budget and the page is sent before the deadline", func(t *testing.T) {
-				e := e.on(t)
-				emails, ids := recipients(e, 3, "nd-lock")
-				for _, id := range ids {
-					e.giveCompanies(id)
-				}
-				var once sync.Once
-				deadlineSeen := make(chan time.Time, 1)
-				locked := make(chan func(), 1)
-				reads.setWait(func(ctx context.Context, deadline time.Time) {
-					waitUntil(ctx, deadline.Add(-1500*time.Millisecond))
-					once.Do(func() {
-						locked <- e.lockContactCompanies()
-						deadlineSeen <- deadline
-					})
-				})
-				defer reads.setWait(nil)
-				warnings := len(e.companiesWarnings())
-
-				broadcastID := e.scheduleBroadcastWithRuntime(template.ID, 7, emails...)
-				var release func()
-				select {
-				case release = <-locked:
-				case <-time.After(30 * time.Second):
-					t.Fatal("the hook was never reached")
-				}
-				deadline := <-deadlineSeen
-				require.Eventually(t, func() bool { return e.companiesReadWaiters() == 1 }, 2*time.Second, 10*time.Millisecond,
-					"the read of the companies waits on the lock")
-				require.Eventually(t, func() bool { return len(e.batchFallbacks(broadcastID)) > 0 }, 10*time.Second, 20*time.Millisecond,
-					"the page is queued while the lock is held")
-				release()
-
-				enqueued := e.log.matching(func(entry timedLogEntry) bool {
-					return entry.msg == "Batch enqueued successfully" && entry.fields["broadcast_id"] == broadcastID
-				})
-				require.NotEmpty(t, enqueued)
-				assert.True(t, enqueued[0].at.Before(deadline), "queued %s before the deadline", deadline.Sub(enqueued[0].at))
-				assert.Equal(t, 3, e.batchFallbacks(broadcastID)[0])
-				shown := e.assertEachSentOnce(broadcastID, emails)
-				for _, email := range emails {
-					assert.Empty(t, shown[email])
-				}
-				require.Greater(t, len(e.companiesWarnings()), warnings)
-				assert.NotEmpty(t, e.companiesWarnings()[warnings].fields["error"])
-			})
 		})
 	}
 }

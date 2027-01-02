@@ -34,7 +34,9 @@ export function SendingCard({ workspace, canConfigure }: SendingCardProps) {
   ]
 
   const provider = (id?: string): Integration | undefined =>
-    id ? workspace.integrations?.find((integration) => integration.id === id) : undefined
+    id
+      ? workspace.integrations?.find((integration) => integration.id === id)
+      : undefined
 
   const configure = (
     <Link

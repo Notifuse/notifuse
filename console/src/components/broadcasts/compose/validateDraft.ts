@@ -30,6 +30,9 @@ export interface DraftContext {
   senderIds: string[]
 }
 
+/** The longest A/B test: the emails of a broadcast are all created within a week. */
+export const MAX_TEST_HOURS = 72
+
 /** The server counts the name in bytes (len() of a Go string). */
 export const MAX_NAME_BYTES = 255
 
@@ -97,7 +100,7 @@ export function validateDraft(values: ComposeValues, { senderIds }: DraftContext
     if (values.autoSendWinner) {
       if (values.noTracking) return { code: 'auto_winner_untracked' }
       const hours = values.testDurationHours ?? 0
-      if (!(hours >= 1 && hours <= 168)) return { code: 'duration_out_of_range' }
+      if (!(hours >= 1 && hours <= MAX_TEST_HOURS)) return { code: 'duration_out_of_range' }
       if (!values.winnerMetric) return { code: 'metric_missing' }
     }
   }

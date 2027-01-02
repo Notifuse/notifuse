@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,13 +23,12 @@ import (
 	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/internal/service/broadcast"
-	"github.com/Notifuse/notifuse/internal/service/queue"
+	"github.com/Notifuse/notifuse/internal/service/sending"
 	"github.com/Notifuse/notifuse/pkg/branding"
 	"github.com/Notifuse/notifuse/pkg/cache"
 	pkgCrypto "github.com/Notifuse/notifuse/pkg/crypto"
 	pkgDatabase "github.com/Notifuse/notifuse/pkg/database"
 	"github.com/Notifuse/notifuse/pkg/dkim"
-	"github.com/Notifuse/notifuse/pkg/emailerror"
 	"github.com/Notifuse/notifuse/pkg/geoip"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/mailer"
@@ -66,13 +64,13 @@ type AppInterface interface {
 	GetContactListRepository() domain.ContactListRepository
 	GetTransactionalNotificationRepository() domain.TransactionalNotificationRepository
 	GetTelemetryRepository() domain.TelemetryRepository
-	GetEmailQueueRepository() domain.EmailQueueRepository
 	GetTaskRepository() domain.TaskRepository
 
 	// Service getters for testing
 	GetAuthService() interface{} // Returns *service.AuthService but defined as interface{} to avoid import cycle
 	GetTransactionalNotificationService() domain.TransactionalNotificationService
-	GetEmailQueueWorker() *queue.EmailQueueWorker
+	GetSendingRepository() *repository.SendingRepository
+	GetSendingWorker() *sending.Worker
 	GetEmailService() domain.EmailServiceInterface
 	GetAutomationScheduler() *service.AutomationScheduler
 	GetTaskScheduler() *service.TaskScheduler
@@ -110,7 +108,6 @@ type App struct {
 	logger      logger.Logger
 	db          *sql.DB
 	mailer      mailer.Mailer
-	eventBus    domain.EventBus
 	isInstalled bool // Indicates if setup wizard has been completed
 
 	// Repositories
@@ -149,7 +146,7 @@ type App struct {
 	contactEngagementRepo         domain.ContactEngagementRepository
 	engagementRecorder            *service.EngagementRecorder
 	automationRepo                domain.AutomationRepository
-	emailQueueRepo                domain.EmailQueueRepository
+	sendingRepo                   *repository.SendingRepository
 	webAnalyticsRepo              domain.WebAnalyticsRepository
 	annotationRepo                domain.AnnotationRepository
 	auditLogRepo                  domain.AuditLogRepository
@@ -175,6 +172,8 @@ type App struct {
 	inboundWebhookEventService       *service.InboundWebhookEventService
 	webhookRegistrationService       *service.WebhookRegistrationService
 	messageHistoryService            *service.MessageHistoryService
+	suppressionService               *service.SuppressionService
+	sendingStatusService             *service.SendingStatusService
 	notificationCenterService        *service.NotificationCenterService
 	demoService                      *service.DemoService
 	telemetryService                 *service.TelemetryService
@@ -195,7 +194,7 @@ type App struct {
 	automationService                *service.AutomationService
 	automationScheduler              *service.AutomationScheduler
 	llmService                       *service.LLMService
-	emailQueueWorker                 *queue.EmailQueueWorker
+	sendingEngine                    *sendingEngine
 	dataFeedFetcher                  broadcast.DataFeedFetcher
 	webAnalyticsService              *service.WebAnalyticsService
 	webAnalyticsBuffer               *service.WebAnalyticsBuffer
@@ -227,8 +226,6 @@ type App struct {
 	// providers
 	postmarkService     *service.PostmarkService
 	mailgunService      *service.MailgunService
-	mailjetService      *service.MailjetService
-	sparkPostService    *service.SparkPostService
 	sesService          *service.SESService
 	sesDiscoveryService *service.SESDiscoveryService
 	sendGridService     *service.SendGridService
@@ -266,6 +263,7 @@ type App struct {
 	shutdownCancel  context.CancelFunc
 	activeRequests  int64          // atomic counter for active HTTP requests
 	requestWg       sync.WaitGroup // wait group for active requests
+	requestsMu      sync.RWMutex   // a request starts under it, so that none starts once the shutdown waits for them
 	shutdownTimeout time.Duration  // configurable shutdown timeout
 	backgroundWg    sync.WaitGroup // background work started by startBackground
 
@@ -369,7 +367,7 @@ func NewApp(cfg *config.Config, opts ...AppOption) AppInterface {
 		serverStarted:   make(chan struct{}),
 		shutdownCtx:     shutdownCtx,
 		shutdownCancel:  shutdownCancel,
-		shutdownTimeout: 60 * time.Second, // Default 60 seconds shutdown timeout (5 seconds buffer for 55-second tasks)
+		shutdownTimeout: defaultShutdownTimeout,
 	}
 
 	// Apply options
@@ -519,78 +517,6 @@ func (a *App) InitDB() error {
 	// codecov:ignore:end
 }
 
-// storedDataOpens reports whether key opens the data stored under the instance key: the
-// key of at least one workspace or, when none is stored, at least one encrypted setting or,
-// when none is stored either, at least one active authenticator secret.
-// Nothing stored opens with any key. refusal says what the key does not open, for an
-// error that starts with the variable.
-func (a *App) storedDataOpens(ctx context.Context, key string) (opens bool, refusal string, err error) {
-	opens, examined, err := repository.SecretKeyOpensAWorkspace(ctx, a.db, key)
-	if err != nil || examined > 1 {
-		return opens, fmt.Sprintf("opens none of the %d workspaces stored in the database", examined), err
-	}
-	if examined == 1 {
-		return opens, "does not open the workspace stored in the database", nil
-	}
-	opens, tried, err := repository.SecretKeyOpensASetting(ctx, a.db, key)
-	if err != nil || len(tried) > 0 {
-		return opens, fmt.Sprintf("opens none of the system settings stored in the database (%s), and no "+
-			"workspace is stored", strings.Join(tried, ", ")), err
-	}
-	// No workspace and no encrypted setting: the authenticator secrets of two-factor
-	// authentication are then the data under the key.
-	opens, examined, err = repository.SecretKeyOpensAUserTOTP(ctx, a.db, key)
-	if examined == 1 {
-		return opens, "does not open the authenticator secret stored in the database, and no workspace or " +
-			"encrypted system setting is stored", err
-	}
-	return opens, fmt.Sprintf("opens none of the %d authenticator secrets stored in the database, and no "+
-		"workspace or encrypted system setting is stored", examined), err
-}
-
-// checkSingleSecretKey refuses a single key that opens none of the stored workspace
-// keys, as every workspace load would fail on it, or, with no workspace, none of the
-// encrypted settings, which would be dropped, or, with neither, none of the authenticator
-// secrets, which would lock out every enrolled person. A single key is used as written, so this
-// is also where quotes or a newline kept around the key show.
-func (a *App) checkSingleSecretKey(key, variable string) error {
-	ctx := context.Background()
-	opens, refusal, err := a.storedDataOpens(ctx, key)
-	if err != nil {
-		return fmt.Errorf("failed to check %s against the stored data: %w", variable, err)
-	}
-	if opens {
-		return nil
-	}
-	hint, err := a.keyHint(ctx, key, variable)
-	if err != nil {
-		return err
-	}
-	if hint != "" {
-		return fmt.Errorf("%s %s, but %s", variable, refusal, hint)
-	}
-	return fmt.Errorf("%s %s, so Notifuse cannot read its data. %s", variable, refusal,
-		config.StoredDataRemedy(variable))
-}
-
-// keyHint tries the other forms config.KeyHint names for key against the stored data,
-// stopping at the first database failure, which it returns as one.
-func (a *App) keyHint(ctx context.Context, key, variable string) (string, error) {
-	var probeErr error
-	hint := config.KeyHint(key, variable, func(candidate string) bool {
-		if probeErr != nil {
-			return false
-		}
-		opens, _, err := a.storedDataOpens(ctx, candidate)
-		probeErr = err
-		return err == nil && opens
-	})
-	if probeErr != nil {
-		return "", fmt.Errorf("failed to check %s against the stored data: %w", variable, probeErr)
-	}
-	return hint, nil
-}
-
 // warnUnopenedSettings names the system settings no key of variable opens: loading the
 // settings skips them, so Notifuse starts without them.
 func (a *App) warnUnopenedSettings(settings []string, variable string) {
@@ -627,7 +553,7 @@ func (a *App) InitSecretKey() error {
 		variable = "SECRET_KEY"
 	}
 	if !security.SecretKeyIsList {
-		if err := a.checkSingleSecretKey(security.SecretKey, variable); err != nil {
+		if err := repository.CheckSecretKey(context.Background(), a.db, security.SecretKey, variable); err != nil {
 			return err
 		}
 		a.warnUnopenedSettings(a.config.UnopenedSettings, variable)
@@ -645,7 +571,7 @@ func (a *App) InitSecretKey() error {
 	if err != nil && len(security.PreviousSecretKeys) == 0 {
 		// A list of one is a key whose commas were doubled, which docker --env-file may
 		// have kept in quotes before 42.0, as for a single key.
-		hint, probeErr := a.keyHint(context.Background(), security.SecretKey, variable)
+		hint, probeErr := repository.SecretKeyHint(context.Background(), a.db, security.SecretKey, variable)
 		if probeErr != nil {
 			return probeErr
 		}
@@ -668,11 +594,12 @@ func (a *App) InitSecretKey() error {
 	}
 	// A later start with the same list, or an instance that waited for the one that
 	// re-encrypted, finds nothing left to do.
-	message := "Stored data re-encrypted with the first key of %[1]s; once every instance runs with this %[1]s, " +
-		"set the first key alone"
+	message := "Stored data re-encrypted with the first key of %[1]s; once every instance has run with this " +
+		"%[1]s for three weeks, set the first key alone: until then, emails can still be waiting under the others"
 	if result.Workspaces == 0 && result.Settings == 0 && result.UserTOTPs == 0 {
 		message = "Nothing left to re-encrypt: the stored data already opens with the first key of %[1]s; once " +
-			"every instance runs with this %[1]s, set the first key alone"
+			"every instance has run with this %[1]s for three weeks, set the first key alone: until then, emails " +
+			"can still be waiting under the others"
 	}
 	// An authenticator secret no key opens stays as it is: that person needs a reset by the root
 	// user (warnUnopenedAuthenticatorSecrets named them), and the key it may be under must not
@@ -680,7 +607,8 @@ func (a *App) InitSecretKey() error {
 	if len(result.UnopenedTOTPUsers) > 0 {
 		message = "Stored data brought under the first key of %[1]s, except the authenticator secrets named " +
 			"above; reset their two-factor authentication, or find the key they are under, before you set the " +
-			"first key alone"
+			"first key alone, three weeks from now at the earliest: until then, emails can still be waiting under " +
+			"the others"
 	}
 	a.logger.WithFields(map[string]interface{}{
 		"workspaces":            result.Workspaces,
@@ -788,8 +716,7 @@ func (a *App) InitRepositories() error {
 	triggerGenerator := service.NewAutomationTriggerGenerator(queryBuilder)
 	a.automationRepo = repository.NewAutomationRepository(a.workspaceRepo, triggerGenerator)
 
-	// Initialize email queue repository
-	a.emailQueueRepo = repository.NewEmailQueueRepository(a.workspaceRepo)
+	a.sendingRepo = repository.NewSendingRepository(a.workspaceRepo)
 
 	// The setting service is built in InitServices, once the licence service exists: it gates
 	// instance branding writes.
@@ -823,9 +750,6 @@ func (a *App) loadInstanceBranding() error {
 
 // InitServices initializes all application services
 func (a *App) InitServices() error {
-	// Initialize event bus first
-	a.eventBus = domain.NewInMemoryEventBus()
-
 	// Licence entitlements, built before every other service so that any of them can be
 	// handed the provider. It reads its key from the settings repository (built in
 	// InitRepositories) or from NOTIFUSE_LICENSE_KEY, and every failure — no key, a key
@@ -912,6 +836,9 @@ func (a *App) InitServices() error {
 	a.rateLimiter.SetPolicy("wa_identify:create", 300, 1*time.Minute)
 	a.rateLimiter.SetPolicy("inbound:ip", 240, 1*time.Minute)        // Public inbound replies by source IP (generous; providers share IPs)
 	a.rateLimiter.SetPolicy("inbound:workspace", 120, 1*time.Minute) // Public inbound replies by workspace
+	// The events of the email providers, once the sending engine receives them.
+	a.rateLimiter.SetPolicy(httpHandler.WebhookIPRateLimitNamespace, 500, time.Second)
+	a.rateLimiter.SetPolicy(httpHandler.WebhookWorkspaceRateLimitNamespace, 500, time.Second)
 	// Web version of emails (/v/): by address, generous because readers behind one proxy
 	// share it, and per message once the token verifies, the bound a client cannot vary.
 	a.rateLimiter.SetPolicy(httpHandler.WebVersionIPPolicy, 300, 1*time.Minute)
@@ -1083,18 +1010,17 @@ func (a *App) InitServices() error {
 		a.contactRepo,
 		a.workspaceRepo,
 		a.authService,
-		a.messageHistoryRepo,
 		a.inboundWebhookEventRepo,
 		a.contactListRepo,
 		a.contactTimelineRepo,
 		a.webAnalyticsRepo,
-		a.emailQueueRepo,
 		a.customEventRepo,
 		a.segmentRepo,
 		a.contactSegmentQueueRepo,
 		a.logger,
 	)
 	a.contactService.SetErasureRepository(a.contactErasureRepo)
+	a.contactService.SetSendErasureRepository(a.sendingRepo)
 	companyRepo := repository.NewCompanyRepository(a.workspaceRepo)
 	contactCompanyRepo := repository.NewContactCompanyRepository(a.workspaceRepo)
 	// Reads the companies templates show (contact.company, contact.companies) on every send path
@@ -1107,7 +1033,7 @@ func (a *App) InitServices() error {
 	a.dataRetentionService = service.NewDataRetentionService(
 		a.workspaceRepo,
 		a.settingRepo,
-		repository.NewDataRetentionRepository(a.workspaceRepo),
+		repository.NewDataRetentionRepository(a.workspaceRepo, a.sendingRepo),
 		a.contactService,
 		a.authService,
 		a.mailer,
@@ -1128,6 +1054,7 @@ func (a *App) InitServices() error {
 		a.contactListRepo,
 		a.logger,
 	)
+	a.contactListService.SetSendSubscriptions(a.sendingRepo)
 
 	// Initialize custom event service
 	a.customEventService = service.NewCustomEventService(
@@ -1144,11 +1071,6 @@ func (a *App) InitServices() error {
 		a.authService,
 		a.logger,
 	)
-	// Subscribe here rather than later: without this the broadcast orchestrator
-	// publishes its sending-started event into the void and no broadcast is ever
-	// annotated, with nothing else in the system noticing.
-	a.annotationService.RegisterWithEventBus(a.eventBus)
-
 	// Initialize http client
 	httpClient := &http.Client{
 		Timeout: 10 * time.Second,
@@ -1163,8 +1085,6 @@ func (a *App) InitServices() error {
 	// Initialize email provider services
 	a.postmarkService = service.NewPostmarkService(httpClient, a.authService, a.logger)
 	a.mailgunService = service.NewMailgunService(httpClient, a.authService, a.logger, a.config.WebhookEndpoint)
-	a.mailjetService = service.NewMailjetService(httpClient, a.authService, a.logger)
-	a.sparkPostService = service.NewSparkPostService(httpClient, a.authService, a.logger)
 	a.sesService = service.NewSESService(a.authService, a.logger)
 	a.sesDiscoveryService = service.NewSESDiscoveryService(a.workspaceRepo, a.authService, a.sesService, a.logger, a.licenseService)
 	a.sendGridService = service.NewSendGridService(httpClient, a.authService, a.logger)
@@ -1178,13 +1098,12 @@ func (a *App) InitServices() error {
 		a.workspaceRepo,
 		a.templateRepo,
 		a.templateService,
-		a.messageHistoryRepo,
 		httpClient,
 		a.config.WebhookEndpoint,
 		a.config.APIEndpoint,
 		templateCompanyReader,
 	)
-	a.emailService.SetEngagementRecorder(a.engagementRecorder)
+	a.emailService.SetSendInteractions(a.sendingRepo)
 	// The provider test email names the instance brand, read at each send.
 	a.emailService.SetBrandName(a.brandName)
 
@@ -1201,8 +1120,6 @@ func (a *App) InitServices() error {
 		a.authService,
 		a.postmarkService,
 		a.mailgunService,
-		a.mailjetService,
-		a.sparkPostService,
 		a.sesService,
 		a.sendGridService,
 		a.logger,
@@ -1217,7 +1134,6 @@ func (a *App) InitServices() error {
 		a.contactRepo,
 		a.messageHistoryRepo,
 		a.authService,
-		a.emailService,
 		a.logger,
 		a.config.APIEndpoint,
 		a.blogCache,
@@ -1235,10 +1151,6 @@ func (a *App) InitServices() error {
 	// Initialize task service
 	a.taskService = service.NewTaskService(a.taskRepo, a.settingRepo, a.logger, a.authService, a.config.APIEndpoint)
 
-	// Configure autoExecuteImmediate based on TaskScheduler.Enabled
-	// If task scheduler is disabled (e.g., in tests), also disable background task execution
-	a.taskService.SetAutoExecuteImmediate(a.config.TaskScheduler.Enabled)
-	a.taskService.SetSendNowDelay(a.config.TaskScheduler.SendNowDelay)
 	a.taskService.SetRestorePermanentTasks(!a.config.TaskScheduler.SkipPermanentTaskRestore)
 
 	// Execution mode is coupled to the internal scheduler: when this instance runs its own
@@ -1251,14 +1163,13 @@ func (a *App) InitServices() error {
 	// verifies with the same key — the endpoint has no session to authenticate.
 	a.taskService.SetSecretKey(a.config.Security.SecretKey)
 
-	// Runs started outside the task scheduler ("send now", a winner selection, a resume,
-	// /api/cron, tasks.execute) stop with the app, and Shutdown waits for them.
+	// Runs started outside the task scheduler (/api/cron, tasks.execute) stop with the app, and
+	// Shutdown waits for them.
 	a.taskService.SetShutdownContext(a.shutdownCtx)
 
 	// Initialize transactional notification service
 	a.transactionalNotificationService = service.NewTransactionalNotificationService(
 		a.transactionalNotificationRepo,
-		a.messageHistoryRepo,
 		a.templateService,
 		a.contactService,
 		a.emailService,
@@ -1276,11 +1187,7 @@ func (a *App) InitServices() error {
 		a.logger,
 		a.workspaceRepo,
 		a.messageHistoryRepo,
-		a.contactRepo,
-		a.automationRepo,
-		a.listService,
 	)
-	a.inboundWebhookEventService.SetEngagementRecorder(a.engagementRecorder)
 
 	// Initialize Supabase service (before workspace service)
 	a.supabaseService = service.NewSupabaseService(
@@ -1308,6 +1215,16 @@ func (a *App) InitServices() error {
 		a.dataFeedFetcher = broadcast.NewDataFeedFetcher(a.logger)
 	}
 
+	a.systemNotificationService = service.NewSystemNotificationService(a.workspaceRepo, a.mailer, a.logger)
+
+	// The sending engine, and the services that give it their emails or what comes back
+	a.sendingEngine = a.newSendingEngine()
+	a.listService.SetDirectSender(a.sendingEngine.admission)
+	a.listService.SetSendSubscriptions(a.sendingRepo)
+	a.transactionalNotificationService.SetDirectSender(a.sendingEngine.admission)
+	a.transactionalNotificationService.SetTestSendRecorder(a.sendingRepo)
+	a.inboundWebhookEventService.SetReturns(a.sendingEngine.returns, webhookBudget)
+
 	// Initialize broadcast service
 	a.broadcastService = service.NewBroadcastService(
 		a.logger,
@@ -1316,53 +1233,21 @@ func (a *App) InitServices() error {
 		a.emailService,
 		a.contactRepo,
 		a.templateService,
-		nil,        // No taskService yet
-		a.taskRepo, // Task repository
 		a.authService,
-		a.eventBus,           // Pass the event bus
-		a.messageHistoryRepo, // Message history repository
-		a.emailQueueRepo,     // Email queue for mid-flight pause/resume/cancel
+		a.sendingEngine.control,
+		a.sendingRepo,
+		a.messageHistoryRepo,
 		a.listService,        // List service for web publication validation
 		a.dataFeedFetcher,    // Data feed fetcher for global/recipient data
 		a.config.APIEndpoint, // API endpoint for tracking URLs
 		templateCompanyReader,
 	)
 
-	// Create broadcast factory with refactored components
-	broadcastConfig := broadcast.DefaultConfig()
-	// Override default rate limit if set in config
-	if a.config.Broadcast.DefaultRateLimit > 0 {
-		broadcastConfig.DefaultRateLimit = a.config.Broadcast.DefaultRateLimit
-	}
-	broadcastFactory := broadcast.NewFactory(
-		a.broadcastRepo,
-		a.messageHistoryRepo,
-		a.templateRepo,
-		a.emailService,
-		a.contactRepo,
-		a.taskRepo,
-		a.workspaceRepo,
-		a.emailQueueRepo,
-		a.dataFeedFetcher,
-		a.logger,
-		broadcastConfig,
-		a.config.APIEndpoint,
-		a.eventBus,
-		true, // useQueueSender - use queue-based message sender for broadcasts
-		broadcast.WithTemplateCompanyReader(templateCompanyReader),
-	)
-
-	// Register the broadcast factory with the task service
-	broadcastFactory.RegisterWithTaskService(a.taskService)
-
-	// Register task service to listen for broadcast events
-	a.taskService.SubscribeToBroadcastEvents(a.eventBus)
-
-	// Set the task service on the broadcast service
-	a.broadcastService.SetTaskService(a.taskService)
-
 	// Initialize message history service
-	a.messageHistoryService = service.NewMessageHistoryService(a.messageHistoryRepo, a.workspaceRepo, a.logger, a.authService, a.emailQueueRepo)
+	a.messageHistoryService = service.NewMessageHistoryService(a.messageHistoryRepo, a.workspaceRepo, a.logger, a.authService)
+	a.messageHistoryService.SetDirectSender(a.sendingEngine.admission)
+	a.suppressionService = service.NewSuppressionService(a.sendingRepo, a.authService)
+	a.sendingStatusService = service.NewSendingStatusService(a.sendingRepo, a.workspaceRepo, a.authService)
 
 	// Initialize notification center service
 	a.notificationCenterService = service.NewNotificationCenterService(
@@ -1373,17 +1258,6 @@ func (a *App) InitServices() error {
 		a.contactListRepo,
 		a.logger,
 	)
-
-	// Initialize system notification service
-	a.systemNotificationService = service.NewSystemNotificationService(
-		a.workspaceRepo,
-		a.broadcastRepo,
-		a.mailer,
-		a.logger,
-	)
-
-	// Register system notification service with event bus
-	a.systemNotificationService.RegisterWithEventBus(a.eventBus)
 
 	// Initialize segment service (before demo service since it depends on it)
 	a.segmentService = service.NewSegmentService(
@@ -1437,6 +1311,7 @@ func (a *App) InitServices() error {
 	)
 	a.workspaceService.SetDKIMKeyStore(a.dkimKeyStore)
 	a.workspaceService.SetTurnstileSecretChecker(a.turnstileService)
+	a.workspaceService.SetSendingWorkHints(a.sendingEngine.worker)
 
 	// The OAuth authorization server of /mcp: an API key behind an OAuth page.
 	// It creates keys through the workspace service's rules, so it comes after it.
@@ -1673,44 +1548,10 @@ func (a *App) InitServices() error {
 		service.WithWebhookBrandName(a.brandName),
 	)
 
-	// Initialize email queue worker for processing marketing emails (broadcasts & automations)
-	// Worker creates message_history entries via UPSERT after each send attempt
-	a.emailQueueWorker = queue.NewEmailQueueWorker(
-		a.emailQueueRepo,
-		a.workspaceRepo,
-		a.emailService,
-		a.messageHistoryRepo,
-		newEmailQueueWorkerConfig(a.config),
-		a.logger,
-	)
-	// Enable the stop-on-reply just-in-time guard for automation sends.
-	a.emailQueueWorker.SetAutomationRepo(a.automationRepo)
-
-	// The two technical logs keep each workspace's data retention period (7 days unless
-	// the workspace or root changed it).
+	// The deliveries keep each workspace's data retention period (7 days unless the workspace or
+	// root changed it).
 	a.webhookDeliveryWorker.SetRetentionPeriod(func(ctx context.Context, workspace *domain.Workspace) int {
 		return a.dataRetentionService.EffectiveDays(ctx, workspace, domain.RetentionWebhookDeliveries)
-	})
-	a.emailQueueWorker.SetRetentionPeriod(func(ctx context.Context, workspace *domain.Workspace) int {
-		return a.dataRetentionService.EffectiveDays(ctx, workspace, domain.RetentionFailedEmails)
-	})
-
-	// An open circuit means the provider is refusing everything, so stop the
-	// campaigns riding on it and tell their owners. Without this the breaker only
-	// throttles: it resets after each cooldown and lets five more real attempts
-	// through, quietly spending a campaign's retries until its recipients are lost.
-	a.emailQueueWorker.SetCircuitOpenCallback(func(workspaceID, integrationID string, lastErr *emailerror.ClassifiedError) {
-		reason := "provider errors"
-		if lastErr != nil && lastErr.Original != nil {
-			reason = lastErr.Original.Error()
-		}
-		if err := a.broadcastService.PauseForCircuitBreaker(context.Background(), workspaceID, integrationID, reason); err != nil {
-			a.logger.WithFields(map[string]interface{}{
-				"workspace_id":   workspaceID,
-				"integration_id": integrationID,
-				"error":          err.Error(),
-			}).Error("Failed to pause broadcasts after the provider circuit opened")
-		}
 	})
 
 	// Initialize Firecrawl service
@@ -1733,17 +1574,14 @@ func (a *App) InitServices() error {
 		a.contactRepo,
 		a.workspaceRepo,
 		a.contactListRepo,
-		a.listRepo,
 		a.templateRepo,
-		a.emailQueueRepo,
+		a.sendingEngine.admission,
 		a.contactTimelineRepo,
 		a.logger,
-		a.config.APIEndpoint,
 		// Webhook nodes post to a URL whoever holds automations:write typed, so they
 		// take the same guard and opt-out as subscriptions. The node also bounds the
 		// call itself; a normal stop's drain is longer, so the call is not cut.
 		newOutgoingWebhookClient(a.config.Webhook.AllowPrivateDeliveryHosts, a.config.Tracing.Enabled, service.WebhookNodeTimeout),
-		templateCompanyReader,
 	)
 	a.automationScheduler = service.NewAutomationScheduler(
 		automationExecutor,
@@ -1819,10 +1657,45 @@ func (a *App) InitServices() error {
 // task back.
 const immediateRunsStopTimeout = 5 * time.Second
 
-// startLongStops stops the automation scheduler and the email queue worker side by side, and
-// returns a channel closed once both stopped. Each claims nothing new from the start of the
+// defaultShutdownTimeout is how long a shutdown lasts at most.
+const defaultShutdownTimeout = 55 * time.Second
+
+// shutdownTimes are the deadlines of a shutdown.
+type shutdownTimes struct {
+	// requests: the connections still open are closed, which cancels what they run (40 s).
+	requests context.Context
+	// handlers: a request that ignores its cancellation is not waited for any longer (45 s).
+	handlers context.Context
+	// lastFlush: the last flush of the web analytics buffer is given up (50 s).
+	lastFlush context.Context
+	// end: the databases are closed (55 s).
+	end context.Context
+}
+
+// shutdownTimes counts the deadlines from now. A shorter shutdown, by its timeout or by ctx, keeps
+// the same proportions.
+func (a *App) shutdownTimes(ctx context.Context) (shutdownTimes, context.CancelFunc) {
+	total, now := a.shutdownTimeout, time.Now()
+	if deadline, ok := ctx.Deadline(); ok {
+		total = min(total, deadline.Sub(now))
+	}
+	var cancels []context.CancelFunc
+	at := func(elevenths time.Duration) context.Context {
+		until, cancel := context.WithDeadline(ctx, now.Add(total*elevenths/11))
+		cancels = append(cancels, cancel)
+		return until
+	}
+	times := shutdownTimes{requests: at(8), handlers: at(9), lastFlush: at(10), end: at(11)}
+	return times, func() {
+		for _, cancel := range cancels {
+			cancel()
+		}
+	}
+}
+
+// stops returns what stops the background work. Each one claims nothing new from the start of the
 // shutdown (the shutdown context is cancelled first), and lets what is in flight finish.
-func (a *App) startLongStops() <-chan struct{} {
+func (a *App) stops(requests context.Context) []func() {
 	var stops []func()
 	if a.automationScheduler != nil {
 		stops = append(stops, func() {
@@ -1830,13 +1703,35 @@ func (a *App) startLongStops() <-chan struct{} {
 			a.automationScheduler.Stop()
 		})
 	}
-	if a.emailQueueWorker != nil {
+	if a.sendingEngine != nil {
 		stops = append(stops, func() {
-			a.logger.Info("Stopping email queue worker...")
-			a.emailQueueWorker.Stop()
+			a.logger.Info("Stopping the sending engine...")
+			a.sendingEngine.stop()
 		})
 	}
-	return runAll(stops...)
+	if a.taskScheduler != nil {
+		stops = append(stops, a.taskScheduler.Stop)
+	}
+	if a.taskService != nil {
+		// The runs started outside the scheduler were cancelled with the shutdown context; their
+		// last writes land before the databases close.
+		stops = append(stops, func() {
+			if !a.taskService.WaitRuns(immediateRunsStopTimeout) {
+				a.logger.Warn("Task runs started outside the scheduler still running after the stop's wait")
+			}
+		})
+	}
+	if a.smtpBridgeServer != nil {
+		stops = append(stops, func() {
+			a.logger.Info("Shutting down SMTP bridge server...")
+			if err := a.smtpBridgeServer.Shutdown(requests); err != nil {
+				a.logger.WithField("error", err.Error()).Error("Error shutting down SMTP bridge server")
+				return
+			}
+			a.logger.Info("SMTP bridge server shut down successfully")
+		})
+	}
+	return stops
 }
 
 // runAll runs each function in its own goroutine and returns a channel closed once all ended.
@@ -1855,15 +1750,6 @@ func runAll(fns ...func()) <-chan struct{} {
 		close(done)
 	}()
 	return done
-}
-
-// newEmailQueueWorkerConfig is the email queue worker's default configuration with the
-// deployment's sending concurrency.
-func newEmailQueueWorkerConfig(cfg *config.Config) *queue.EmailQueueWorkerConfig {
-	workerConfig := queue.DefaultWorkerConfig()
-	workerConfig.SendConcurrency = cfg.EmailQueue.Concurrency
-	workerConfig.SMTPSendConcurrency = cfg.EmailQueue.SMTPConcurrency
-	return workerConfig
 }
 
 // newOutgoingWebhookClient builds the client for requests to a URL a workspace
@@ -2024,7 +1910,7 @@ func (a *App) InitHandlers() error {
 	taskHandler.SetCronTaskCeiling(a.config.TaskScheduler.MaxTasks)
 	taskHandler.SetRunStarter(a.taskService)
 	transactionalHandler := httpHandler.NewTransactionalNotificationHandler(a.transactionalNotificationService, getJWTSecret, a.logger, a.config.IsDemo())
-	inboundWebhookEventHandler := httpHandler.NewInboundWebhookEventHandler(a.inboundWebhookEventService, getJWTSecret, a.rateLimiter, a.logger)
+	inboundWebhookEventHandler := httpHandler.NewInboundWebhookEventHandler(a.inboundWebhookEventService, a.inboundWebhookEventService, getJWTSecret, a.rateLimiter, a.logger)
 	webhookRegistrationHandler := httpHandler.NewWebhookRegistrationHandler(a.webhookRegistrationService, getJWTSecret, a.logger)
 	sesHandler := httpHandler.NewSESHandler(a.sesDiscoveryService, getJWTSecret, a.logger)
 	supabaseWebhookHandler := httpHandler.NewSupabaseWebhookHandler(a.supabaseService, a.logger)
@@ -2118,6 +2004,8 @@ func (a *App) InitHandlers() error {
 	companyHandler.RegisterRoutes(a.mux)
 	listHandler.RegisterRoutes(a.mux)
 	contactListHandler.RegisterRoutes(a.mux)
+	httpHandler.NewSuppressionHandler(a.suppressionService, getJWTSecret, a.logger).RegisterRoutes(a.mux)
+	httpHandler.NewSendingStatusHandler(a.sendingStatusService, getJWTSecret, a.logger).RegisterRoutes(a.mux)
 	templateHandler.RegisterRoutes(a.mux)
 	templateBlockHandler.RegisterRoutes(a.mux)
 	emailHandler.RegisterRoutes(a.mux)
@@ -2186,6 +2074,7 @@ func (a *App) InitHandlers() error {
 		Transactional:    a.transactionalNotificationService,
 		NotificationRows: a.transactionalNotificationRepo,
 		Messages:         a.messageHistoryService,
+		Suppressions:     a.suppressionService,
 		Analytics:        a.analyticsService,
 		Automations:      a.automationService,
 		AutomationRows:   a.automationRepo,
@@ -2405,31 +2294,11 @@ func (a *App) Start() error {
 		}()
 	}
 
-	// Start email queue worker (with 30 second delay)
-	// Disabled in demo mode to prevent sending marketing emails
-	if a.emailQueueWorker != nil && !a.config.IsDemo() {
-		go func() {
-			a.logger.Info("Email queue worker will start in 30 seconds...")
-
-			ctx := a.GetShutdownContext()
-
-			// Use a timer that respects the shutdown context
-			select {
-			case <-time.After(30 * time.Second):
-				// Check if we're shutting down before starting
-				if ctx.Err() != nil {
-					a.logger.Info("Server shutting down, email queue worker will not start")
-					return
-				}
-				a.logger.Info("Starting email queue worker now")
-				if err := a.emailQueueWorker.Start(ctx); err != nil {
-					a.logger.WithField("error", err.Error()).Error("Failed to start email queue worker")
-				}
-			case <-ctx.Done():
-				a.logger.Info("Server shutdown initiated during email queue worker delay, worker will not start")
-				return
-			}
-		}()
+	// The engine starts at once: a password reset cannot wait. A demo sends nothing.
+	if a.sendingEngine != nil && !a.config.IsDemo() {
+		if err := a.sendingEngine.start(a.GetShutdownContext()); err != nil {
+			a.logger.WithField("error", err.Error()).Error("Failed to start the sending engine")
+		}
 	}
 
 	// Start automation scheduler (with configurable delay)
@@ -2481,8 +2350,10 @@ func (a *App) Shutdown(ctx context.Context) error {
 func (a *App) shutdown(ctx context.Context) error {
 	a.logger.Info("Starting graceful shutdown...")
 
-	// Signal shutdown to all components
+	// Signal shutdown to all components. No request starts after this one.
+	a.requestsMu.Lock()
 	a.shutdownCancel()
+	a.requestsMu.Unlock()
 
 	// Stop blog cache cleanup goroutine
 	if a.blogCache != nil {
@@ -2494,149 +2365,37 @@ func (a *App) shutdown(ctx context.Context) error {
 		a.oidcExchangeCache.Stop()
 	}
 
-	// The automation scheduler and the email queue worker wait longest for their work in flight
-	// (a step, a send): they stop beside the rest instead of after it, so both waits fit in the
-	// shutdown's budget.
-	longStopsDone := a.startLongStops()
+	times, cancelTimes := a.shutdownTimes(ctx)
+	defer cancelTimes()
 
-	// Drain the web analytics buffer before connections start closing; Stop
-	// is synchronous and idempotent (Start's own shutdown path also flushes).
+	// Everything that waits for work in flight waits at the same time, each within its own bound.
+	stopped := runAll(a.stops(times.requests)...)
+
+	shutdownErr := a.finishRequests(times)
+
+	// Page views arrive with requests: the last flush comes once they have all ended.
 	if a.webAnalyticsBuffer != nil {
 		a.logger.Info("Flushing web analytics buffer...")
-		a.webAnalyticsBuffer.Stop()
+		select {
+		case <-runAll(func() { a.webAnalyticsBuffer.Stop(times.lastFlush) }):
+		case <-times.end.Done():
+			a.logger.Warn("The last flush of the web analytics buffer is stuck; closing the database anyway")
+		}
 	}
 
-	// Stop task scheduler first (before stopping server)
-	if a.taskScheduler != nil {
-		a.taskScheduler.Stop()
+	select {
+	case <-stopped:
+	case <-times.end.Done():
+		a.logger.Warn("Work still running at the end of the shutdown; closing the database anyway")
 	}
-
-	// The runs started outside the scheduler were cancelled with the shutdown context; their
-	// last writes (a broadcast's cursor) land before the databases close.
-	if a.taskService != nil && !a.taskService.WaitRuns(immediateRunsStopTimeout) {
-		a.logger.Warn("Task runs started outside the scheduler still running after the stop's wait")
-	}
-
-	// The automation scheduler and the email queue worker have the longest waits (see
-	// startLongStops); they end here at the latest.
-	<-longStopsDone
 
 	// Stop global rate limiter
 	if a.rateLimiter != nil {
 		a.rateLimiter.Stop()
 	}
 
-	// Shutdown SMTP bridge server if running
-	if a.smtpBridgeServer != nil {
-		a.logger.Info("Shutting down SMTP bridge server...")
-		smtpShutdownCtx, smtpShutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer smtpShutdownCancel()
-
-		if err := a.smtpBridgeServer.Shutdown(smtpShutdownCtx); err != nil {
-			a.logger.WithField("error", err.Error()).Error("Error shutting down SMTP bridge server")
-		} else {
-			a.logger.Info("SMTP bridge server shut down successfully")
-		}
-	}
-
-	// Get server reference
-	a.serverMu.RLock()
-	server := a.server
-	a.serverMu.RUnlock()
-
-	if server == nil {
-		a.logger.Info("No server to shutdown")
-		return a.cleanupResources(ctx)
-	}
-
-	// Log current active requests
-	activeCount := a.getActiveRequestCount()
-	a.logger.WithField("active_requests", activeCount).Info("Active requests at shutdown start")
-
-	// Create a timeout context for shutdown operations
-	shutdownTimeout := a.shutdownTimeout
-	if deadline, ok := ctx.Deadline(); ok {
-		// Use the provided context deadline if it's sooner than our default timeout
-		if remaining := time.Until(deadline); remaining < shutdownTimeout {
-			shutdownTimeout = remaining - time.Second // Leave 1 second buffer
-			if shutdownTimeout < 0 {
-				shutdownTimeout = 0
-			}
-		}
-	}
-
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), shutdownTimeout)
-	defer shutdownCancel()
-
-	// Start HTTP server shutdown in a goroutine
-	serverShutdownDone := make(chan error, 1)
-	go func() {
-		a.logger.WithField("timeout", shutdownTimeout).Info("Starting HTTP server shutdown")
-		serverShutdownDone <- server.Shutdown(shutdownCtx)
-	}()
-
-	// Wait for active requests to complete in another goroutine
-	requestsDone := make(chan struct{}, 1)
-	go func() {
-		defer close(requestsDone)
-
-		// Wait for all active requests to complete
-		a.logger.Info("Waiting for active requests to complete...")
-		done := make(chan struct{})
-
-		go func() {
-			a.requestWg.Wait()
-			close(done)
-		}()
-
-		// Monitor progress
-		ticker := time.NewTicker(5 * time.Second)
-		defer ticker.Stop()
-
-		for {
-			select {
-			case <-done:
-				a.logger.Info("All requests completed")
-				return
-			case <-ticker.C:
-				activeCount := a.getActiveRequestCount()
-				a.logger.WithField("active_requests", activeCount).Info("Still waiting for requests to complete...")
-			case <-shutdownCtx.Done():
-				activeCount := a.getActiveRequestCount()
-				a.logger.WithField("active_requests", activeCount).Warn("Shutdown timeout reached, forcing shutdown")
-				return
-			}
-		}
-	}()
-
-	// Wait for both server shutdown and requests to complete
-	var shutdownErr error
-
-	select {
-	case err := <-serverShutdownDone:
-		shutdownErr = err
-		a.logger.Info("HTTP server shutdown completed")
-	case <-shutdownCtx.Done():
-		a.logger.Warn("Shutdown timeout reached")
-		shutdownErr = fmt.Errorf("shutdown timeout exceeded")
-	}
-
-	// Wait a bit more for requests to finish if server shutdown completed quickly
-	if shutdownErr == nil {
-		select {
-		case <-requestsDone:
-			// All requests completed
-		case <-time.After(2 * time.Second):
-			// Give up after 2 more seconds
-			activeCount := a.getActiveRequestCount()
-			if activeCount > 0 {
-				a.logger.WithField("active_requests", activeCount).Warn("Some requests still active, proceeding with shutdown")
-			}
-		}
-	}
-
 	// Cleanup resources
-	if cleanupErr := a.cleanupResources(ctx); cleanupErr != nil {
+	if cleanupErr := a.cleanupResources(times.end); cleanupErr != nil {
 		a.logger.WithField("error", cleanupErr).Error("Error during resource cleanup")
 		if shutdownErr == nil {
 			shutdownErr = cleanupErr
@@ -2649,6 +2408,39 @@ func (a *App) shutdown(ctx context.Context) error {
 		a.logger.Info("Graceful shutdown completed successfully")
 	}
 
+	return shutdownErr
+}
+
+// finishRequests lets the requests in flight finish. At their deadline it closes the connections
+// left, which cancels their requests, and waits for those to return.
+func (a *App) finishRequests(times shutdownTimes) error {
+	a.serverMu.RLock()
+	server := a.server
+	a.serverMu.RUnlock()
+	if server == nil {
+		a.logger.Info("No server to shutdown")
+		return nil
+	}
+
+	a.logger.WithField("active_requests", a.getActiveRequestCount()).Info("Starting HTTP server shutdown")
+	shutdownErr := server.Shutdown(times.requests)
+	switch {
+	case shutdownErr == nil:
+		a.logger.Info("HTTP server shutdown completed")
+	case times.requests.Err() != nil:
+		a.logger.WithField("active_requests", a.getActiveRequestCount()).Warn("Shutdown timeout reached, closing the connections left")
+		shutdownErr = fmt.Errorf("shutdown timeout exceeded: %w", shutdownErr)
+		if err := server.Close(); err != nil {
+			a.logger.WithField("error", err.Error()).Warn("Failed to close the connections left")
+		}
+	}
+
+	select {
+	case <-runAll(a.requestWg.Wait):
+		a.logger.Info("All requests completed")
+	case <-times.handlers.Done():
+		a.logger.WithField("active_requests", a.getActiveRequestCount()).Warn("Some requests still active, proceeding with shutdown")
+	}
 	return shutdownErr
 }
 
@@ -2981,16 +2773,16 @@ func (a *App) GetTelemetryRepository() domain.TelemetryRepository {
 	return a.telemetryRepo
 }
 
-func (a *App) GetEmailQueueRepository() domain.EmailQueueRepository {
-	return a.emailQueueRepo
+func (a *App) GetSendingRepository() *repository.SendingRepository {
+	return a.sendingRepo
 }
 
 func (a *App) GetTaskRepository() domain.TaskRepository {
 	return a.taskRepo
 }
 
-func (a *App) GetEmailQueueWorker() *queue.EmailQueueWorker {
-	return a.emailQueueWorker
+func (a *App) GetSendingWorker() *sending.Worker {
+	return a.sendingEngine.worker
 }
 
 func (a *App) GetEmailService() domain.EmailServiceInterface {
@@ -3051,6 +2843,17 @@ func (a *App) incrementActiveRequests() {
 	a.requestWg.Add(1)
 }
 
+// startRequest counts a request, unless the shutdown has begun.
+func (a *App) startRequest() bool {
+	a.requestsMu.RLock()
+	defer a.requestsMu.RUnlock()
+	if a.isShuttingDown() {
+		return false
+	}
+	a.incrementActiveRequests()
+	return true
+}
+
 // decrementActiveRequests atomically decrements the active request counter
 func (a *App) decrementActiveRequests() {
 	atomic.AddInt64(&a.activeRequests, -1)
@@ -3067,7 +2870,7 @@ func (a *App) GetActiveRequestCount() int64 {
 	return a.getActiveRequestCount()
 }
 
-// SetShutdownTimeout sets the timeout for graceful shutdown
+// SetShutdownTimeout sets how long a whole shutdown lasts at most (see shutdownTimes)
 func (a *App) SetShutdownTimeout(timeout time.Duration) {
 	a.shutdownTimeout = timeout
 	a.logger.WithField("shutdown_timeout", timeout).Info("Shutdown timeout configured")
@@ -3091,15 +2894,10 @@ func (a *App) isShuttingDown() bool {
 // gracefulShutdownMiddleware wraps HTTP handlers to track active requests
 func (a *App) gracefulShutdownMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Check if we're shutting down
-		if a.isShuttingDown() {
-			// Return 503 Service Unavailable if we're shutting down
+		if !a.startRequest() {
 			http.Error(w, "Server is shutting down", http.StatusServiceUnavailable)
 			return
 		}
-
-		// Track this request
-		a.incrementActiveRequests()
 		defer a.decrementActiveRequests()
 
 		// Call the next handler

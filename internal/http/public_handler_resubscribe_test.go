@@ -20,12 +20,12 @@ import (
 
 type undoListServiceStub struct {
 	domain.ListService
-	unsubscribeWithResultsFn func(ctx context.Context, payload *domain.UnsubscribeFromListsRequest, hasBearerToken bool) ([]domain.UnsubscribedListResult, error)
+	unsubscribeWithResultsFn func(ctx context.Context, payload *domain.UnsubscribeFromListsRequest) ([]domain.UnsubscribedListResult, error)
 	resubscribeWithTokenFn   func(ctx context.Context, payload *domain.ResubscribeRequest) (*domain.ContactList, error)
 }
 
-func (s *undoListServiceStub) UnsubscribeFromListsWithResults(ctx context.Context, payload *domain.UnsubscribeFromListsRequest, hasBearerToken bool) ([]domain.UnsubscribedListResult, error) {
-	return s.unsubscribeWithResultsFn(ctx, payload, hasBearerToken)
+func (s *undoListServiceStub) UnsubscribeFromListsWithResults(ctx context.Context, payload *domain.UnsubscribeFromListsRequest) ([]domain.UnsubscribedListResult, error) {
+	return s.unsubscribeWithResultsFn(ctx, payload)
 }
 
 func (s *undoListServiceStub) ResubscribeWithToken(ctx context.Context, payload *domain.ResubscribeRequest) (*domain.ContactList, error) {
@@ -41,8 +41,7 @@ func TestNotificationCenterHandler_UnsubscribeAndResubscribeUndo(t *testing.T) {
 	handler := NewNotificationCenterHandler(mockNotifCenter, stub, &mockLogger{}, nil)
 
 	t.Run("POST /unsubscribe returns unsubscribed_lists with undo token", func(t *testing.T) {
-		stub.unsubscribeWithResultsFn = func(_ context.Context, payload *domain.UnsubscribeFromListsRequest, hasBearerToken bool) ([]domain.UnsubscribedListResult, error) {
-			assert.False(t, hasBearerToken)
+		stub.unsubscribeWithResultsFn = func(_ context.Context, payload *domain.UnsubscribeFromListsRequest) ([]domain.UnsubscribedListResult, error) {
 			assert.Equal(t, []string{"vip"}, payload.ListIDs)
 			return []domain.UnsubscribedListResult{{
 				ID:               "vip",

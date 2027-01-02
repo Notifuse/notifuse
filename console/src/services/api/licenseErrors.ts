@@ -53,6 +53,7 @@ export const LICENSE_FEATURE_LABELS: Record<string, MessageDescriptor> = {
   template_i18n: msg`Template translations`,
   data_retention: msg`Data retention`,
   branding: msg`Custom branding`,
+  fallback: msg`Email provider fallback`,
   workspaces: msg`Workspaces`
 }
 

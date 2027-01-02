@@ -14,8 +14,11 @@ export interface ResolvedVariationSender {
   sender?: Sender
   // The variation chooses its own sender rather than the template's.
   chosen: boolean
-  // The chosen sender is no longer one of the integration's: the server refuses to send.
+  // The sender, chosen or the template's, is no longer one of the integration's: the server
+  // refuses to send.
   missing: boolean
+  // The ID of a missing sender.
+  missingId?: string
 }
 
 // resolveVariationSender mirrors the server: the variation's sender wins over the template's,
@@ -25,28 +28,25 @@ export function resolveVariationSender(
   variationSenderId?: string,
   templateSenderId?: string
 ): ResolvedVariationSender {
-  if (variationSenderId) {
-    const sender = senders.find((s) => s.id === variationSenderId)
-    return { sender, chosen: true, missing: !sender }
-  }
-  const sender =
-    (templateSenderId ? senders.find((s) => s.id === templateSenderId) : undefined) ??
-    senders.find((s) => s.is_default)
-  return { sender, chosen: false, missing: false }
+  const chosen = !!variationSenderId
+  const wanted = variationSenderId || templateSenderId
+  if (!wanted) return { sender: senders.find((s) => s.is_default), chosen, missing: false }
+  const sender = senders.find((s) => s.id === wanted)
+  return sender ? { sender, chosen, missing: false } : { chosen, missing: true, missingId: wanted }
 }
 
 export const formatSender = (sender: Sender) => `${sender.name} <${sender.email}>`
 
-// variationsWithMissingSender returns the variations whose chosen sender is no longer one of
-// the marketing integration's. The server refuses to save test_settings or to schedule while
-// any of them is left; it refuses to resume, and stops queuing, only for a variation still to
-// send.
+// variationsWithMissingSender returns the variations whose sender, chosen or their template's, is no
+// longer one of the marketing integration's. The server refuses to schedule or to resume while a
+// variation still to send has one. A template's sender is known only when the broadcast was read
+// with its templates.
 export function variationsWithMissingSender(
   workspace: Workspace,
   broadcast: Broadcast
 ): BroadcastVariation[] {
   const senders = getMarketingSenders(workspace)
   return (broadcast.test_settings?.variations || []).filter(
-    (variation) => resolveVariationSender(senders, variation.sender_id).missing
+    (variation) => resolveVariationSender(senders, variation.sender_id, variation.template?.email?.sender_id).missing
   )
 }

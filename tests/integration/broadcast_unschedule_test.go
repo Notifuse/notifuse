@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/app"
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/service/sending"
 	"github.com/Notifuse/notifuse/tests/testutil"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -27,7 +29,7 @@ type unscheduleFixture struct {
 	t           *testing.T
 	client      *testutil.APIClient
 	factory     *testutil.TestDataFactory
-	systemDB    *sql.DB
+	worker      *sending.Worker
 	workspaceDB *sql.DB
 	workspaceID string
 	listID      string
@@ -70,7 +72,7 @@ func newUnscheduleFixture(t *testing.T, suite *testutil.IntegrationTestSuite) *u
 	require.NoError(t, err)
 	return &unscheduleFixture{
 		t: t, client: client, factory: factory,
-		systemDB: suite.DBManager.GetDB(), workspaceDB: workspaceDB,
+		worker: suite.ServerManager.GetApp().GetSendingWorker(), workspaceDB: workspaceDB,
 		workspaceID: workspace.ID, listID: list.ID, templateID: template.ID,
 	}
 }
@@ -79,12 +81,12 @@ func newUnscheduleFixture(t *testing.T, suite *testutil.IntegrationTestSuite) *u
 func (f *unscheduleFixture) draft() string {
 	f.t.Helper()
 	broadcast, err := f.factory.CreateBroadcast(f.workspaceID,
-		testutil.WithBroadcastAudience(domain.AudienceSettings{List: f.listID, ExcludeUnsubscribed: true}))
+		testutil.WithBroadcastAudience(domain.AudienceSettings{List: f.listID}))
 	require.NoError(f.t, err)
 	broadcast.TestSettings.Variations[0].TemplateID = f.templateID
 	resp, err := f.client.UpdateBroadcast(map[string]interface{}{
 		"workspace_id": f.workspaceID, "id": broadcast.ID, "name": broadcast.Name,
-		"audience": broadcast.Audience, "schedule": broadcast.Schedule, "test_settings": broadcast.TestSettings,
+		"audience": broadcast.Audience, "test_settings": broadcast.TestSettings,
 	})
 	require.NoError(f.t, err)
 	require.Equal(f.t, http.StatusOK, resp.StatusCode)
@@ -117,26 +119,18 @@ func (f *unscheduleFixture) unschedule(id string) (int, string) {
 	return resp.StatusCode, message
 }
 
-// state reads the broadcast's status, booking and date, and its send tasks.
-func (f *unscheduleFixture) state(id string) (status string, isScheduled bool, date string, tasks int) {
+// state reads the broadcast's status and date.
+func (f *unscheduleFixture) state(id string) (status, date string) {
 	f.t.Helper()
 	require.NoError(f.t, f.workspaceDB.QueryRow(
-		`SELECT status, COALESCE((schedule->>'is_scheduled')::boolean, false), COALESCE(schedule->>'scheduled_date', '')
-		 FROM broadcasts WHERE id = $1`, id).Scan(&status, &isScheduled, &date))
-	require.NoError(f.t, f.systemDB.QueryRow(
-		`SELECT COUNT(*) FROM tasks WHERE workspace_id = $1 AND broadcast_id = $2 AND type = 'send_broadcast'`,
-		f.workspaceID, id).Scan(&tasks))
-	return status, isScheduled, date, tasks
+		`SELECT status, COALESCE(to_char(scheduled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), '') FROM broadcasts WHERE id = $1`, id).Scan(&status, &date))
+	return status, date
 }
 
-// emails counts the broadcast's emails in the queue and in the message history.
+// emails counts the broadcast's emails, sent or not.
 func (f *unscheduleFixture) emails(id string) int {
 	f.t.Helper()
-	var count int
-	require.NoError(f.t, f.workspaceDB.QueryRow(
-		`SELECT (SELECT COUNT(*) FROM email_queue WHERE source_type = 'broadcast' AND source_id = $1)
-		      + (SELECT COUNT(*) FROM message_history WHERE broadcast_id = $1)`, id).Scan(&count))
-	return count
+	return queryInt(f.t, f.workspaceDB, `SELECT count(*) FROM message_history WHERE broadcast_id = $1`, id)
 }
 
 func TestBroadcastUnschedule(t *testing.T) {
@@ -148,35 +142,32 @@ func TestBroadcastUnschedule(t *testing.T) {
 		return app.NewApp(cfg)
 	})
 	defer suite.Cleanup()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 	f := newUnscheduleFixture(t, suite)
 
-	t.Run("a scheduled broadcast goes back to draft with its date, loses its task, and sends nothing", func(t *testing.T) {
+	t.Run("a scheduled broadcast goes back to draft with its date, and sends nothing", func(t *testing.T) {
 		id := f.draft()
 		tomorrow := time.Now().UTC().Add(24 * time.Hour)
 		f.schedule(id, tomorrow)
-		status, isScheduled, _, tasks := f.state(id)
+		status, _ := f.state(id)
 		require.Equal(t, "scheduled", status)
-		require.True(t, isScheduled)
-		require.Equal(t, 1, tasks)
 
 		code, message := f.unschedule(id)
 		require.Equal(t, http.StatusOK, code, message)
 
-		status, isScheduled, date, tasks := f.state(id)
+		status, date := f.state(id)
 		assert.Equal(t, "draft", status)
-		assert.False(t, isScheduled)
 		assert.Equal(t, tomorrow.Format("2006-01-02"), date, "the date stays for the next schedule")
-		assert.Equal(t, 0, tasks)
 
-		// Due tasks run: none is this broadcast's.
-		_, _ = f.client.ExecutePendingTasks(10)
-		time.Sleep(time.Second)
-		assert.Equal(t, 0, f.emails(id))
+		// Its date comes while it is a draft.
+		mustExec(t, f.workspaceDB, `UPDATE broadcasts SET scheduled_at = now() - INTERVAL '1 minute' WHERE id = $1`, id)
+		f.worker.Touch(f.workspaceID)
+		assert.Never(t, func() bool { return f.emails(id) > 0 }, 2*time.Second, 100*time.Millisecond)
 
-		// A second call finds a draft with no task: it is not scheduled.
+		// A second call finds a draft.
 		code, message = f.unschedule(id)
-		assert.Equal(t, http.StatusBadRequest, code)
-		assert.Contains(t, message, "not scheduled")
+		assert.Equal(t, http.StatusConflict, code)
+		assert.Contains(t, message, "draft")
 	})
 
 	t.Run("a broadcast sent back to draft can be scheduled again, and then sends", func(t *testing.T) {
@@ -186,41 +177,13 @@ func TestBroadcastUnschedule(t *testing.T) {
 		require.Equal(t, http.StatusOK, code, message)
 
 		f.schedule(id, time.Now().UTC().Add(-2*time.Minute))
-		_, _, _, tasks := f.state(id)
-		require.Equal(t, 1, tasks, "a new task")
-
 		require.Eventually(t, func() bool {
-			_, _ = f.client.ExecutePendingTasks(10)
-			return f.emails(id) > 0
-		}, 30*time.Second, 500*time.Millisecond, "the rescheduled broadcast sends")
+			status, _ := f.state(id)
+			return status == "completed" && f.emails(id) == 1
+		}, 30*time.Second, 100*time.Millisecond, "the rescheduled broadcast sends")
 
-		// Its sending has started: it can only be cancelled now.
-		code, message = f.unschedule(id)
-		assert.Equal(t, http.StatusBadRequest, code)
-
-		// Even with no start date and its status back to scheduled (a failed date write, a send
-		// under way at the v44 upgrade), and no task left to tell, the emails queued or sent
-		// refuse it.
-		_, err := f.workspaceDB.Exec(`UPDATE broadcasts SET status = 'scheduled', started_at = NULL WHERE id = $1`, id)
-		require.NoError(t, err)
-		_, err = f.systemDB.Exec(`DELETE FROM tasks WHERE workspace_id = $1 AND broadcast_id = $2`, f.workspaceID, id)
-		require.NoError(t, err)
-		code, message = f.unschedule(id)
-		assert.Equal(t, http.StatusBadRequest, code)
-		assert.Contains(t, message, "cancel it instead")
-	})
-
-	t.Run("a draft left with its task by an earlier call loses the task on the next call", func(t *testing.T) {
-		id := f.draft()
-		f.schedule(id, time.Now().UTC().Add(24*time.Hour))
-		// The draft committed and the task deletion failed.
-		_, err := f.workspaceDB.Exec(`UPDATE broadcasts SET status = 'draft' WHERE id = $1`, id)
-		require.NoError(t, err)
-
-		code, message := f.unschedule(id)
-		require.Equal(t, http.StatusOK, code, message)
-		_, _, _, tasks := f.state(id)
-		assert.Equal(t, 0, tasks)
+		code, _ = f.unschedule(id)
+		assert.Equal(t, http.StatusConflict, code, "it was sent")
 	})
 
 	t.Run("a cancelled broadcast is refused", func(t *testing.T) {
@@ -232,11 +195,11 @@ func TestBroadcastUnschedule(t *testing.T) {
 		_ = resp.Body.Close()
 
 		code, message := f.unschedule(id)
-		assert.Equal(t, http.StatusBadRequest, code)
+		assert.Equal(t, http.StatusConflict, code)
 		assert.Contains(t, message, "cancelled")
 	})
 
-	t.Run("a save sent with the unschedule never leaves a scheduled broadcast without a task", func(t *testing.T) {
+	t.Run("a save sent with the unschedule leaves a draft", func(t *testing.T) {
 		for round := 0; round < 6; round++ {
 			id := f.draft()
 			f.schedule(id, time.Now().UTC().Add(24*time.Hour))
@@ -268,10 +231,8 @@ func TestBroadcastUnschedule(t *testing.T) {
 			wg.Wait()
 
 			require.Equal(t, http.StatusOK, unscheduleStatus, "round %d: the unschedule succeeds", round)
-			status, isScheduled, _, tasks := f.state(id)
+			status, _ := f.state(id)
 			assert.Equal(t, "draft", status, "round %d", round)
-			assert.False(t, isScheduled, "round %d", round)
-			assert.Equal(t, 0, tasks, "round %d", round)
 		}
 	})
 }

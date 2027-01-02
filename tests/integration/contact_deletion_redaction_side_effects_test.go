@@ -4,10 +4,11 @@
 package integration
 
 import (
+	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -17,25 +18,26 @@ import (
 	"github.com/Notifuse/notifuse/tests/testutil"
 )
 
-// TestMessageHistoryRedactionFiresNoTriggerFanout pins the blast radius of the
-// erasure UPDATE on message_history.
+// TestContactErasureKeepsTheHistoryQuiet pins what emptying a message during the erasure of its
+// contact leaves alone.
 //
-// The AFTER UPDATE triggers on that table run track_message_history_changes
-// (writes contact_timeline, and rewrites subscription status on a complaint or a
-// bounce) and webhook_message_history_trigger (fans out to customer webhooks); a
-// workspace upgraded from before 42 also runs
-// update_contact_lists_on_status_change, which updates the status of an
-// existing row. TestContactDeletionErasure cannot see what they
-// do here: it probes for the victim's address, and the redaction renames the row
-// to DELETED_EMAIL first, so anything a trigger writes afterwards is filed under a
-// name no probe looks for.
-func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
+// The email was sent, and everything that can come back came back: it was delivered, opened,
+// clicked, bounced, reported and unsubscribed from. The erasure rewrites its row in place, and
+// must neither move a date that the statistics count, nor tell the timeline or the outgoing
+// webhooks anything, nor touch the lists and the messages of anybody else.
+// TestContactDeletionErasure cannot see that: it probes for the erased address, and the row is
+// renamed to DELETED_EMAIL first, so anything written afterwards is filed under a name no probe
+// looks for.
+func TestContactErasureKeepsTheHistoryQuiet(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
 	defer testutil.CleanupTestEnvironment()
 
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
+	ctx := context.Background()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(ctx))
+	sendingRepo := suite.ServerManager.GetApp().GetSendingRepository()
 
 	const victim = "redact-me@example.com"
 	const bystander = "spare-me@example.com"
@@ -58,10 +60,8 @@ func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
 	wsDB, err := suite.DBManager.GetWorkspaceDB(workspace.ID)
 	require.NoError(t, err)
 
-	// The subscriber goes in BEFORE the sends, so the email.sent deliveries the
-	// seeding produces are the control: they prove this subscription really does
-	// match email.* kinds, which is what makes "no new email.* delivery" mean
-	// something rather than "nothing was ever subscribed".
+	// The subscriber goes in before the emails: the deliveries they produce are the control that
+	// this subscription really matches every kind of event.
 	_, err = wsDB.Exec(`
 		INSERT INTO webhook_subscriptions (id, name, url, secret, settings, enabled)
 		VALUES ('sub-1', 'crm', 'https://crm.example.com/hook', 'whsec_x', $1::jsonb, true)`,
@@ -73,31 +73,39 @@ func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
 		VALUES ('list1', 'Newsletter', false, true)`)
 	require.NoError(t, err)
 
-	// Every engagement timestamp is already set. That is the worst case for the
-	// two triggers that gate on "OLD IS NULL AND NEW IS NOT NULL": a redaction
-	// that touched the timestamps, or a trigger that gated on NEW alone, fires
-	// every branch at once.
-	seed := func(email string) string {
+	// sent records an email as sent, then applies everything that can come back from it.
+	sent := func(email string) string {
 		t.Helper()
-		id := uuid.NewSHA1(uuid.NameSpaceOID, []byte("msg:"+email)).String()
-		_, err := wsDB.Exec(`
-			INSERT INTO message_history
-				(id, contact_email, contact_id, broadcast_id, list_id, template_id, template_version, channel,
-				 status_info, message_data, clicked_links, sent_at, delivered_at, opened_at,
-				 clicked_at, bounced_at, complained_at, unsubscribed_at, created_at, updated_at)
-			VALUES ($1, $2::text, test_contact_id($2::text), 'b-1', 'list1', 'tpl-1', 1, 'email', 'ok', $3::jsonb, $4::jsonb,
-			        NOW(), NOW(), NOW(), NOW(), NOW(), NOW(), NOW(), NOW(), NOW())`,
-			id, email,
-			fmt.Sprintf(`{"data":{"contact":{"email":%q}},"unsubscribe_url":"https://x/u?email=%s"}`, email, email),
-			fmt.Sprintf(`[{"url":"https://x/o?email=%s","count":1}]`, email))
+		contactID, err := suite.DataFactory.ContactIDOf(workspace.ID, email)
+		require.NoError(t, err)
+		_, err = wsDB.Exec(`INSERT INTO contact_lists (contact_id, list_id, status) VALUES ($1::uuid, 'list1', 'active')`, contactID)
 		require.NoError(t, err)
 
-		_, err = wsDB.Exec(`INSERT INTO contact_lists (contact_id, list_id, status) SELECT id, 'list1', 'active' FROM contacts WHERE email = $1`, email)
+		id, broadcastID, listID, tracked, now := uuid.NewString(), "b-1", "list1", true, time.Now().UTC()
+		require.NoError(t, sendingRepo.RecordTestSend(ctx, workspace.ID, workspace.Settings.SecretKey, "int-1", &domain.MessageHistory{
+			ID: id, ContactEmail: email, ContactID: &contactID, BroadcastID: &broadcastID, ListID: &listID,
+			TemplateID: "tpl-1", TemplateVersion: 1, Channel: "email", OpensTracked: &tracked, ClicksTracked: &tracked,
+			MessageData: domain.MessageData{Data: map[string]interface{}{"contact": map[string]interface{}{"email": email}}},
+			SentAt:      now, CreatedAt: now, UpdatedAt: now,
+		}))
+		returned := func(kind domain.SendReturnKind) {
+			t.Helper()
+			_, err := sendingRepo.ApplyReturn(ctx, workspace.ID, domain.SendReturn{
+				Kind: kind, EventID: uuid.NewString(), MessageID: id, Address: email, At: time.Now(), Detail: "550 mailbox of " + email + " unavailable",
+			})
+			require.NoError(t, err)
+		}
+		returned(domain.SendReturnKindDelivered)
+		require.NoError(t, sendingRepo.RecordOpen(ctx, workspace.ID, id))
+		require.NoError(t, sendingRepo.RecordClick(ctx, workspace.ID, id, "https://x.test/o?email="+email, true))
+		_, err = sendingRepo.Unsubscribe(ctx, workspace.ID, domain.SendUnsubscribe{MessageID: id, Address: email, ListIDs: []string{listID}})
 		require.NoError(t, err)
+		returned(domain.SendReturnKindHardBounce)
+		returned(domain.SendReturnKindComplaint)
 		return id
 	}
-	victimMsgID := seed(victim)
-	seed(bystander)
+	victimMsgID, bystanderMsgID := sent(victim), sent(bystander)
+	requireEffectsDone(t, wsDB)
 
 	count := func(t *testing.T, query string, args ...interface{}) int {
 		t.Helper()
@@ -108,9 +116,17 @@ func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
 
 	// --- Before ---------------------------------------------------------------
 
-	require.Equal(t, 2, count(t, `SELECT count(*) FROM webhook_deliveries WHERE event_type = 'email.sent'`),
-		"the control failed: the seeded sends produced no delivery, so the subscription does not match email.* at all")
+	emailEvents := []string{"email.bounced", "email.clicked", "email.complained", "email.delivered", "email.opened", "email.sent", "email.unsubscribed"}
+	const eventsOf = `SELECT event_type FROM webhook_deliveries WHERE payload->>'message_id' = $1 ORDER BY event_type COLLATE "C"`
+	for _, id := range []string{victimMsgID, bystanderMsgID} {
+		require.Equal(t, emailEvents, queryStrings(t, wsDB, eventsOf, id), "the control failed: the email did not tell everything that came back")
+	}
+	const suppressionsOf = `SELECT count(*) FROM suppressions WHERE active AND address_hash = contact_opt_out_hash($1)`
+	require.Equal(t, 2, count(t, suppressionsOf, bystander))
+	const listStatusOf = `SELECT status FROM contact_lists WHERE list_id = 'list1' AND contact_id = (SELECT id FROM contacts WHERE email = $1)`
+	require.Equal(t, "unsubscribed", queryString(t, wsDB, listStatusOf, bystander))
 
+	// Every date is set: scanning one that is not fails.
 	type stamps struct {
 		sent, delivered, opened, clicked, bounced, complained, unsubscribed string
 	}
@@ -126,10 +142,10 @@ func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
 	before := readStamps(victimMsgID)
 
 	timelineBefore := count(t, `SELECT count(*) FROM contact_timeline`)
-	deliveriesBefore := count(t, `SELECT count(*) FROM webhook_deliveries`)
+	effectsBefore := count(t, `SELECT count(*) FROM outbox`)
 	const timelineOf = `SELECT count(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1)`
 	bystanderTimelineBefore := count(t, timelineOf, bystander)
-	require.Positive(t, count(t, timelineOf, victim), "the control failed: the seeded send wrote no timeline entry")
+	require.Positive(t, count(t, timelineOf, victim), "the control failed: the email wrote no timeline entry")
 	victimID, err := suite.DataFactory.ContactIDOf(workspace.ID, victim)
 	require.NoError(t, err)
 
@@ -143,6 +159,7 @@ func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	require.Equal(t, 200, resp.StatusCode, "delete failed: %s", string(body))
+	requireEffectsDone(t, wsDB)
 
 	// --- After ----------------------------------------------------------------
 
@@ -159,8 +176,6 @@ func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
 	})
 
 	// status_info is cleared with the address: a bounce or send error quotes the recipient.
-	// The early return of track_message_history_changes keeps the clearing out of the
-	// timeline, which the next subtest checks.
 	t.Run("the error text quoting the recipient is cleared", func(t *testing.T) {
 		assert.Equal(t, 1, count(t, `SELECT count(*) FROM message_history WHERE id = $1 AND status_info IS NULL`, victimMsgID))
 	})
@@ -174,37 +189,30 @@ func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
 			"the broadcast's open count changed")
 	})
 
-	t.Run("the timeline trigger wrote nothing", func(t *testing.T) {
+	t.Run("the timeline is told nothing", func(t *testing.T) {
 		assert.Zero(t, count(t, `SELECT count(*) FROM contact_timeline WHERE contact_id = $1::uuid OR entity_id = $2`, victimID, victimMsgID),
-			"the redaction UPDATE fired track_message_history_changes, filing rows for the erased contact")
-		assert.Zero(t, count(t, `SELECT count(*) FROM contact_timeline WHERE kind LIKE '%.updated'`),
-			"the redaction UPDATE looked like a status change to the timeline trigger")
+			"the erasure filed entries for the erased contact")
+		assert.Less(t, count(t, `SELECT count(*) FROM outbox`), effectsBefore,
+			"the effects that named the contact are gone, and the erasure asked for none")
 		assert.Equal(t, bystanderTimelineBefore, count(t, timelineOf, bystander),
 			"the erasure moved another contact's timeline")
 		assert.LessOrEqual(t, count(t, `SELECT count(*) FROM contact_timeline`), timelineBefore,
 			"the erasure grew the timeline instead of shrinking it")
 	})
 
-	// The victim's own email.sent delivery, queued before the deletion, carries their
-	// address and is deleted with them; the bystander's stays.
-	t.Run("the webhook trigger fanned out nothing", func(t *testing.T) {
-		assert.Equal(t, 1, count(t, `SELECT count(*) FROM webhook_deliveries WHERE event_type = 'email.sent'`),
-			"the redaction UPDATE re-announced the send, or the erasure took the bystander's delivery")
-		assert.Equal(t, 1, count(t, `SELECT count(*) FROM webhook_deliveries WHERE event_type = 'email.sent' AND payload->>'email' = $1`, bystander),
-			"the bystander's delivery is not the erasure's to delete")
-		assert.Zero(t, count(t, `SELECT count(*) FROM webhook_deliveries WHERE event_type LIKE 'email.%' AND event_type != 'email.sent'`),
-			"the redaction UPDATE announced an engagement event that never happened — and its payload carries the address")
-		assert.Equal(t, deliveriesBefore, count(t, `SELECT count(*) FROM webhook_deliveries`),
-			"contact.deleted is the only event the erasure adds, and it takes the victim's email.sent")
-		assert.Equal(t, 1, count(t, `SELECT count(*) FROM webhook_deliveries WHERE event_type = 'contact.deleted'`))
+	// The victim's own deliveries, queued before the deletion, carry their address and are deleted
+	// with them; the bystander's stay.
+	t.Run("the outgoing webhooks are told nothing but the deletion", func(t *testing.T) {
+		assert.Empty(t, queryStrings(t, wsDB, eventsOf, victimMsgID), "the erasure announced an event of the email again")
+		assert.Equal(t, emailEvents, queryStrings(t, wsDB, eventsOf, bystanderMsgID), "the bystander's deliveries are not the erasure's to delete")
+		assert.Equal(t, append([]string{"contact.deleted"}, emailEvents...),
+			queryStrings(t, wsDB, `SELECT event_type FROM webhook_deliveries ORDER BY event_type COLLATE "C"`),
+			"contact.deleted is the only event the erasure adds")
 	})
 
-	t.Run("the subscription-status trigger stayed put", func(t *testing.T) {
-		var status string
-		require.NoError(t, wsDB.QueryRow(
-			`SELECT status FROM contact_lists WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = 'list1'`, bystander).Scan(&status))
-		assert.Equal(t, "active", status,
-			"the redaction UPDATE looked like a complaint or a bounce and re-graded a subscription")
+	t.Run("the refusals of another contact stay put", func(t *testing.T) {
+		assert.Equal(t, "unsubscribed", queryString(t, wsDB, listStatusOf, bystander))
+		assert.Equal(t, 2, count(t, suppressionsOf, bystander))
 	})
 
 	t.Run("messages.list still reads the redacted row", func(t *testing.T) {
@@ -242,9 +250,9 @@ func TestMessageHistoryRedactionFiresNoTriggerFanout(t *testing.T) {
 		assert.True(t, found, "the redacted row vanished from messages.list")
 	})
 
-	t.Run("another contact's blob is untouched", func(t *testing.T) {
+	t.Run("another contact's message is untouched", func(t *testing.T) {
 		assert.Equal(t, 1, count(t,
-			`SELECT count(*) FROM message_history WHERE contact_email = $1 AND message_data::text LIKE '%' || $1 || '%'`,
-			bystander), "the redaction was not scoped to the deleted address")
+			`SELECT count(*) FROM message_history WHERE id = $1 AND contact_email = $2 AND message_data::text LIKE '%_encrypted%' AND clicked_links IS NOT NULL AND status_info LIKE '%' || $2 || '%'`,
+			bystanderMsgID, bystander), "the redaction was not scoped to the deleted address")
 	})
 }

@@ -91,10 +91,10 @@ func (r *NodeStatsRequest) Validate() error {
 type NodeEmailStats struct {
 	// Executions are the completed executions that produced a message to send.
 	Executions int64 `json:"executions"`
-	// Queued are executions whose email is still in the queue, without a message yet.
+	// Queued are executions whose email waits to be sent.
 	Queued int64 `json:"queued"`
-	// NotSent are executions with neither a message nor an email in the queue, such as a
-	// send cancelled by an exit on reply.
+	// NotSent are executions whose email will not be sent: skipped, expired or cancelled, for example by an
+	// exit on reply.
 	NotSent       int64 `json:"not_sent"`
 	Sent          int64 `json:"sent"`
 	Delivered     int64 `json:"delivered"`

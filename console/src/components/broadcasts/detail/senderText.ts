@@ -10,12 +10,12 @@ export function resolveSenderOf(workspace: Workspace | undefined, variation: Bro
     variation.sender_id,
     variation.template?.email?.sender_id
   )
-  return { ...resolved, senderId: variation.sender_id }
+  return { ...resolved, senderId: resolved.missingId }
 }
 
 /**
- * The key the header compares to tell "Several senders": the resolved sender's id, or the chosen
- * id when that sender is gone, or '' for the integration's default.
+ * The key the header compares to tell "Several senders": the resolved sender's id, or the id of a
+ * sender that is gone, or '' for the integration's default.
  */
 export function senderKey(workspace: Workspace | undefined, variation: BroadcastVariation): string {
   const resolved = resolveSenderOf(workspace, variation)

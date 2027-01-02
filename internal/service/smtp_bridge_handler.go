@@ -15,6 +15,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/Notifuse/notifuse/pkg/ratelimiter"
+	"github.com/emersion/go-smtp"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -26,6 +27,8 @@ type SMTPBridgeHandlerService struct {
 	logger                           logger.Logger
 	jwtSecret                        []byte
 	rateLimiter                      *ratelimiter.RateLimiter
+	// timeout bounds the processing of a message.
+	timeout time.Duration
 }
 
 // NewSMTPBridgeHandlerService creates a new SMTP bridge handler service
@@ -44,6 +47,7 @@ func NewSMTPBridgeHandlerService(
 		logger:                           logger,
 		jwtSecret:                        jwtSecret,
 		rateLimiter:                      rateLimiter,
+		timeout:                          30 * time.Second,
 	}
 }
 
@@ -195,7 +199,7 @@ func (s *SMTPBridgeHandlerService) HandleMessage(userID string, from string, to 
 	workspaceID := payload.WorkspaceID
 
 	// Create context with timeout for processing
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	defer cancel()
 
 	// Verify the user has access to the workspace.
@@ -209,6 +213,9 @@ func (s *SMTPBridgeHandlerService) HandleMessage(userID string, from string, to 
 			"workspace_id": workspaceID,
 			"error":        err.Error(),
 		}).Warn("SMTP bridge: User does not have access to workspace")
+		if ctx.Err() != nil {
+			return tryAgainLater() // the database did not answer in time
+		}
 		return fmt.Errorf("user does not have access to workspace: %w", err)
 	}
 
@@ -253,6 +260,8 @@ func (s *SMTPBridgeHandlerService) HandleMessage(userID string, from string, to 
 		&domain.User{ID: userID, Type: domain.UserTypeAPIKey})
 	authCtx = context.WithValue(authCtx, domain.WorkspaceMembershipKey(workspaceID), userWorkspace)
 
+	payload.Notification.Source = domain.SendSourceSMTPRelay
+
 	// Send the transactional notification
 	sentMessageID, err := s.transactionalNotificationService.SendNotification(authCtx, workspaceID, payload.Notification)
 	if err != nil {
@@ -261,6 +270,9 @@ func (s *SMTPBridgeHandlerService) HandleMessage(userID string, from string, to 
 			"notification_id": payload.Notification.ID,
 			"error":           err.Error(),
 		}).Error("SMTP bridge: Failed to send notification")
+		if errors.Is(err, domain.ErrSendingBusy) {
+			return tryAgainLater()
+		}
 		return fmt.Errorf("failed to send notification: %w", err)
 	}
 
@@ -416,4 +428,10 @@ func (s *SMTPBridgeHandlerService) mergeEmailHeaders(
 		notification.EmailOptions.ReplyTo = headers.ReplyTo
 		s.logger.WithField("reply_to", headers.ReplyTo).Debug("SMTP bridge: Using Reply-To from email headers")
 	}
+}
+
+// tryAgainLater asks the client to send its message again. It is not wrapped: the server refuses
+// for good any error that is not an SMTPError.
+func tryAgainLater() error {
+	return &smtp.SMTPError{Code: 451, EnhancedCode: smtp.EnhancedCode{4, 3, 2}, Message: "Try again later"}
 }

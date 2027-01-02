@@ -28,6 +28,8 @@ import (
 // never a path re-joined onto the test server, which would test a URL no email contains -
 // in each of the ways receivers and people use it: the one-click POST in both encodings
 // RFC 8058 allows, and the GET/HEAD a browser or a scanner sends.
+//
+// Requirements: SEND-033, SEND-093.
 func TestListUnsubscribeHeaders(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -38,8 +40,8 @@ func TestListUnsubscribeHeaders(t *testing.T) {
 	})
 	defer suite.Cleanup()
 
-	// Scheduled broadcasts are sent by the email queue worker, which the harness only runs
-	// on request.
+	// Scheduled broadcasts are sent by the background workers, which the harness only runs on
+	// request.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(ctx))
@@ -102,9 +104,9 @@ func TestListUnsubscribeHeaders(t *testing.T) {
 	}
 
 	// sendToIndividualWith sends a broadcast to a fresh subscribed contact through
-	// broadcasts.sendToIndividual and returns the email Mailpit received. excludeUnsubscribed
-	// is the broadcast's audience setting.
-	sendToIndividualWith := func(t *testing.T, excludeUnsubscribed bool) (msg *testutil.MailpitMessage, email, listID string) {
+	// broadcasts.sendToIndividual and returns the email Mailpit received. commercial
+	// is the setting of the broadcast.
+	sendToIndividualWith := func(t *testing.T, commercial bool) (msg *testutil.MailpitMessage, email, listID string) {
 		t.Helper()
 		email, listID = subscribedContact(t)
 
@@ -116,10 +118,8 @@ func TestListUnsubscribeHeaders(t *testing.T) {
 
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastABTesting([]string{template1.ID, template2.ID}),
-			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                listID,
-				ExcludeUnsubscribed: excludeUnsubscribed,
-			}))
+			testutil.WithBroadcastAudience(domain.AudienceSettings{List: listID}),
+			func(b *domain.Broadcast) { b.Commercial = commercial })
 		require.NoError(t, err)
 
 		resp, err := client.SendBroadcastToIndividual(map[string]interface{}{
@@ -164,7 +164,7 @@ func TestListUnsubscribeHeaders(t *testing.T) {
 	})
 
 	// A broadcast that keeps the list's unsubscribed contacts is a notice every member must
-	// receive (issue #484): its emails carry neither header, so mail clients show no
+	// receive: its emails carry neither header, so mail clients show no
 	// Unsubscribe button.
 	t.Run("no header when the broadcast includes unsubscribed contacts", func(t *testing.T) {
 		msg, _, _ := sendToIndividualWith(t, false)
@@ -245,7 +245,7 @@ func TestListUnsubscribeHeaders(t *testing.T) {
 		assert.Equal(t, domain.ContactListStatusUnsubscribed, statusOf(t, email, listID))
 	})
 
-	// A test email sent from the console for a mailing list (issue #423) carries that list's
+	// A test email sent from the console for a mailing list carries that list's
 	// real links and the header, and its one-click unsubscribe works for a recipient who was
 	// not on the list - typed with capitals, as people do.
 	t.Run("test email for a list", func(t *testing.T) {
@@ -322,23 +322,31 @@ func TestListUnsubscribeHeaders(t *testing.T) {
 			assert.Empty(t, msg.Headers["List-Unsubscribe-Post"])
 		})
 
-		// The test is recorded for the list as a real send is, so a bounce reported on it
-		// changes the recipient's subscription, as the dialog says.
-		t.Run("a bounce on the test marks the subscriber bounced on the list", func(t *testing.T) {
+		// The test is recorded for the list as a real send is, so a bounce the provider reports
+		// on it blocks the address. The subscription stays: it says what the contact chose.
+		t.Run("a bounce on the test blocks the address and keeps the subscription", func(t *testing.T) {
 			email, listID := subscribedContact(t)
 			testSend(t, email, map[string]interface{}{"list_id": listID})
 
 			db, err := factory.GetWorkspaceDB(workspace.ID)
 			require.NoError(t, err)
-			res, err := db.ExecContext(context.Background(),
-				`UPDATE message_history SET bounced_at = NOW() WHERE contact_email = $1 AND list_id = $2`,
-				email, listID)
-			require.NoError(t, err)
-			rows, err := res.RowsAffected()
-			require.NoError(t, err)
-			require.Equal(t, int64(1), rows, "the test should be recorded for the list")
+			var messageID string
+			require.NoError(t, db.QueryRowContext(context.Background(),
+				`SELECT id FROM message_history WHERE contact_email = $1 AND list_id = $2`, email, listID).Scan(&messageID),
+				"the test should be recorded for the list")
+			require.Empty(t, blockingCauses(t, db, email))
 
-			assert.Equal(t, domain.ContactListStatusBounced, statusOf(t, email, listID))
+			resp, err := client.PostRaw(
+				fmt.Sprintf("/webhooks/email?provider=smtp&workspace_id=%s&integration_id=%s", workspace.ID, integration.ID),
+				fmt.Sprintf(`{"event":"bounce","timestamp":%q,"message_id":%q,"recipient":%q,"bounce_category":"HardBounce","diagnostic_code":"550 5.1.1 User unknown"}`,
+					time.Now().UTC().Format(time.RFC3339), messageID, email))
+			require.NoError(t, err)
+			_ = resp.Body.Close()
+			require.Equal(t, http.StatusOK, resp.StatusCode)
+
+			require.Eventually(t, func() bool { return blockingCauses(t, db, email) == "hard_bounce" }, 10*time.Second, 50*time.Millisecond)
+			assert.Equal(t, domain.ContactListStatusActive, statusOf(t, email, listID))
+			assert.Equal(t, map[string]string{email: "skipped:hard_bounce"}, commercialEmailOutcomes(t, client, factory, workspace.ID, listID))
 		})
 
 		t.Run("an unknown list is refused and creates no contact", func(t *testing.T) {
@@ -365,15 +373,14 @@ func TestListUnsubscribeHeaders(t *testing.T) {
 	})
 
 	// Real broadcasts are not sent through broadcasts.sendToIndividual but scheduled and
-	// delivered by the email queue worker, which builds the header on its own path.
-	t.Run("scheduled broadcast delivered by the email queue carries a working header", func(t *testing.T) {
+	// delivered by the background workers, which build the header on their own path.
+	t.Run("scheduled broadcast delivered by the workers carries a working header", func(t *testing.T) {
 		email, listID := subscribedContact(t)
 		template, err := factory.CreateTemplate(workspace.ID)
 		require.NoError(t, err)
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                listID,
-				ExcludeUnsubscribed: true,
+				List: listID,
 			}))
 		require.NoError(t, err)
 
@@ -383,7 +390,6 @@ func TestListUnsubscribeHeaders(t *testing.T) {
 			"id":            broadcast.ID,
 			"name":          broadcast.Name,
 			"audience":      broadcast.Audience,
-			"schedule":      broadcast.Schedule,
 			"test_settings": broadcast.TestSettings,
 		})
 		require.NoError(t, err)
@@ -397,8 +403,8 @@ func TestListUnsubscribeHeaders(t *testing.T) {
 		require.NoError(t, err)
 		_ = scheduleResp.Body.Close()
 
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		msg, err := testutil.WaitForMailpitMessageByRecipient(t, email, 20*time.Second)

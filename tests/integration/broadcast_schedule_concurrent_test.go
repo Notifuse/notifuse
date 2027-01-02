@@ -18,7 +18,7 @@ import (
 
 // TestBroadcastSchedule_ConcurrentSchedulesOfOneDraft: schedules of the same draft sent at
 // once are served one after the other on the broadcast's lock. The first schedules it; the
-// others find it no longer a draft and are refused, instead of each starting its task over.
+// others find it no longer a draft and are refused, as the API says.
 func TestBroadcastSchedule_ConcurrentSchedulesOfOneDraft(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -49,8 +49,20 @@ func TestBroadcastSchedule_ConcurrentSchedulesOfOneDraft(t *testing.T) {
 
 	list, err := factory.CreateList(workspace.ID)
 	require.NoError(t, err)
+	template, err := factory.CreateTemplate(workspace.ID)
+	require.NoError(t, err)
 	broadcast, err := factory.CreateBroadcast(workspace.ID,
-		testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}))
+		testutil.WithBroadcastTemplateID(template.ID),
+		testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}))
+	require.NoError(t, err)
+
+	// The broadcast is held until two schedules wait for it.
+	db, err := factory.GetWorkspaceDB(workspace.ID)
+	require.NoError(t, err)
+	holder, err := db.Begin()
+	require.NoError(t, err)
+	defer func() { _ = holder.Rollback() }()
+	_, err = holder.Exec(`SELECT 1 FROM broadcasts WHERE id = $1 FOR UPDATE`, broadcast.ID)
 	require.NoError(t, err)
 
 	const schedules = 8
@@ -79,7 +91,15 @@ func TestBroadcastSchedule_ConcurrentSchedulesOfOneDraft(t *testing.T) {
 		}(i)
 	}
 	close(start)
+	first := waitForLockWaiter(t, db, "broadcasts")
+	waitForLockWaiterOtherThan(t, db, "broadcasts", first)
+	require.NoError(t, holder.Rollback())
 	wg.Wait()
+
+	scheduled := readBroadcast(t, client, broadcast.ID)
+	assert.Equal(t, domain.BroadcastStatusScheduled, scheduled.Status)
+	require.NotNil(t, scheduled.ScheduledAt)
+	assert.Equal(t, tomorrow+" 10:00", scheduled.ScheduledAt.UTC().Format("2006-01-02 15:04"))
 
 	succeeded := 0
 	for _, status := range statuses {
@@ -89,9 +109,4 @@ func TestBroadcastSchedule_ConcurrentSchedulesOfOneDraft(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, succeeded, "one schedule of the draft succeeds, got statuses %v", statuses)
-
-	var tasks int
-	require.NoError(t, suite.DBManager.GetDB().QueryRow(
-		`SELECT COUNT(*) FROM tasks WHERE workspace_id = $1 AND broadcast_id = $2`, workspace.ID, broadcast.ID).Scan(&tasks))
-	assert.Equal(t, 1, tasks, "the broadcast has one task")
 }

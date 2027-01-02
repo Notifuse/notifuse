@@ -308,7 +308,7 @@ func TestV46BroadcastsInFlightSQL_ReadsOnlyWhatExists(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
-	reasons, err := v46BroadcastsInFlight(context.Background(), db, v46ContactIdentityShape{contacts: true}, "ws1", nil, nil)
+	reasons, err := v46BroadcastsInFlight(context.Background(), db, v46ContactIdentityShape{contacts: true}, "ws1", v46PreviousVersion, nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, reasons, "a workspace without broadcasts has none sending")
 	assert.NoError(t, mock.ExpectationsWereMet())

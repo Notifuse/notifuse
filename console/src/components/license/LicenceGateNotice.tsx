@@ -43,7 +43,8 @@ export function LicenceGateNotice({
     audit_logs: t`Audit logs need an ${tier} licence.`,
     template_i18n: t`Template translations need a ${tier} licence.`,
     data_retention: t`Data retention policies need an ${tier} licence.`,
-    branding: t`Custom branding needs an ${tier} licence.`
+    branding: t`Custom branding needs an ${tier} licence.`,
+    fallback: t`Fallback providers and sending caps need a ${tier} licence.`
   }
 
   // What the deployment keeps. Each mirrors the rule the backend actually enforces.
@@ -54,7 +55,8 @@ export function LicenceGateNotice({
     audit_logs: t`Nothing is recorded meanwhile; past entries stay readable.`,
     template_i18n: t`Saved translations keep being sent.`,
     data_retention: t`Saved policies keep running; switching a category off stays allowed.`,
-    branding: t`This instance shows the Notifuse identity; your saved brand comes back with a licence.`
+    branding: t`This instance shows the Notifuse identity; your saved brand comes back with a licence.`,
+    fallback: t`Saved fallbacks and caps keep working; removing one stays allowed.`
   }
 
   return (

@@ -28,14 +28,16 @@ import (
 // kinds of list, with and without forget_opt_outs, then brings the address back by every
 // path that creates a contact, and checks the resulting state against one table.
 //
-// The rule under test: a deleted contact's unsubscribe, bounce or complaint, removed from the
-// list or not, comes back with the address and holds exactly as it would have held had the
-// contact never been deleted; with forget_opt_outs, nothing comes back. A subscribe that the
+// The rule under test: a deleted contact's unsubscribe, removed from the list or not, comes back
+// with the address and holds exactly as it would have held had the contact never been deleted, and
+// what blocked the address still does; with forget_opt_outs, nothing comes back. A subscribe that the
 // remembered opt-out refuses writes nothing: the address does not come back yet, and the
 // opt-out stays remembered for its next return.
 //
 // Paths back: an import with subscribe_to_lists, contacts.upsert, lists.subscribe with an API
 // key, the public form (no signature), the contact's signed link, and a custom event.
+//
+// Requirements: SEND-024, SEND-084.
 func TestOptOutHashMatrix(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -130,8 +132,9 @@ func TestOptOutHashMatrix(t *testing.T) {
 		return resp.StatusCode
 	}
 
-	states := []string{"none", "active", "pending", "unsubscribed", "bounced", "complained",
-		"removed active", "removed pending", "removed unsubscribed", "removed bounced", "removed complained"}
+	const blocked = " at an address that complained"
+	states := []string{"none", "active", "pending", "unsubscribed", "removed active", "removed pending", "removed unsubscribed",
+		"active" + blocked, "unsubscribed" + blocked, "removed unsubscribed" + blocked}
 	deletions := []string{"delete", "delete forgetting opt-outs"}
 	paths := []string{"import", "upsert", "api", "form", "signed", "custom event"}
 
@@ -181,10 +184,6 @@ func TestOptOutHashMatrix(t *testing.T) {
 			confirms := kind.doubleOptin && strings.TrimPrefix(state, "removed ") == "unsubscribed"
 			return outcome{code: http.StatusOK, after: state, refused: !confirms}
 		case "signed":
-			status := strings.TrimPrefix(state, "removed ")
-			if status == "bounced" || status == "complained" {
-				return outcome{code: http.StatusOK, after: state, refused: true}
-			}
 			if !kind.public {
 				return outcome{code: http.StatusBadRequest, after: state, refused: isOptOut(state)}
 			}
@@ -195,10 +194,11 @@ func TestOptOutHashMatrix(t *testing.T) {
 	}
 
 	for _, kind := range kinds {
-		for _, before := range states {
+		for _, start := range states {
+			before, isBlocked := strings.CutSuffix(start, blocked)
 			for _, deletion := range deletions {
 				for _, path := range paths {
-					t.Run(fmt.Sprintf("%s, %s, %s, back by %s", kind.name, before, deletion, path), func(t *testing.T) {
+					t.Run(fmt.Sprintf("%s, %s, %s, back by %s", kind.name, start, deletion, path), func(t *testing.T) {
 						email := fmt.Sprintf("hash-matrix-%s@example.com", strings.ToLower(uuid.New().String()[:12]))
 						_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
 						require.NoError(t, err)
@@ -214,6 +214,13 @@ func TestOptOutHashMatrix(t *testing.T) {
 							}
 						}
 						require.Equal(t, before, stateOf(t, email, kind.list.ID))
+						block := ""
+						if isBlocked {
+							blockAddressForCause(t, db, email, domain.SuppressionCauseComplaint)
+							if deletion == "delete" {
+								block = "complaint"
+							}
+						}
 
 						body := map[string]interface{}{"workspace_id": workspace.ID, "email": email}
 						if deletion != "delete" {
@@ -257,6 +264,7 @@ func TestOptOutHashMatrix(t *testing.T) {
 							}))
 						}
 
+						assert.Equal(t, block, blockingCauses(t, db, email), "what blocks the address")
 						if want.code != 0 {
 							assert.Equal(t, want.code, code, "HTTP status")
 						}

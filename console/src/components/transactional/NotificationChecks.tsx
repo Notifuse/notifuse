@@ -213,6 +213,10 @@ export function NotificationChecks(props: NotificationChecksProps) {
       const section = t`Email template`
       checks.push({ key: 'changed-template', tone: 'info', label: t`Changed: ${section}`, why: applies })
     }
+    if (draft.validity_duration !== baseline.validity_duration) {
+      const section = t`Stop trying after`
+      checks.push({ key: 'changed-validity', tone: 'info', label: t`Changed: ${section}`, why: applies })
+    }
     if (!sameTracking(draft.tracking_settings, baseline.tracking_settings)) {
       const section = t`Tracking`
       checks.push({ key: 'changed-tracking', tone: 'info', label: t`Changed: ${section}`, why: applies })

@@ -188,6 +188,10 @@ type SchemaDefinition struct {
 	// on the (row-level) time column into plan-time partition pruning.
 	// Internal query-planning metadata: not exposed through analytics.schemas.
 	PartitionHint *PartitionHint `json:"-"`
+
+	// RowFilter, when set, is a condition that every row read must meet, such as leaving out
+	// the rows kept after a deletion. Not exposed through analytics.schemas either.
+	RowFilter string `json:"-"`
 }
 
 // PartitionHint describes the partition-pruning predicate of a schema.

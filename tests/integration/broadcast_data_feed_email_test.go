@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -62,8 +63,8 @@ func TestBroadcastDataFeedEmailRendering(t *testing.T) {
 		}))
 	require.NoError(t, err)
 
-	// Start email queue worker to process enqueued emails
-	t.Log("Starting email queue worker...")
+	// Start the worker that sends the emails
+	t.Log("Starting the sending worker...")
 	workerCtx, cancelWorker := context.WithCancel(context.Background())
 	defer cancelWorker()
 	err = suite.ServerManager.StartBackgroundWorkers(workerCtx)
@@ -126,8 +127,7 @@ func TestBroadcastDataFeedEmailRendering(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -143,8 +143,8 @@ func TestBroadcastDataFeedEmailRendering(t *testing.T) {
 
 		// Wait for broadcast completion
 		t.Log("Waiting for broadcast completion...")
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		// Fetch email from Mailpit
@@ -235,8 +235,7 @@ func TestBroadcastDataFeedEmailRendering(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -250,8 +249,8 @@ func TestBroadcastDataFeedEmailRendering(t *testing.T) {
 		scheduleResp.Body.Close()
 
 		t.Log("Waiting for broadcast completion...")
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		// Fetch both emails from Mailpit
@@ -332,8 +331,7 @@ func TestBroadcastDataFeedEmailRendering(t *testing.T) {
 				&fetchedAt,
 			),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -347,8 +345,8 @@ func TestBroadcastDataFeedEmailRendering(t *testing.T) {
 		scheduleResp.Body.Close()
 
 		t.Log("Waiting for broadcast completion...")
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		// Fetch email from Mailpit
@@ -369,6 +367,8 @@ func TestBroadcastDataFeedEmailRendering(t *testing.T) {
 
 // TestRecipientFeedEmailRendering tests that recipient_feed Liquid variables
 // are correctly rendered in broadcast emails with per-recipient data.
+//
+// Requirements: SEND-020.
 func TestRecipientFeedEmailRendering(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -414,8 +414,8 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 		}))
 	require.NoError(t, err)
 
-	// Start email queue worker to process enqueued emails
-	t.Log("Starting email queue worker...")
+	// Start the worker that sends the emails
+	t.Log("Starting the sending worker...")
 	workerCtx, cancelWorker := context.WithCancel(context.Background())
 	defer cancelWorker()
 	err = suite.ServerManager.StartBackgroundWorkers(workerCtx)
@@ -478,8 +478,7 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -495,8 +494,8 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 
 		// Wait for broadcast completion
 		t.Log("Waiting for broadcast completion...")
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		// Fetch email from Mailpit
@@ -589,8 +588,7 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -604,8 +602,8 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 		scheduleResp.Body.Close()
 
 		t.Log("Waiting for broadcast completion...")
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		// Fetch and verify Alice's email
@@ -648,14 +646,14 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 		assert.Contains(t, emails, bobEmail, "One request should be for Bob")
 	})
 
-	t.Run("recipient_feed retries on 5xx errors then succeeds", func(t *testing.T) {
+	t.Run("recipient_feed error pauses the broadcast, and a resume sends it", func(t *testing.T) {
 		err := testutil.ClearMailpitMessages(t)
 		require.NoError(t, err)
 
-		// Setup mock server that fails 2 times then succeeds
+		// Setup mock server that fails, until it is told to answer
 		mockServer := NewMockFeedServer()
 		defer mockServer.Close()
-		mockServer.SetRetryBehavior(2) // Fail 2 times (500 error), succeed on 3rd attempt
+		mockServer.SetError(http.StatusInternalServerError)
 		mockServer.SetResponse(map[string]interface{}{
 			"product": "Success Widget",
 			"price":   "$199",
@@ -697,12 +695,11 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
-		t.Log("Scheduling broadcast (will retry on 5xx errors)...")
+		t.Log("Scheduling broadcast with a failing feed...")
 		scheduleResp, err := client.ScheduleBroadcast(map[string]interface{}{
 			"workspace_id": workspace.ID,
 			"id":           broadcast.ID,
@@ -711,26 +708,40 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 		require.NoError(t, err)
 		scheduleResp.Body.Close()
 
-		// Wait for broadcast completion - needs extra time for retries (5s delay x 2 retries = 10s+)
-		t.Log("Waiting for broadcast completion (with retry delays)...")
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 90*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"paused"}, 60*time.Second)
+		require.NoError(t, err)
+		assert.Equal(t, domain.BroadcastPauseCauseDataFeedError, readBroadcast(t, client, broadcast.ID).PauseCause)
+		assert.Len(t, mockServer.GetRequests(), 1, "the feed is called once before the pause")
+		sent, err := testutil.CountMailpitMessagesBySubject(t, uniqueID)
+		require.NoError(t, err)
+		assert.Zero(t, sent, "nothing leaves without its data")
+
+		// The feed answers again, and the user resumes the broadcast
+		mockServer.SetError(http.StatusOK)
+		resumeResp, err := client.ResumeBroadcast(map[string]interface{}{
+			"workspace_id": workspace.ID,
+			"id":           broadcast.ID,
+		})
+		require.NoError(t, err)
+		resumeResp.Body.Close()
+		require.Equal(t, http.StatusOK, resumeResp.StatusCode)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		// Fetch email from Mailpit
 		t.Log("Fetching email from Mailpit...")
 		msg, err := testutil.WaitForMailpitMessageByRecipient(t, contactEmail, 15*time.Second)
-		require.NoError(t, err, "Should receive email after retries succeed")
+		require.NoError(t, err, "Should receive email after the resume")
 
 		t.Logf("Email HTML (first 300 chars): %s", truncStr(msg.HTML, 300))
 
-		// Verify the feed data was rendered (proves retry eventually succeeded)
-		assert.Contains(t, msg.HTML, "Success Widget", "Body should contain product from successful retry")
-		assert.Contains(t, msg.HTML, "$199", "Body should contain price from successful retry")
+		// Verify the feed data was rendered
+		assert.Contains(t, msg.HTML, "Success Widget", "Body should contain product from the feed")
+		assert.Contains(t, msg.HTML, "$199", "Body should contain price from the feed")
 
-		// Verify mock server received exactly 3 requests (2 failures + 1 success)
-		requests := mockServer.GetRequests()
-		assert.Equal(t, 3, len(requests), "Should have 3 requests: 2 failures + 1 success")
+		assert.Len(t, mockServer.GetRequests(), 2, "one call that failed, one that answered")
 	})
 
 	t.Run("global_feed and recipient_feed both render correctly", func(t *testing.T) {
@@ -796,8 +807,7 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -811,8 +821,8 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 		scheduleResp.Body.Close()
 
 		t.Log("Waiting for broadcast completion...")
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		// Fetch email from Mailpit
@@ -895,8 +905,7 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 				Headers: []domain.DataFeedHeader{},
 			}),
 			testutil.WithBroadcastAudience(domain.AudienceSettings{
-				List:                list.ID,
-				ExcludeUnsubscribed: true,
+				List: list.ID,
 			}))
 		require.NoError(t, err)
 
@@ -910,8 +919,8 @@ func TestRecipientFeedEmailRendering(t *testing.T) {
 		scheduleResp.Body.Close()
 
 		t.Log("Waiting for broadcast completion...")
-		_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-			[]string{"processed", "completed"}, 60*time.Second)
+		_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+			[]string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		// Wait for email to ensure feed was fetched

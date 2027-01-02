@@ -2,11 +2,11 @@
   post:
     summary: Update contact list subscription status
     description: |
-      Updates the subscription status of a contact in a specific list. Can set status to active, pending, unsubscribed, bounced, or complained.
+      Updates the subscription status of a contact in a specific list. Can set status to active, pending or unsubscribed.
 
-      A contact who opted out keeps their opt-out. From `unsubscribed`, the status can only move to `bounced` or `complained`; from `bounced`, only to `complained`; `complained` is final. Other changes return `409` with the stored status.
+      `bounced` and `complained` are refused with a 400. An address that bounced or complained is blocked for the whole workspace, not for one list: see `suppressions.get`. Use `unsubscribed` to stop the emails of one list.
 
-      To subscribe an `unsubscribed` contact again, send `status: active` with `resubscribe: true`. The audit log records it. An API key can't clear `bounced`; a user signed in to the console can, once the address works again.
+      A contact who unsubscribed keeps their opt-out. Any other status returns `409` with the stored status. To subscribe them again, send `status: active` with `resubscribe: true`. The audit log records it. This does not unblock their address.
 
       **Note:** This endpoint only modifies **existing** list memberships. It does not add a contact to a list. To add a contact to a list, use the `/subscribe` endpoint (for public lists) or the `/api/contacts.import` endpoint (for any list, requires authentication).
     operationId: updateContactListStatus
@@ -43,7 +43,7 @@
                   error: list_id is required
               invalidStatus:
                 value:
-                  error: invalid status value
+                  error: 'status bounced cannot be set on a list: an address that bounced or complained is blocked for the whole workspace. Use unsubscribed to stop the emails of this list'
       '401':
         description: Unauthorized - invalid or missing authentication token
         content:
@@ -74,8 +74,6 @@
                   type: string
                   enum:
                     - unsubscribed
-                    - bounced
-                    - complained
                   description: The status the contact keeps
             example:
               error: 'the contact unsubscribed from this list: set resubscribe to true to subscribe them again'
@@ -268,7 +266,7 @@
       `unsubscribed` with `contactLists.updateStatus` instead.
 
       Subscribing the contact again (`lists.subscribe`, `contacts.import`, an automation) brings the
-      membership back, unless its status was `unsubscribed`, `bounced` or `complained`. A contact
+      membership back, unless its status was `unsubscribed`. A contact
       never on the list answers 404; removing one already removed succeeds.
 
       Requires the lists write and contacts write permissions.

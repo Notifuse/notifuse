@@ -8,6 +8,7 @@ import { MAX_BRAND_NAME_CODE_POINTS } from '../../components/brand/brandingValid
 import { changeLanguage } from '../../i18n/languages'
 import { i18n } from '@lingui/core'
 import { generateMessageId } from '@lingui/message-utils/generateMessageId'
+import { RECENT_WORKSPACES_KEY } from '../../components/workspace/recentWorkspaces'
 import { resetBrandImageFailures } from '../../components/brand/instanceBranding'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -106,26 +107,11 @@ describe('AppSidebar', () => {
     vi.clearAllMocks()
   })
 
-  it('links the Notifuse logo to the workspace dashboard', () => {
+  it('links the logo to the home page of the console, where the instance settings are', () => {
     render(<Harness />)
-    const logo = screen.getByRole('img', { name: 'Notifuse' })
-    const link = logo.closest('a')!
-    expect(link).toHaveAttribute('href', '/console/workspace/$workspaceId')
-    expect(link.dataset.params).toBe(JSON.stringify({ workspaceId: 'ws1' }))
-  })
-
-  it('links the logo to the page it is given, under that page\'s name', () => {
-    render(
-      <Harness
-        home={{
-          target: { to: '/console/workspace/$workspaceId/contacts', params: { workspaceId: 'ws1' } },
-          label: 'Contacts'
-        }}
-      />
-    )
     const link = screen.getByRole('img', { name: 'Notifuse' }).closest('a')!
-    expect(link).toHaveAttribute('href', '/console/workspace/$workspaceId/contacts')
-    expect(link).toHaveAttribute('aria-label', 'Contacts')
+    expect(link).toHaveAttribute('href', '/console')
+    expect(link).toHaveAttribute('aria-label', 'Select workspace')
   })
 
   it('follows the banner and keeps the chrome under the banner', () => {
@@ -333,7 +319,7 @@ describe('AppSidebar', () => {
       act(() => pinButton().focus())
       fireEvent.keyDown(document, { key: 'Escape' })
       expect(isExpanded()).toBe(false)
-      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Dashboard' }))
+      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Select workspace' }))
     })
 
     it('stays open while a sidebar menu takes the Escape', async () => {
@@ -370,7 +356,7 @@ describe('AppSidebar', () => {
       expect(document.activeElement).toBe(pinButton())
       fireEvent.pointerLeave(aside())
       expect(isExpanded()).toBe(false)
-      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Dashboard' }))
+      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Select workspace' }))
     })
 
     it('does not keep a focus taken while pinned once unpinned with the mouse', async () => {
@@ -548,6 +534,109 @@ describe('AppSidebar', () => {
       expect(create).not.toHaveAttribute('aria-disabled', 'true')
       await userEvent.click(create)
       expect(onCreateWorkspace).toHaveBeenCalledTimes(1)
+    })
+
+    describe('with many workspaces', () => {
+      const many = ['Acme', 'Zephyr', 'Beta', 'Delta', 'Gamma', 'Kappa', 'Omega', 'Sigma'].map((name, index) => ({
+        id: `ws${index + 1}`,
+        name,
+        settings: {}
+      })) as unknown as Workspace[]
+      const open = async (props: HarnessProps = {}) => {
+        render(<Harness workspaces={many} {...props} />)
+        const button = screen.getByRole('button', { name: /Acme/ })
+        expect(button).toHaveAttribute('aria-haspopup', 'dialog')
+        await userEvent.click(button)
+        const panel = await screen.findByRole('dialog', { name: 'Select workspace' })
+        // The panel loads on demand
+        await within(panel).findByRole('combobox')
+        return { button, panel }
+      }
+
+      afterEach(() => window.localStorage.clear())
+
+      // Requirements: PICKER-002, PICKER-005.
+      it('offers the one opened before first, and marks the current one in the whole list', async () => {
+        window.localStorage.setItem(RECENT_WORKSPACES_KEY, JSON.stringify(['ws1', 'ws7', 'ws2']))
+        const { panel } = await open()
+        const recent = within(panel).getByRole('group', { name: 'Recent' })
+        expect(within(recent).getAllByRole('option').map((option) => option.textContent)).toEqual(['OOmega', 'ZZephyr'])
+        expect(within(recent).getByRole('option', { name: /Omega/ })).toHaveAttribute('aria-selected', 'true')
+        expect(within(panel).getByRole('option', { name: /Acme/ })).toContainElement(
+          within(panel).getByLabelText('Current workspace')
+        )
+      })
+
+      // Requirements: PICKER-004, PICKER-006.
+      it('searches, opens the result with Enter and closes', async () => {
+        const onSelectWorkspace = vi.fn()
+        const { button } = await open({ onSelectWorkspace })
+        await userEvent.type(screen.getByRole('combobox'), 'sig{Enter}')
+        expect(onSelectWorkspace).toHaveBeenCalledWith('ws8')
+        await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'false'))
+      })
+
+      it('shows the ID of a workspace found by it, and no other ID', async () => {
+        const { panel } = await open()
+        expect(panel.querySelector('[data-workspace-id]')).toBeNull()
+        await userEvent.type(screen.getByRole('combobox'), 'ws3')
+        expect(within(panel).getByRole('option')).toHaveTextContent('Betaws3')
+      })
+
+      // Requirements: PICKER-006.
+      it('empties the field on a first Escape, closes on the next', async () => {
+        const { button } = await open()
+        await userEvent.type(screen.getByRole('combobox'), 'sig{Escape}')
+        expect(screen.getByRole('combobox')).toHaveValue('')
+        expect(button).toHaveAttribute('aria-expanded', 'true')
+        await userEvent.keyboard('{Escape}')
+        await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'false'))
+        await waitFor(() => expect(button).toHaveFocus())
+      })
+
+      // Requirements: PICKER-009.
+      it('keeps New workspace under the list, for the root user only', async () => {
+        const onCreateWorkspace = vi.fn()
+        const { panel } = await open({ isRoot: true, onCreateWorkspace })
+        await userEvent.type(screen.getByRole('combobox'), 'nothing')
+        await userEvent.click(within(panel).getByRole('button', { name: 'New workspace' }))
+        expect(onCreateWorkspace).toHaveBeenCalledTimes(1)
+      })
+
+      // Requirements: PICKER-009.
+      it('reaches New workspace with Tab, which closes the menu only at its ends', async () => {
+        const onCreateWorkspace = vi.fn()
+        const { button, panel } = await open({ isRoot: true, onCreateWorkspace })
+        await waitFor(() => expect(screen.getByRole('combobox')).toHaveFocus())
+        await userEvent.tab()
+        expect(within(panel).getByRole('button', { name: 'New workspace' })).toHaveFocus()
+        expect(button).toHaveAttribute('aria-expanded', 'true')
+        await userEvent.tab()
+        await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'false'))
+        await waitFor(() => expect(button).toHaveFocus())
+      })
+
+      it('lets the unpinned sidebar fold once the menu is closed and the pointer gone', async () => {
+        render(<Harness workspaces={many} startPinned={false} />)
+        fireEvent.pointerEnter(aside())
+        const button = await screen.findByRole('button', { name: /Acme/ })
+        fireEvent.pointerDown(button)
+        fireEvent.pointerUp(window)
+        fireEvent.click(button)
+        const field = await screen.findByRole('combobox')
+        act(() => field.focus())
+        fireEvent.pointerDown(button)
+        fireEvent.pointerUp(window)
+        fireEvent.click(button)
+        await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'false'))
+        fireEvent.pointerLeave(aside())
+        await waitFor(() => expect(isExpanded()).toBe(false))
+      })
+
+      it('hides New workspace from the others', async () => {
+        const { panel } = await open()
+        expect(within(panel).queryByRole('button', { name: 'New workspace' })).toBeNull()
+      })
     })
 
     it('shows the logo of a workspace that has one instead of the badge', () => {

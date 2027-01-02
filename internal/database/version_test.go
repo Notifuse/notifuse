@@ -12,6 +12,7 @@ import (
 
 var versionQuery = regexp.QuoteMeta(`SELECT current_setting('server_version_num')::int, current_setting('server_version')`)
 
+// Requirements: SEND-191.
 func TestRequireServerVersion(t *testing.T) {
 	check := func(t *testing.T, rows *sqlmock.Rows, queryErr error) error {
 		t.Helper()

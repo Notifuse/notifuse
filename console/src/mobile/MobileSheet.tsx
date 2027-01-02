@@ -6,6 +6,8 @@ export interface MobileSheetProps {
   /** The id of the element that names the sheet, inside `children`. */
   labelledBy: string
   onClose: () => void
+  /** As tall as a sheet gets, whatever it holds: a list that a search shortens does not move the field. */
+  tall?: boolean
   children: ReactNode
 }
 
@@ -13,7 +15,7 @@ export interface MobileSheetProps {
  * A panel that slides up from the bottom of a phone over a dimmed page. Escape and a tap on the page
  * close it; focus moves into it and goes back to what opened it.
  */
-export function MobileSheet({ labelledBy, onClose, children }: MobileSheetProps) {
+export function MobileSheet({ labelledBy, onClose, tall, children }: MobileSheetProps) {
   const panel = useRef<HTMLElement>(null)
   // Kept fresh in a ref, so the effect below runs once per opening and not on each render.
   const close = useRef(onClose)
@@ -43,14 +45,14 @@ export function MobileSheet({ labelledBy, onClose, children }: MobileSheetProps)
         aria-modal="true"
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className="absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col gap-1 overflow-y-auto rounded-t-lg bg-surface pt-2 shadow-popup outline-none"
+        className={`absolute inset-x-0 bottom-0 flex ${tall ? 'h-[85dvh]' : 'max-h-[85dvh]'} flex-col gap-1 overflow-y-auto rounded-t-lg bg-surface pt-2 shadow-popup outline-none`}
         style={{
           paddingLeft: 'calc(12px + env(safe-area-inset-left))',
           paddingRight: 'calc(12px + env(safe-area-inset-right))',
           paddingBottom: 'max(28px, env(safe-area-inset-bottom))'
         }}
       >
-        <span aria-hidden="true" className="mb-2 h-1 w-9 self-center rounded-xs bg-gray-300" />
+        <span aria-hidden="true" className="mb-2 h-1 w-9 shrink-0 self-center rounded-xs bg-gray-300" />
         {children}
       </section>
     </div>

@@ -11,8 +11,6 @@ import (
 	"github.com/Notifuse/notifuse/pkg/cache"
 	"github.com/Notifuse/notifuse/pkg/disposable_emails"
 	"github.com/Notifuse/notifuse/pkg/logger"
-	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
-	"github.com/google/uuid"
 )
 
 type ListService struct {
@@ -24,12 +22,23 @@ type ListService struct {
 	contactRepo        domain.ContactRepository
 	messageHistoryRepo domain.MessageHistoryRepository
 	authService        domain.AuthService
-	emailService       domain.EmailServiceInterface
 	logger             logger.Logger
 	apiEndpoint        string
 	blogCache          cache.Cache
 	// botProtection checks the token of an anonymous public sign-up; nil checks nothing.
 	botProtection botProtectionVerifier
+	// directSender gives the confirmation emails to the sending engine.
+	directSender domain.DirectSender
+	// subscriptions writes what the contacts want of the lists.
+	subscriptions domain.SendSubscriptions
+}
+
+// SetDirectSender makes the confirmation emails go through the sending engine.
+func (s *ListService) SetDirectSender(sender domain.DirectSender) { s.directSender = sender }
+
+// SetSendSubscriptions makes the sending engine write what the contacts want of the lists.
+func (s *ListService) SetSendSubscriptions(subscriptions domain.SendSubscriptions) {
+	s.subscriptions = subscriptions
 }
 
 // botProtectionVerifier checks a public sign-up's Cloudflare Turnstile token against the
@@ -38,7 +47,7 @@ type botProtectionVerifier interface {
 	Verify(ctx context.Context, ws *domain.Workspace, token, remoteIP string) error
 }
 
-func NewListService(repo domain.ListRepository, workspaceRepo domain.WorkspaceRepository, contactListRepo domain.ContactListRepository, contactRepo domain.ContactRepository, messageHistoryRepo domain.MessageHistoryRepository, authService domain.AuthService, emailService domain.EmailServiceInterface, logger logger.Logger, apiEndpoint string, blogCache cache.Cache) *ListService {
+func NewListService(repo domain.ListRepository, workspaceRepo domain.WorkspaceRepository, contactListRepo domain.ContactListRepository, contactRepo domain.ContactRepository, messageHistoryRepo domain.MessageHistoryRepository, authService domain.AuthService, logger logger.Logger, apiEndpoint string, blogCache cache.Cache) *ListService {
 	return &ListService{
 		repo:               repo,
 		workspaceRepo:      workspaceRepo,
@@ -46,7 +55,6 @@ func NewListService(repo domain.ListRepository, workspaceRepo domain.WorkspaceRe
 		contactRepo:        contactRepo,
 		messageHistoryRepo: messageHistoryRepo,
 		authService:        authService,
-		emailService:       emailService,
 		logger:             logger,
 		apiEndpoint:        apiEndpoint,
 		blogCache:          blogCache,
@@ -281,8 +289,7 @@ const (
 	subscriptionKeep subscriptionAction = iota
 	// subscriptionAdd writes the membership (AddContactToList).
 	subscriptionAdd
-	// subscriptionResubscribe takes the membership out of an unsubscribe
-	// (ResubscribeContactToList).
+	// subscriptionResubscribe takes the membership out of an unsubscribe.
 	subscriptionResubscribe
 	// subscriptionResendConfirmation writes nothing and sends the confirmation email.
 	subscriptionResendConfirmation
@@ -295,11 +302,20 @@ type subscriptionStep struct {
 	action   subscriptionAction
 }
 
-// refused reports a list the contact opted out of and the request leaves as it is: an
-// unsubscribe the request may not override, a bounce or a complaint.
+// refused reports a list the contact unsubscribed from, when the request may not override it.
 func (step subscriptionStep) refused() bool {
 	return step.action == subscriptionKeep && step.existing != nil &&
-		domain.IsOptOutContactListStatus(step.existing.Status)
+		step.existing.Status == domain.ContactListStatusUnsubscribed
+}
+
+// confirms reports whether the contact can only have followed the link of a double opt-in, or could
+// have: the list awaits it, or sends it to someone who left.
+func (step subscriptionStep) confirms() bool {
+	if step.existing == nil {
+		return false
+	}
+	return step.existing.Status == domain.ContactListStatusPending ||
+		step.existing.Status == domain.ContactListStatusUnsubscribed && step.list.DoubleOptInTemplate != nil
 }
 
 // doubleOptInResendCooldown is how long an anonymous resubmission waits before the
@@ -348,6 +364,22 @@ func (s *ListService) recentConfirmationTemplates(ctx context.Context, workspace
 		recent[templateID] = sent
 	}
 	return recent
+}
+
+// sendDirectConfirmation gives the confirmation email of a list to the sending engine. In demo
+// mode or without an integration to send it, the subscription stays pending with no email.
+func (s *ListService) sendDirectConfirmation(ctx context.Context, workspaceID, contactRef string, list *domain.List) error {
+	contact, err := s.subscribedContact(ctx, workspaceID, contactRef)
+	if err != nil {
+		return fmt.Errorf("failed to get contact: %w", err)
+	}
+	_, err = s.directSender.Send(ctx, domain.DirectSend{
+		WorkspaceID: workspaceID, Source: domain.SendSourceDoubleOptin, Contact: contact, TemplateID: list.DoubleOptInTemplate.ID, ListID: list.ID,
+	})
+	if errors.Is(err, domain.ErrSendingDemo) || errors.Is(err, domain.ErrSendingNoProvider) {
+		return nil
+	}
+	return err
 }
 
 // designatedContact returns the contact a request names by its id or, without an id, by its
@@ -442,7 +474,18 @@ func (s *ListService) readMembership(ctx context.Context, workspaceID, email, li
 		}
 		return nil, fmt.Errorf("failed to check existing subscription: %w", err)
 	}
-	return existingCL, nil
+	return openMembership(existingCL), nil
+}
+
+// openMembership reads a bounce or a complaint left on a list as the subscription it was written over: the
+// sending engine keeps on the address what blocks it, and only an unsubscribe closes a list.
+func openMembership(row *domain.ContactList) *domain.ContactList {
+	if row == nil || row.Status != domain.ContactListStatusBounced && row.Status != domain.ContactListStatusComplained {
+		return row
+	}
+	open := *row
+	open.Status = domain.ContactListStatusActive
+	return &open
 }
 
 // planSubscription decides what the subscribe does on a list from the contact's row there
@@ -484,12 +527,6 @@ func planSubscription(payload *domain.SubscribeToListsRequest, list *domain.List
 		// Authenticated request (valid email_hmac) is the confirmation-link click:
 		// the write transitions Pending → Active and the DOI email logic is NOT
 		// re-triggered.
-	case domain.ContactListStatusBounced, domain.ContactListStatusComplained:
-		// Hard block — do not send email to bounced/complained addresses.
-		// Reported too, so the refusal is visible rather than silent: this
-		// is the one path where a "successful" subscribe leaves the contact
-		// permanently unmailable on that list.
-		step.action = subscriptionKeep
 	case domain.ContactListStatusUnsubscribed:
 		switch {
 		case hasBearerToken && !payload.Resubscribe:
@@ -521,11 +558,11 @@ func planSubscription(payload *domain.SubscribeToListsRequest, list *domain.List
 // membership each request left behind.
 //
 // The resulting status is the part a caller cannot predict: a list in double
-// opt-in lands an unauthenticated subscriber on 'pending', a contact who had
-// unsubscribed stays unsubscribed unless the request says so, and a bounced or
-// complained address is refused outright, all even once the contact was removed
-// from the list. A caller told only that the request succeeded cannot tell any of
-// those apart from a contact who is now reachable.
+// opt-in lands an unauthenticated subscriber on 'pending', and a contact who had
+// unsubscribed stays unsubscribed unless the request says so, even once removed from
+// the list. A caller told only that the request succeeded cannot tell those apart from
+// a contact who is now on the list. A bounce or a complaint is not told here: it blocks
+// the address, whatever its lists.
 //
 // Nothing re-subscribes a contact who unsubscribed implicitly. A bearer-token call
 // does it only with payload.Resubscribe, which sets the row active with no double
@@ -536,8 +573,7 @@ func planSubscription(payload *domain.SubscribeToListsRequest, list *domain.List
 // whose signed link then brings the contact back.
 //
 // Every requested list gets exactly one entry, including the paths that write
-// nothing — being already active, or bounced, is an outcome the caller has to be
-// able to read.
+// nothing: being already active is an outcome the caller has to be able to read.
 //
 // request can come from 3 different sources:
 // 1. API
@@ -733,6 +769,9 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 			return nil, err
 		}
 		for _, row := range restored {
+			if row.Status != domain.ContactListStatusUnsubscribed {
+				continue // the engine puts nobody on a list for a bounce
+			}
 			for i, list := range requested {
 				if noRow[i] && list.ID == row.ListID {
 					memberships[i] = row
@@ -813,7 +852,32 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 		listID := list.ID
 		existingCL := step.existing
 
+		subscribeAgain := func(confirmed bool) (domain.SendSubscribed, error) {
+			done, err := s.subscriptions.Subscribe(ctx, workspace.ID, domain.SendSubscribe{
+				Contact: contactRef, ListID: listID, Confirmed: confirmed, MembersOnly: !list.IsPublic && !hasBearerToken,
+			})
+			if errors.Is(err, domain.ErrNotOnList) { // they left it, or were removed, since it was read
+				return done, fmt.Errorf("list is not public")
+			}
+			return done, err
+		}
+		// The contact, by its own link, or the workspace, by the resubscribe flag, chose this.
+		chosen := isAuthenticated && (!hasBearerToken || payload.Resubscribe)
+
 		if step.action == subscriptionKeep {
+			if chosen {
+				// A refusal can be kept beside a list the contact is on.
+				done, err := subscribeAgain(false)
+				if err != nil {
+					return nil, fmt.Errorf("failed to subscribe to list: %w", err)
+				}
+				if done.RefusalLifted {
+					if hasBearerToken {
+						resubscribedListIDs = append(resubscribedListIDs, listID)
+					}
+					contactSubscribed(existingCL)
+				}
+			}
 			results = append(results, membershipResult(existingCL, list.Name))
 			continue
 		}
@@ -835,21 +899,12 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 		if list.IsDoubleOptin && !isAuthenticated {
 			contactList.Status = domain.ContactListStatusPending
 		}
-		if step.action == subscriptionResubscribe {
-			written, err := s.contactListRepo.ResubscribeContactToList(ctx, workspace.ID, contactList, false)
+		if chosen {
+			done, err := subscribeAgain(!hasBearerToken && step.confirms())
 			if err != nil {
 				return nil, fmt.Errorf("failed to resubscribe to list: %w", err)
 			}
-			if !written {
-				// A bounce or a complaint was recorded since the read above: report it.
-				stored, err := s.contactListRepo.GetContactListIncludingRemoved(ctx, workspace.ID, contactRef, listID)
-				if err != nil {
-					return nil, fmt.Errorf("failed to read subscription: %w", err)
-				}
-				results = append(results, membershipResult(stored, list.Name))
-				continue
-			}
-			if hasBearerToken {
+			if hasBearerToken && (step.action == subscriptionResubscribe || done.RefusalLifted) {
 				resubscribedListIDs = append(resubscribedListIDs, listID)
 			}
 			contactSubscribed(contactList)
@@ -885,89 +940,9 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 			continue
 		}
 
-		marketingEmailProvider, integrationID, err := workspace.GetEmailProviderWithIntegrationID(true)
-		if err != nil {
-			s.logger.WithField("workspace_id", workspace.ID).Error(fmt.Sprintf("Failed to get marketing email provider: %v", err))
-			return nil, fmt.Errorf("failed to get marketing email provider: %w", err)
-		}
-
-		// Without a marketing email provider, the double opt-in confirmation email cannot be
-		// sent: the subscription stays pending.
-		if marketingEmailProvider == nil {
-			continue
-		}
-
-		// get contact
-		contact, err := s.subscribedContact(ctx, workspace.ID, contactRef)
-		if err != nil {
-			s.logger.WithField("email", contactList.Email).Error(fmt.Sprintf("Failed to get contact: %v", err))
-			return nil, fmt.Errorf("failed to get contact: %w", err)
-		}
-
-		messageID := uuid.New().String()
-
-		// Resolve the tracking/base endpoint: custom endpoint if set, else the API endpoint.
-		endpoint := workspace.Settings.ResolveEndpoint(s.apiEndpoint)
-
-		// The recipient's consent applies here like on any marketing send.
-		// utm_content carries the message ID, an identifier of this recipient on
-		// the landing page, so it is left empty (the template ID is used then)
-		// when their clicks are not tracked.
-		decision := domain.ResolveEmailTracking(workspace.Settings.TrackingPolicy(), contact, "")
-		utmContent := messageID
-		if !decision.Clicks {
-			utmContent = ""
-		}
-		trackingSettings := notifuse_mjml.TrackingSettings{
-			Endpoint:    endpoint,
-			UTMSource:   workspace.Settings.WebsiteURL,
-			UTMMedium:   "email",
-			UTMCampaign: list.Name,
-			UTMContent:  utmContent,
-			WorkspaceID: workspace.ID,
-			MessageID:   messageID,
-		}
-		decision.Apply(&trackingSettings)
-
-		req := domain.TemplateDataRequest{
-			WorkspaceID:         workspace.ID,
-			WorkspaceSecretKey:  workspace.Settings.SecretKey,
-			WorkspaceWebsiteURL: workspace.Settings.WebsiteURL,
-			ContactWithList: domain.ContactWithList{
-				Contact:  contact,
-				ListID:   listID,
-				ListName: list.Name,
-			},
-			MessageID:        messageID,
-			TrackingSettings: trackingSettings,
-			Broadcast:        nil,
-		}
-		templateData, err := domain.BuildTemplateData(req)
-
-		if err != nil {
-			s.logger.WithField("email", contactList.Email).Error(fmt.Sprintf("Failed to build template data: %v", err))
-			return nil, fmt.Errorf("failed to build template data: %w", err)
-		}
-
-		// double optin
 		if contactList.Status == domain.ContactListStatusPending && list.DoubleOptInTemplate != nil {
-
-			request := domain.SendEmailRequest{
-				WorkspaceID:      workspace.ID,
-				IntegrationID:    integrationID,
-				MessageID:        messageID,
-				ExternalID:       nil,
-				Contact:          contact,
-				TemplateConfig:   domain.ChannelTemplate{TemplateID: list.DoubleOptInTemplate.ID},
-				MessageData:      domain.MessageData{Data: templateData},
-				TrackingSettings: trackingSettings,
-				EmailProvider:    marketingEmailProvider,
-				EmailOptions:     domain.EmailOptions{},
-			}
-			err = s.emailService.SendEmailForTemplate(ctx, request)
-
-			if err != nil {
-				s.logger.WithField("email", contactList.Email).Error(fmt.Sprintf("Failed to send double optin email: %v", err))
+			if err := s.sendDirectConfirmation(ctx, workspace.ID, contactRef, list); err != nil {
+				s.logger.WithField("list_id", list.ID).Error(fmt.Sprintf("Failed to send double optin email: %v", err))
 				return nil, fmt.Errorf("failed to send double optin email: %w", err)
 			}
 		}
@@ -976,12 +951,9 @@ func (s *ListService) SubscribeToListsWithResults(ctx context.Context, payload *
 	return results, nil
 }
 
-// this method is used to unsubscribe a contact from a list
-// request can come from 2 different sources:
-// 1. API
-// 2. Frontend (authenticated with email and email_hmac)
-func (s *ListService) UnsubscribeFromLists(ctx context.Context, payload *domain.UnsubscribeFromListsRequest, hasBearerToken bool) error {
-	_, err := s.unsubscribeFromLists(ctx, payload, hasBearerToken, false)
+// UnsubscribeFromLists unsubscribes the contact a signed link was sent to.
+func (s *ListService) UnsubscribeFromLists(ctx context.Context, payload *domain.UnsubscribeFromListsRequest) error {
+	_, err := s.UnsubscribeFromListsWithResults(ctx, payload)
 	return err
 }
 
@@ -990,219 +962,70 @@ func (s *ListService) UnsubscribeFromLists(ctx context.Context, payload *domain.
 // name and a short-lived undo token. Lists the contact was not on, had already left, was
 // removed from, or was bounced/complained on are omitted so private list names and undo
 // tokens are never disclosed or granted outside a genuine unsubscribe transition.
-func (s *ListService) UnsubscribeFromListsWithResults(ctx context.Context, payload *domain.UnsubscribeFromListsRequest, hasBearerToken bool) ([]domain.UnsubscribedListResult, error) {
-	return s.unsubscribeFromLists(ctx, payload, hasBearerToken, true)
-}
-
-func (s *ListService) unsubscribeFromLists(ctx context.Context, payload *domain.UnsubscribeFromListsRequest, hasBearerToken bool, withUndoResults bool) ([]domain.UnsubscribedListResult, error) {
-	var err error
-
+func (s *ListService) UnsubscribeFromListsWithResults(ctx context.Context, payload *domain.UnsubscribeFromListsRequest) ([]domain.UnsubscribedListResult, error) {
 	workspace, err := s.workspaceRepo.GetByID(ctx, payload.WorkspaceID)
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("Failed to get workspace: %v", err))
 		return nil, fmt.Errorf("failed to get workspace: %w", err)
 	}
 
-	var userWorkspace *domain.UserWorkspace
-	if hasBearerToken {
-		ctx, _, userWorkspace, err = s.authService.AuthenticateUserForWorkspace(ctx, workspace.ID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to authenticate user: %w", err)
-		}
-
-		// Check permission for writing lists
-		if !userWorkspace.HasPermission(domain.PermissionResourceLists, domain.PermissionTypeWrite) {
-			return nil, domain.NewPermissionError(
-				domain.PermissionResourceLists,
-				domain.PermissionTypeWrite,
-				"Insufficient permissions: write access to lists required",
-			)
-		}
-	} else {
-		// verify contact hmac
-		if payload.EmailHMAC == "" {
-			return nil, fmt.Errorf("email_hmac is required")
-		}
-
-		secretKey := workspace.Settings.SecretKey
-		if !domain.VerifyEmailHMAC(payload.Email, payload.EmailHMAC, secretKey) {
-			return nil, fmt.Errorf("invalid email verification")
-		}
+	// verify contact hmac
+	if payload.EmailHMAC == "" {
+		return nil, fmt.Errorf("email_hmac is required")
+	}
+	if !domain.VerifyEmailHMAC(payload.Email, payload.EmailHMAC, workspace.Settings.SecretKey) {
+		return nil, fmt.Errorf("invalid email verification")
 	}
 
-	// get the lists
 	lists, err := s.repo.GetLists(ctx, workspace.ID)
 	if err != nil {
 		s.logger.WithField("list_ids", payload.ListIDs).Error(fmt.Sprintf("Failed to get lists: %v", err))
 		return nil, fmt.Errorf("failed to get lists: %w", err)
 	}
+	return s.unsubscribeByLink(ctx, workspace, payload, lists)
+}
 
-	// Process each list for unsubscription
-	recorded := false
-	var results []domain.UnsubscribedListResult
+// unsubscribeByLink makes the sending engine write an unsubscribe asked by a signed link. It
+// answers as UnsubscribeFromListsWithResults does.
+func (s *ListService) unsubscribeByLink(ctx context.Context, workspace *domain.Workspace, payload *domain.UnsubscribeFromListsRequest, lists []*domain.List) ([]domain.UnsubscribedListResult, error) {
+	byID := make(map[string]*domain.List, len(lists))
+	for _, list := range lists {
+		byID[list.ID] = list
+	}
+	var listIDs []string
 	for _, listID := range payload.ListIDs {
-		var list *domain.List
-		for _, l := range lists {
-			if l.ID == listID {
-				list = l
-				break
-			}
-		}
-
-		// A list that doesn't exist, such as one deleted after its email went out, has no
-		// subscription left to end. Answering with an error would only make the recipient's
-		// mail provider retry.
-		if list == nil {
+		if byID[listID] == nil {
 			s.logger.WithField("list_id", listID).Warn("Unsubscribe skipped: list not found or deleted")
 			continue
 		}
-
-		// The rows an undo can put back, and whether the holder's is one of them.
-		var ended []domain.ListUnsubscription
-		holderEnded := false
-		// The link reaches the contact that holds its address now and, when its message was
-		// sent to a contact that has changed address since, that contact too, for the list of
-		// the message alone. That contact is read once the holder's opt-out is written: see
-		// laterTargets.
-		targets := []string{payload.Email}
-		for i := 0; i < len(targets); i++ {
-			contactRef := targets[i]
-			// The holder, whose row was just ended, may have left the address since: it is
-			// then the contact the message was sent to as well, and its row is not ended a
-			// second time, which would leave the undo token a stale updated_at.
-			if i > 0 && endedFor(ended, contactRef) {
-				continue
-			}
-			targetRecorded := false
-			if withUndoResults && !hasBearerToken {
-				transition, atomicErr := s.contactListRepo.UnsubscribeActiveOrPendingContactList(ctx, workspace.ID, contactRef, listID)
-				if atomicErr != nil {
-					s.logger.WithField("email", payload.Email).
-						WithField("list_id", listID).
-						Error(fmt.Sprintf("Failed to unsubscribe from list: %v", atomicErr))
-					return nil, fmt.Errorf("failed to unsubscribe from list: %w", atomicErr)
-				}
-				if transition != nil {
-					ended = append(ended, *transition)
-					holderEnded = holderEnded || contactRef == payload.Email
-					targetRecorded = true
-				}
-			}
-
-			if !targetRecorded {
-				targetRecorded, err = s.unsubscribeFromList(ctx, workspace.ID, contactRef, payload.Email, listID, payload.MessageID, time.Time{})
-				if err != nil {
-					s.logger.WithField("email", payload.Email).
-						WithField("list_id", listID).
-						Error(fmt.Sprintf("Failed to unsubscribe from list: %v", err))
-					return nil, fmt.Errorf("failed to unsubscribe from list: %w", err)
-				}
-			}
-			recorded = recorded || targetRecorded
-			if i == 0 {
-				if targets, err = s.laterTargets(ctx, workspace.ID, payload.MessageID, payload.Email, listID); err != nil {
-					return nil, fmt.Errorf("failed to unsubscribe from list: %w", err)
-				}
-			}
-		}
-
-		if len(ended) > 0 {
-			token, tokenErr := domain.MintResubscribeToken(workspace.Settings.SecretKey, workspace.ID, payload.Email, list.ID, ended)
-			if tokenErr != nil {
-				s.logger.WithField("list_id", listID).Warn(fmt.Sprintf("Failed to mint resubscribe token: %v", tokenErr))
-			} else {
-				result := domain.UnsubscribedListResult{ID: list.ID, Name: list.Name, ResubscribeToken: token}
-				// The name of a private list is for its member who holds the address: when
-				// only the row of the contact the message was sent to ended, the page is
-				// told the list by its id alone.
-				if !holderEnded && !list.IsPublic {
-					result.Name = ""
-				}
-				results = append(results, result)
-			}
-		}
+		listIDs = append(listIDs, listID)
 	}
-
-	// Update message history with unsubscribe event if MessageID is provided
-	// This enables broadcast statistics to track unsubscribes via notification center.
-	// Only once one of the lists holds the opt-out, or kept a bounce or complaint in its
-	// place: a link that recorded nothing, such as one for a deleted list, or for a list the
-	// contact has no row on and the email was not sent for, leaves the email as it was. A
-	// message whose address an erasure redacted is left unmarked by SetStatusesIfNotSet
-	// itself, as marking it would fire an email.unsubscribed webhook with the redacted
-	// address.
-	if payload.MessageID != "" && recorded {
-		now := time.Now()
-		updates := []domain.MessageEventUpdate{
-			{
-				ID:        payload.MessageID,
-				Event:     domain.MessageEventUnsubscribed,
-				Timestamp: now,
-			},
-		}
-		if err := s.messageHistoryRepo.SetStatusesIfNotSet(ctx, workspace.ID, updates); err != nil {
-			// Log but don't fail - the contact is already unsubscribed
-			// Message history update is for analytics only
-			s.logger.WithField("message_id", payload.MessageID).
-				Warn(fmt.Sprintf("Failed to update message history for unsubscribe: %v", err))
-		}
+	if len(listIDs) == 0 {
+		return nil, nil
 	}
-
+	done, err := s.subscriptions.Unsubscribe(ctx, workspace.ID, domain.SendUnsubscribe{Address: payload.Email, ListIDs: listIDs, MessageID: payload.MessageID})
+	if err != nil {
+		return nil, fmt.Errorf("failed to unsubscribe from list: %w", err)
+	}
+	if done.KeptAside != nil {
+		s.logger.WithField("workspace_id", workspace.ID).WithField("message_id", payload.MessageID).
+			Error(fmt.Sprintf("Unsubscribe kept beside the list, which could not be written: %v", done.KeptAside))
+	}
+	var results []domain.UnsubscribedListResult
+	for _, left := range done.Lists {
+		list := byID[left.ListID]
+		token, err := domain.MintResubscribeToken(workspace.Settings.SecretKey, workspace.ID, payload.Email, list.ID, left.Ended)
+		if err != nil {
+			s.logger.WithField("list_id", list.ID).Warn(fmt.Sprintf("Failed to mint resubscribe token: %v", err))
+			continue
+		}
+		result := domain.UnsubscribedListResult{ID: list.ID, Name: list.Name, ResubscribeToken: token}
+		if !left.HolderEnded && !list.IsPublic {
+			result.Name = ""
+		}
+		results = append(results, result)
+	}
 	return results, nil
-}
-
-// renamedRecipient is the second target of an unsubscribe link: the contact its message was
-// sent to, for the list of that message, when that contact no longer holds the address of
-// the link. The zero value is no such contact.
-type renamedRecipient struct {
-	contactID string
-	listID    string
-}
-
-// targets returns the contacts an unsubscribe from listID by a link to email reaches: the
-// holder of the address, then the contact the message was sent to when the list is the
-// message's own.
-func (r renamedRecipient) targets(email, listID string) []string {
-	if r.contactID != "" && r.listID == listID {
-		return []string{email, r.contactID}
-	}
-	return []string{email}
-}
-
-// endedFor reports whether one of the rows ended belongs to the contact of id contactID.
-func endedFor(ended []domain.ListUnsubscription, contactID string) bool {
-	for _, row := range ended {
-		if row.ContactID == contactID {
-			return true
-		}
-	}
-	return false
-}
-
-// laterTargets returns the contacts an unsubscribe from listID by a link to email reaches, read
-// once the opt-out of the holder of the address is written. The first write of that opt-out
-// waits for a change of address the holder is making, so a contact that has left the address
-// by then is read here: read before, a move that commits during the holder's opt-out would
-// leave that contact out of both.
-func (s *ListService) laterTargets(ctx context.Context, workspaceID, messageID, email, listID string) ([]string, error) {
-	unsubscribeBeforeRecipientRead(ctx, messageID)
-	renamed, err := s.renamedRecipient(ctx, workspaceID, messageID, email)
-	if err != nil {
-		return nil, err
-	}
-	return renamed.targets(email, listID), nil
-}
-
-// renamedRecipient reads the second target of a link that names a message.
-func (s *ListService) renamedRecipient(ctx context.Context, workspaceID, messageID, email string) (renamedRecipient, error) {
-	if messageID == "" {
-		return renamedRecipient{}, nil
-	}
-	contactID, listID, err := s.messageHistoryRepo.GetRenamedRecipient(ctx, workspaceID, messageID, email)
-	if err != nil {
-		return renamedRecipient{}, err
-	}
-	return renamedRecipient{contactID: contactID, listID: listID}, nil
 }
 
 // ResubscribeWithToken undoes an unsubscribe on a single list (public or private) with the
@@ -1254,7 +1077,7 @@ func (s *ListService) ResubscribeWithToken(ctx context.Context, payload *domain.
 	var restored *domain.ContactList
 	now := time.Now().UTC()
 	for _, row := range undos {
-		written, err := s.contactListRepo.RestoreUnsubscribedContactList(ctx, workspace.ID, row.contactRef, list.ID, row.to, row.leftAt)
+		written, err := s.subscriptions.UndoUnsubscribe(ctx, workspace.ID, domain.SendUndo{Contact: row.contactRef, ListID: list.ID, To: row.to, LeftAt: row.leftAt})
 		if err != nil {
 			return nil, fmt.Errorf("failed to resubscribe to list: %w", err)
 		}
@@ -1315,116 +1138,6 @@ func (s *ListService) listNameForLink(ctx context.Context, workspaceID, email st
 		return list.Name
 	}
 	return ""
-}
-
-// UnsubscribeFromMessageList records an opt-out an email provider reported for an email,
-// such as Mailjet's "unsub" event, on listID, the list the caller found for the email. The
-// rules are those of the email's own unsubscribe link: nothing is recorded for a deleted
-// list, and the rest is unsubscribeFromList. A non-zero unchangedSince, when Notifuse first
-// received an event the provider posts again, keeps a row changed after it. Marking the
-// email unsubscribed is left to the caller. Like the link, the opt-out reaches the contact
-// that holds the address and the contact the email was sent to, if it has changed address.
-func (s *ListService) UnsubscribeFromMessageList(ctx context.Context, workspaceID, email, listID, messageID string, unchangedSince time.Time) error {
-	if _, err := s.repo.GetListByID(ctx, workspaceID, listID); err != nil {
-		var notFound *domain.ErrListNotFound
-		if errors.As(err, &notFound) {
-			s.logger.WithField("list_id", listID).Warn("List opt-out skipped: list not found or deleted")
-			return nil
-		}
-		return fmt.Errorf("failed to get list: %w", err)
-	}
-	targets := []string{email}
-	for i := 0; i < len(targets); i++ {
-		if _, err := s.unsubscribeFromList(ctx, workspaceID, targets[i], email, listID, messageID, unchangedSince); err != nil {
-			return err
-		}
-		if i == 0 {
-			var err error
-			if targets, err = s.laterTargets(ctx, workspaceID, messageID, email, listID); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// unsubscribeFromList records a contact's opt-out from one list and reports whether it
-// recorded anything. contactRef designates the contact: the address of the link for the
-// contact that holds it, or the id of the contact the email was sent to. email is the
-// address of the link and messageID the email the request came from. A non-zero
-// unchangedSince keeps a row whose updated_at is after it: a subscription changed since
-// Notifuse first received the opt-out, which the provider has now posted again, is newer
-// than the opt-out. Zero sets no such condition.
-func (s *ListService) unsubscribeFromList(ctx context.Context, workspaceID, contactRef, email, listID, messageID string, unchangedSince time.Time) (bool, error) {
-	// A bounced or complained address is never mailed, and its status says more than an
-	// opt-out, so it is kept. People who report spam often unsubscribe too: overwriting
-	// would turn the complaint into a plain "unsubscribed", which a broadcast set to
-	// include unsubscribed contacts mails again. The update keeps it in its own WHERE, so
-	// a complaint saved while this request runs is kept too. A contact removed from the
-	// list stays removed: an unsubscribe link from an email sent before the removal must
-	// not put them back on the list.
-	updated, err := s.contactListRepo.MarkContactListUnsubscribed(ctx, workspaceID, contactRef, listID, unchangedSince)
-	if err != nil || updated {
-		return updated, err
-	}
-
-	// Nothing updated: either the row is bounced or complained and was kept, the row
-	// changed after unchangedSince and was kept, or the contact has no row on the list.
-	// With no reference time, a row found in any other status was written after the
-	// update ran, by a subscribe or an import or by clearing its bounce, and takes the
-	// opt-out. With one, the row was kept by the condition or written since, after it
-	// too, so the second update changes nothing either: it is made all the same, so that
-	// both cases take one path.
-	row, err := s.contactListRepo.GetContactListIncludingRemoved(ctx, workspaceID, contactRef, listID)
-	if err == nil {
-		if row.Status == domain.ContactListStatusBounced || row.Status == domain.ContactListStatusComplained {
-			return true, nil
-		}
-		return s.contactListRepo.MarkContactListUnsubscribed(ctx, workspaceID, contactRef, listID, unchangedSince)
-	}
-	var notOnList *domain.ErrContactListNotFound
-	if !errors.As(err, &notOnList) {
-		return false, err
-	}
-
-	// No row on the list: automations email contacts who aren't on their list, and those
-	// emails carry the list's unsubscribe links. Nothing is written for a contact that no
-	// longer exists, so a link from before an erasure can't store the address again.
-	if _, err := s.subscribedContact(ctx, workspaceID, contactRef); err != nil {
-		if errors.Is(err, domain.ErrContactNotFound) {
-			s.logger.WithField("list_id", listID).Info("Unsubscribe skipped: contact no longer exists")
-			return false, nil
-		}
-		return false, fmt.Errorf("failed to get contact: %w", err)
-	}
-
-	// The link's signature covers the address, not the list, so the list must be the one
-	// the email was sent for. Otherwise any link could put its contact on any list,
-	// private ones included, which the preferences page would then show by name.
-	sent := false
-	if messageID != "" {
-		sent, err = s.messageHistoryRepo.WasSentForList(ctx, workspaceID, messageID, email, listID)
-		if err != nil {
-			return false, err
-		}
-	}
-	if !sent {
-		s.logger.WithField("list_id", listID).WithField("message_id", messageID).
-			Warn("Unsubscribe skipped: the email was not sent for this list")
-		return false, nil
-	}
-
-	// AddContactToList never overwrites a bounced or complained row
-	optOut := &domain.ContactList{Email: email, ListID: listID, Status: domain.ContactListStatusUnsubscribed}
-	if domain.IsContactID(contactRef) {
-		optOut.ContactID = contactRef
-	}
-	err = s.contactListRepo.AddContactToList(ctx, workspaceID, optOut)
-	if errors.Is(err, domain.ErrContactNotFound) {
-		// Deleted since it was read: nothing to record.
-		return false, nil
-	}
-	return err == nil, err
 }
 
 // SetEngagementRecorder supplies the recorder of the data retention engagement clock.

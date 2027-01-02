@@ -28,7 +28,7 @@ type gapMemberDeps struct {
 
 func newGapMemberService(ctrl *gomock.Controller, cfg *config.Config, provider domain.EntitlementProvider) (*WorkspaceService, gapMemberDeps) {
 	deps := gapMemberDeps{
-		repo:        mocks.NewMockWorkspaceRepository(ctrl),
+		repo:        newWorkspaceRepo(ctrl),
 		userRepo:    mocks.NewMockUserRepository(ctrl),
 		taskRepo:    mocks.NewMockTaskRepository(ctrl),
 		userService: mocks.NewMockUserServiceInterface(ctrl),

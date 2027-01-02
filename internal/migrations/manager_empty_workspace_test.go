@@ -299,8 +299,6 @@ func TestManager_EmptyWorkspaceMigration(t *testing.T) {
 // test.
 func TestManager_RunMigrations_SkipsAnEmptyWorkspaceAndStampsTheVersion(t *testing.T) {
 	manager, mock, db, migrationVersion := managerOneVersionBehind(t)
-	codeVersion, err := GetCurrentCodeVersion()
-	require.NoError(t, err)
 	lock := newFakeNameLock(t)
 	conn := newScriptedConnector(t)
 	manager.connector = conn
@@ -314,15 +312,14 @@ func TestManager_RunMigrations_SkipsAnEmptyWorkspaceAndStampsTheVersion(t *testi
 	againMock.ExpectClose()
 	conn.script("empty", connectorAnswer{db: first}, connectorAnswer{db: again})
 
-	expectLatestPrecheck(t, mock)
+	expectV46Precheck(t, mock)
 	mock.ExpectBegin()
-	expectLatestSystemUpdate(t, mock)
+	expectV46SystemUpdate(t, mock)
 	expectWorkspaceRows(mock, "empty")
 	expectRegisteredInTx(mock, "empty", true)
 	lock.expectDatabaseExists("notifuse_ws_empty", true)
 	mock.ExpectCommit()
-	expectLaterMigrations(t, mock, migrationVersion)
-	mock.ExpectExec("INSERT INTO settings").WithArgs(fmt.Sprintf("%.0f", codeVersion)).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO settings").WithArgs(fmt.Sprintf("%.0f", migrationVersion)).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit() // the migration lock
 
 	require.NoError(t, manager.RunMigrations(context.Background(), emptyWorkspaceTestConfig(), db))
@@ -344,6 +341,7 @@ func TestManager_RunMigrations_NoWorkspaceConnectionWithoutPendingMigrations(t *
 			if dbVersion > codeVersion {
 				mock.ExpectRollback() // the migration lock
 			} else {
+				expectNoUnfinishedUpgrade(mock)
 				mock.ExpectCommit()
 			}
 

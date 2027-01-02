@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
+	"strings"
+	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/logger"
@@ -103,6 +107,36 @@ func (s *SendGridService) UpdateWebhookSettings(ctx context.Context, config doma
 	return nil
 }
 
+// signEvents makes SendGrid sign the events of the webhook, and returns the public key that checks
+// them. SendGrid keeps the same key when the events are already signed.
+func (s *SendGridService) signEvents(ctx context.Context, config domain.SendGridSettings) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, sendgridAPIBaseURL+"/v3/user/webhooks/event/settings/signed", strings.NewReader(`{"enabled":true}`))
+	if err != nil {
+		return "", fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+config.APIKey)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("failed to execute request: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("API returned non-OK status code %d", resp.StatusCode)
+	}
+	var signed struct {
+		PublicKey string `json:"public_key"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&signed); err != nil {
+		return "", fmt.Errorf("failed to decode response: %w", err)
+	}
+	if signed.PublicKey == "" {
+		return "", errors.New("the response holds no public key")
+	}
+	return signed.PublicKey, nil
+}
+
 // RegisterWebhooks implements the domain.WebhookProvider interface for SendGrid
 func (s *SendGridService) RegisterWebhooks(
 	ctx context.Context,
@@ -147,6 +181,11 @@ func (s *SendGridService) RegisterWebhooks(
 		return nil, fmt.Errorf("failed to update SendGrid webhook settings: %w", err)
 	}
 
+	publicKey, err := s.signEvents(ctx, *providerConfig.SendGrid)
+	if err != nil {
+		return nil, fmt.Errorf("the webhook is set up, but SendGrid did not sign its events: %w", err)
+	}
+
 	// Create webhook registration status
 	status := &domain.WebhookRegistrationStatus{
 		EmailProviderKind: domain.EmailProviderKindSendGrid,
@@ -156,6 +195,7 @@ func (s *SendGridService) RegisterWebhooks(
 			"integration_id": integrationID,
 			"workspace_id":   workspaceID,
 		},
+		WebhookSecret: publicKey,
 	}
 
 	// Add endpoints for each event type
@@ -256,11 +296,11 @@ func (s *SendGridService) UnregisterWebhooks(
 func (s *SendGridService) SendEmail(ctx context.Context, request domain.SendEmailProviderRequest) error {
 	// Validate the request
 	if err := request.Validate(); err != nil {
-		return fmt.Errorf("invalid request: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("invalid request: %w", err))
 	}
 
 	if request.Provider.SendGrid == nil {
-		return fmt.Errorf("SendGrid provider is not configured")
+		return refusedAttempt(domain.RefusalTargetAccount, fmt.Errorf("SendGrid provider is not configured"))
 	}
 
 	// Build the SendGrid mail send request
@@ -290,6 +330,12 @@ func (s *SendGridService) SendEmail(ctx context.Context, request domain.SendEmai
 		ContentID   string `json:"content_id,omitempty"`  // For inline images
 	}
 
+	type Setting struct {
+		Enable bool `json:"enable"`
+	}
+	type TrackingSettings struct {
+		SubscriptionTracking Setting `json:"subscription_tracking"`
+	}
 	type MailSendRequest struct {
 		Personalizations []Personalization `json:"personalizations"`
 		From             EmailAddress      `json:"from"`
@@ -299,6 +345,7 @@ func (s *SendGridService) SendEmail(ctx context.Context, request domain.SendEmai
 		CustomArgs       map[string]string `json:"custom_args,omitempty"`
 		Headers          map[string]string `json:"headers,omitempty"`
 		Attachments      []Attachment      `json:"attachments,omitempty"`
+		TrackingSettings TrackingSettings  `json:"tracking_settings"`
 	}
 
 	// Build personalizations (recipients)
@@ -327,7 +374,8 @@ func (s *SendGridService) SendEmail(ctx context.Context, request domain.SendEmai
 	}
 	content = append(content, Content{Type: "text/html", Value: request.Content})
 
-	// Build the mail request
+	// Build the mail request. SendGrid adds no unsubscribe link of its own, even when the account asks for one:
+	// it would only be known to SendGrid. Notifuse puts its link and its headers where they belong.
 	mailReq := MailSendRequest{
 		Personalizations: []Personalization{personalization},
 		From: EmailAddress{
@@ -360,7 +408,7 @@ func (s *SendGridService) SendEmail(ctx context.Context, request domain.SendEmai
 			// Validate content can be decoded
 			content, err := att.DecodeContent()
 			if err != nil {
-				return fmt.Errorf("attachment %d: failed to decode content: %w", i, err)
+				return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("attachment %d: failed to decode content: %w", i, err))
 			}
 
 			contentType := att.ContentType
@@ -396,7 +444,7 @@ func (s *SendGridService) SendEmail(ctx context.Context, request domain.SendEmai
 	// Convert to JSON
 	jsonData, err := json.Marshal(mailReq)
 	if err != nil {
-		return fmt.Errorf("failed to marshal email request: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to marshal email request: %w", err))
 	}
 
 	// Create HTTP request
@@ -404,7 +452,7 @@ func (s *SendGridService) SendEmail(ctx context.Context, request domain.SendEmai
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, bytes.NewBuffer(jsonData))
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("Failed to create request for sending SendGrid email: %v", err))
-		return fmt.Errorf("failed to create request: %w", err)
+		return refusedAttempt(domain.RefusalTargetAccount, fmt.Errorf("failed to create request: %w", err))
 	}
 
 	// Set headers
@@ -412,19 +460,63 @@ func (s *SendGridService) SendEmail(ctx context.Context, request domain.SendEmai
 	req.Header.Set("Content-Type", "application/json")
 
 	// Send the request
-	resp, err := s.httpClient.Do(req)
+	resp, sent, err := callEmailAPI(s.httpClient, req, request.ExactOutcome)
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("Failed to execute request for sending SendGrid email: %v", err))
-		return fmt.Errorf("failed to execute request: %w", err)
+		return sent.failure(fmt.Errorf("failed to execute request: %w", err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	// SendGrid returns 202 Accepted on success
-	if resp.StatusCode != http.StatusAccepted && resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		s.logger.Error(fmt.Sprintf("SendGrid API returned non-OK status code %d: %s", resp.StatusCode, string(body)))
-		return fmt.Errorf("API returned non-OK status code %d", resp.StatusCode)
+	success := resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusOK
+	if success && !request.ExactOutcome {
+		return nil
 	}
+	answer := readHTTPAnswer(resp)
+	return answer.conclude(s.logger, "SendGrid", success, request.ExactOutcome, readSendGridAnswer(answer, request))
+}
 
-	return nil
+// sendGridRecipientPattern finds the main recipient in the path of a field, such as
+// personalizations.0.to.0.email.
+var sendGridRecipientPattern = regexp.MustCompile(`(?i)(?:^|\.)to(?:\.|$)`)
+
+// readSendGridAnswer reads what SendGrid says of an email. It gives no code, only a text and
+// the field it is about. An acceptance has no body.
+func readSendGridAnswer(answer httpAnswer, request domain.SendEmailProviderRequest) domain.SendAttemptError {
+	var body struct {
+		Errors []struct {
+			Message string `json:"message"`
+			Field   string `json:"field"`
+		} `json:"errors"`
+	}
+	_ = answer.decode(&body)
+
+	switch answer.status {
+	case http.StatusOK, http.StatusAccepted:
+		if answer.readErr != nil {
+			return domain.SendAttemptError{Phase: domain.AttemptPhaseNoAnswer}
+		}
+		return domain.SendAttemptError{Phase: domain.AttemptPhaseAccepted}
+	case http.StatusTooManyRequests:
+		now := time.Now()
+		if delay := retryAfterDelay(answer.header, now); delay > 0 {
+			return rateRefusal(delay)
+		}
+		return rateRefusal(rateResetDelay(answer.header, time.Second, now))
+	case http.StatusUnavailableForLegalReasons:
+		return refusal(domain.RefusalTargetAccount)
+	}
+	for _, e := range body.Errors {
+		text := strings.ToLower(e.Message)
+		switch {
+		case answer.status == http.StatusUnauthorized && strings.Contains(text, "maximum credits exceeded"):
+			return refusal(domain.RefusalTargetDailyQuota)
+		case answer.status == http.StatusForbidden && strings.Contains(text, "temporarily blocked"):
+			return refusal(domain.RefusalTargetRate)
+		case answer.status == http.StatusBadRequest && strings.Contains(text, "valid") &&
+			(sendGridRecipientPattern.MatchString(e.Field) || strings.HasPrefix(text, "the to array must")):
+			return recipientRefusal(request.To)
+		}
+	}
+	return answer.byStatus()
 }

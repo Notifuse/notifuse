@@ -237,9 +237,7 @@ vi.mock('../services/api/list', () => ({
       stats: {
         total_active: 80,
         total_pending: 10,
-        total_unsubscribed: 6,
-        total_bounced: 3,
-        total_complained: 1
+        total_unsubscribed: 10
       }
     }))
   }
@@ -358,26 +356,26 @@ describe('ContactsPage', () => {
       expect(listCall()).toMatchObject({ list_id: 'news' })
       expect(screen.getByRole('button', { name: /Import to list/ })).toBeInTheDocument()
       // The status KPIs drive contact_list_status.
-      fireEvent.click(await screen.findByRole('button', { name: /Bounced/ }))
-      expect(screen.queryByRole('radio', { name: /Bounced/ })).toBeNull()
-      expect(lastNavigation().search).toMatchObject({ list_id: 'news', contact_list_status: 'bounced' })
+      fireEvent.click(await screen.findByRole('button', { name: /Unsubscribed/ }))
+      expect(screen.queryByRole('radio', { name: /Unsubscribed/ })).toBeNull()
+      expect(lastNavigation().search).toMatchObject({ list_id: 'news', contact_list_status: 'unsubscribed' })
       fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
       expect(await screen.findByText('Delete list')).toBeInTheDocument()
     })
 
     it('removes the status filter on a second click of its KPI', async () => {
-      renderPage({ list_id: 'news', contact_list_status: 'bounced' })
-      const bounced = await screen.findByRole('button', { name: /Bounced/ })
-      await waitFor(() => expect(bounced).toHaveAttribute('aria-pressed', 'true'))
-      fireEvent.click(bounced)
+      renderPage({ list_id: 'news', contact_list_status: 'unsubscribed' })
+      const kpi = await screen.findByRole('button', { name: /Unsubscribed/ })
+      await waitFor(() => expect(kpi).toHaveAttribute('aria-pressed', 'true'))
+      fireEvent.click(kpi)
       expect(lastNavigation().search).toMatchObject({ list_id: 'news' })
       expect(lastNavigation().search.contact_list_status).toBeUndefined()
     })
 
     it('sends the list status with the list', async () => {
-      renderPage({ list_id: 'news', contact_list_status: 'bounced' })
+      renderPage({ list_id: 'news', contact_list_status: 'unsubscribed' })
       await waitFor(() => expect(contactsApi.list).toHaveBeenCalled())
-      expect(listCall()).toMatchObject({ list_id: 'news', contact_list_status: 'bounced' })
+      expect(listCall()).toMatchObject({ list_id: 'news', contact_list_status: 'unsubscribed' })
     })
 
     it('shows a segment with what defines it, Recompute and Edit segment', async () => {
@@ -608,8 +606,8 @@ describe('ContactsPage', () => {
     it('gives the sheet the list total, and no total once a filter applies', async () => {
       const { rerender } = renderPage({ list_id: 'news', contact: 'alice@example.com' })
       await waitFor(() => expect(screen.getByTestId('sheet')).toHaveTextContent('Newsletter · 100'))
-      rerender({ list_id: 'news', contact: 'alice@example.com', contact_list_status: 'bounced' })
-      await waitFor(() => expect(screen.getByTestId('sheet')).toHaveTextContent('Newsletter · 3'))
+      rerender({ list_id: 'news', contact: 'alice@example.com', contact_list_status: 'unsubscribed' })
+      await waitFor(() => expect(screen.getByTestId('sheet')).toHaveTextContent('Newsletter · 10'))
       rerender({ list_id: 'news', contact: 'alice@example.com', search: 'ann' })
       await waitFor(() => expect(screen.getByTestId('sheet')).toHaveTextContent('Newsletter · undefined'))
     })
@@ -688,9 +686,9 @@ describe('ContactsPage', () => {
       const { rerender } = renderPage({ list_id: 'news' })
       await waitFor(() => expect(heading()).toHaveTextContent('Newsletter'))
       await waitFor(() => expect(badge()).toBe('100'))
-      rerender({ list_id: 'news', contact_list_status: 'bounced' })
+      rerender({ list_id: 'news', contact_list_status: 'unsubscribed' })
       await waitFor(() =>
-        expect(screen.getByRole('button', { name: /Bounced/ })).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.getByRole('button', { name: /Unsubscribed/ })).toHaveAttribute('aria-pressed', 'true')
       )
       expect(badge()).toBe('100')
       rerender({ list_id: 'news', search: 'ann' })

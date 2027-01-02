@@ -21,10 +21,10 @@ import (
 
 // Before 44, a scheduled A/B broadcast sent every variation to its whole audience, completed
 // its task with no phase and stayed scheduled. The upgrade, run by the migration manager from
-// 43, marks it processed, completed when its task did and started at its first message. Other
-// scheduled broadcasts are left as they are. The workspace database's sessions are not in UTC.
+// 43, marks it completed, when its task did, and started at its first message. A scheduled
+// broadcast still to send keeps its date. The workspace database's sessions are not in UTC.
 //
-// The upgrade goes on to 46.0, which does not start while a broadcast is sending: the
+// The upgrade goes on past 46.0, which does not start while a broadcast is sending: the
 // broadcast sent before 44 does not stop it, since 44.0 finishes it on the way, but a scheduled
 // broadcast with emails already sent and no finished task does, until it is cancelled.
 //
@@ -52,15 +52,18 @@ func TestV44RepairsTheScheduledABBroadcastsSentBefore44(t *testing.T) {
 	firstMessage := time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Microsecond)
 	taskDone := time.Now().UTC().Add(-47 * time.Hour).Truncate(time.Microsecond)
 
+	leavesAt := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Minute)
+
 	// A scheduled A/B broadcast as a workspace of 43 holds it, with or without emails sent.
 	abScheduled := func(name string, sent bool) string {
 		t.Helper()
 		id := uuid.New().String()
 		_, err := wsDB.Exec(`
 			INSERT INTO broadcasts (id, workspace_id, name, status, audience, schedule, test_settings, created_at, updated_at)
-			VALUES ($1, $2, $3, 'scheduled', '{}', '{}',
-			        '{"enabled": true, "sample_percentage": 20, "variations": [{"variation_name": "A", "template_id": "tpl"}, {"variation_name": "B", "template_id": "tpl"}]}',
-			        NOW(), NOW())`, id, workspace.ID, name)
+			VALUES ($1, $2, $3, 'scheduled', '{"list": "news", "exclude_unsubscribed": true}',
+			        jsonb_build_object('is_scheduled', true, 'scheduled_date', $4::text, 'scheduled_time', $5::text, 'timezone', 'UTC'),
+			        '{"enabled": true, "sample_percentage": 20, "variations": [{"variation_name": "A", "template_id": "tpl"}, {"variation_name": "B", "template_id": "other"}]}',
+			        NOW(), NOW())`, id, workspace.ID, name, leavesAt.Format("2006-01-02"), leavesAt.Format("15:04"))
 		require.NoError(t, err)
 		if sent {
 			seedWithoutTriggers(t, wsDB, fmt.Sprintf(`
@@ -90,7 +93,7 @@ func TestV44RepairsTheScheduledABBroadcastsSentBefore44(t *testing.T) {
 	// The manager migrates every registered workspace: this test's is the only one with a database.
 	_, err := systemDB.Exec(`DELETE FROM workspaces WHERE id <> $1`, workspace.ID)
 	require.NoError(t, err)
-	cfg := &config.Config{Database: *suite.DBManager.GetConfig(), Security: config.SecurityConfig{SecretKey: "test-secret-key-for-migration"}}
+	cfg := &config.Config{Database: *suite.DBManager.GetConfig(), Security: config.SecurityConfig{SecretKey: testutil.TestSecretKey}}
 	upgradeFrom43 := func() error {
 		_, err := systemDB.Exec(`UPDATE settings SET value = '43' WHERE key = 'db_version'`)
 		require.NoError(t, err)
@@ -126,7 +129,7 @@ func TestV44RepairsTheScheduledABBroadcastsSentBefore44(t *testing.T) {
 	require.NoError(t, upgradeFrom43())
 
 	status, completedAt, startedAt := row(sentBefore44)
-	assert.Equal(t, "processed", status, "the broadcast sent before 44 is processed")
+	assert.Equal(t, "completed", status, "the broadcast sent before 44 is over")
 	require.True(t, completedAt.Valid)
 	assert.True(t, taskDone.Equal(completedAt.Time), "completed when its task did: got %s, want %s", completedAt.Time, taskDone)
 	require.True(t, startedAt.Valid)
@@ -135,9 +138,11 @@ func TestV44RepairsTheScheduledABBroadcastsSentBefore44(t *testing.T) {
 	status, completedAt, _ = row(stillToSend)
 	assert.Equal(t, "scheduled", status, "a send still to run is left scheduled")
 	assert.False(t, completedAt.Valid)
+	var due time.Time
+	require.NoError(t, wsDB.QueryRow(`SELECT next_due_at FROM broadcasts WHERE id = $1 AND scheduled_at = next_due_at`, stillToSend).Scan(&due))
+	assert.True(t, leavesAt.Equal(due), "it leaves at its date: got %s, want %s", due, leavesAt)
 	for name, id := range map[string]string{"a send with a phase": underWay, "no task": noTask} {
-		status, completedAt, _ := row(id)
+		status, _, _ := row(id)
 		assert.Equal(t, "cancelled", status, "%s is left as the operator put it", name)
-		assert.False(t, completedAt.Valid, name)
 	}
 }

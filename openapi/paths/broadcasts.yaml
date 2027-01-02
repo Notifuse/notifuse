@@ -23,9 +23,9 @@
           type: string
         description: >-
           Filter broadcasts by status: one status, or several separated by commas. Each one is
-          draft, scheduled, processing, paused, processed, cancelled, failed, testing,
-          test_completed or winner_selected; any other value is refused with 400.
-        example: processing,paused
+          draft, scheduled, sending, paused, completed, cancelled or failed; any other value is
+          refused with 400.
+        example: sending,paused
       - name: search
         in: query
         required: false
@@ -122,10 +122,10 @@
     summary: Estimate a broadcast audience
     description: >-
       Counts the recipients a broadcast with this audience would be sent to, with the count
-      the send itself uses: the list's members, without the bounced and complained ones, the
-      unsubscribed ones unless exclude_unsubscribed is false, and on a double opt-in list
-      the ones who never confirmed; narrowed to the contacts in at least one of the segments
-      when some are given. An unknown list or segment counts 0. Read only. Requires the
+      the send itself uses: the list's members, without the unsubscribed ones unless commercial
+      is false, and on a double opt-in list without the ones who never confirmed; narrowed to the contacts in at least one of the segments
+      when some are given. Blocked addresses are counted, and skipped
+      when the emails leave. An unknown list or segment counts 0. Read only. Requires the
       broadcasts and lists read permissions, and the segments read permission when the
       audience names segments.
     operationId: estimateBroadcastAudience
@@ -309,7 +309,7 @@
 /api/broadcasts.update:
   post:
     summary: Update a broadcast
-    description: Updates an existing broadcast. Only broadcasts in draft, scheduled, or paused status can be updated.
+    description: Updates a broadcast that is a draft, scheduled, paused or failed. Any other status answers 409. Once the broadcast has started, only its name, its metadata, its templates, its senders and its data feed can change.
     operationId: updateBroadcast
     security:
       - BearerAuth: []
@@ -336,9 +336,9 @@
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
             examples:
-              invalidStatus:
+              replacedField:
                 value:
-                  error: "cannot update broadcast with status: sending"
+                  error: 'audience.exclude_unsubscribed is replaced by commercial, next to audience: true leaves out the contacts who unsubscribed from the list'
       '401':
         description: Unauthorized - invalid or missing authentication token
         content:
@@ -353,6 +353,12 @@
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
             example:
               error: Broadcast not found
+      '409':
+        description: The status of the broadcast does not allow the change, or it has started and the change is not one it accepts then
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/InvalidStateErrorResponse'
       '500':
         description: Internal server error
         content:
@@ -363,7 +369,10 @@
 /api/broadcasts.schedule:
   post:
     summary: Schedule a broadcast
-    description: Schedules a broadcast for sending either immediately or at a specified time. This endpoint is restricted in demo mode.
+    description: |
+      Schedules a draft, to start at once or at a date. A date in the past starts it at once. To change the date of a scheduled broadcast, send it back to draft with `broadcasts.unschedule` first.
+
+      The workspace needs an email integration for marketing and one for transactional emails: the confirmations of new subscribers go through the second. They can be the same one. Without both, the call answers 409. This endpoint is restricted in demo mode.
     operationId: scheduleBroadcast
     security:
       - BearerAuth: []
@@ -407,7 +416,7 @@
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
       '409':
-        description: The broadcast is not a draft
+        description: The broadcast is not a draft, or the workspace lacks an email integration for marketing or for transactional emails
         content:
           application/json:
             schema:
@@ -423,7 +432,7 @@
   post:
     summary: Pause a broadcast
     description: |
-      Pauses a broadcast that is sending: one that is processing, or that is processed while its emails are still going out. An A/B test broadcast can be paused at every step of its test: while its sample is sent (testing), while it waits for its winner (test_completed) and while the winner is sent (winner_selected). Any other status is refused.
+      Pauses a broadcast that is scheduled or sending, at any step of its A/B test. The emails already handed to the provider still leave. Any other status is refused.
     operationId: pauseBroadcast
     security:
       - BearerAuth: []
@@ -463,7 +472,7 @@
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
       '409':
-        description: The broadcast is not sending
+        description: The broadcast is not scheduled or sending
         content:
           application/json:
             schema:
@@ -479,7 +488,7 @@
   post:
     summary: Resume a broadcast
     description: |
-      Resumes a paused broadcast where it was. An A/B test broadcast goes back to the step it was paused at: sending its sample (testing), waiting for its winner (test_completed) or sending the winner (winner_selected). The time a test waiting for its winner spends paused does not count toward its test duration (`test_paused_seconds`).
+      Resumes a paused broadcast where it was. One that had not started is scheduled at its date again, or starts at once when that date is past. An A/B test goes back to the step it was paused at. The time a test waiting for its winner spends paused does not count toward its test duration (`test_paused_seconds`).
     operationId: resumeBroadcast
     security:
       - BearerAuth: []
@@ -519,7 +528,7 @@
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
       '409':
-        description: The broadcast is not paused
+        description: The broadcast is not paused, or it cannot go on. `invalid_state.reason` says why
         content:
           application/json:
             schema:
@@ -535,12 +544,10 @@
   post:
     summary: Retry the recipients a broadcast failed to reach
     description: >
-      Requeues the recipients whose delivery attempts were all refused by the email
-      provider, so the same message is sent to them again. Only accepted once the
-      broadcast has finished sending: a broadcast still working through its queue, or
-      one that is paused, is refused. Failed recipients are kept for seven days, after
-      which they can no longer be retried. Fix whatever the provider objected to before
-      calling this, or the recipients will simply fail again.
+      Sends the emails of a broadcast that failed or expired again. Only accepted for a completed or
+      failed broadcast, and for seven days, while its recipients are kept. An email that the provider
+      accepted is never sent twice. Fix whatever the provider objected to before calling this, or the
+      emails will fail again. A broadcast sent before Notifuse 47 cannot be retried.
     operationId: retryFailedBroadcastRecipients
     security:
       - BearerAuth: []
@@ -552,7 +559,7 @@
             $ref: '../components/schemas/broadcast.yaml#/RetryFailedBroadcastRequest'
     responses:
       '200':
-        description: Recipients requeued
+        description: The emails are sent again
         content:
           application/json:
             schema:
@@ -563,12 +570,10 @@
                   example: success
                 requeued:
                   type: integer
-                  description: How many recipients were put back in the queue. Zero when there were none to retry.
+                  description: How many emails are sent again
                   example: 23
       '400':
-        description: >
-          Bad request - the broadcast has not finished sending, is paused, the workspace
-          has no marketing email provider, or the body failed validation
+        description: Bad request - validation failed
         content:
           application/json:
             schema:
@@ -591,12 +596,18 @@
           application/json:
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
+      '409':
+        description: The broadcast is not completed or failed, has nothing to send again, or its recipients are no longer kept
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/InvalidStateErrorResponse'
 
 /api/broadcasts.cancel:
   post:
     summary: Cancel a broadcast
     description: |
-      Cancels a broadcast that is scheduled, paused or sending, A/B test steps included (testing, test_completed and winner_selected). The emails still waiting in the queue are removed; the ones already sent stay sent. Any other status is refused.
+      Cancels a broadcast that is scheduled, sending or paused. The emails that have not left are cancelled; the ones already sent stay sent. Any other status is refused.
     operationId: cancelBroadcast
     security:
       - BearerAuth: []
@@ -652,9 +663,9 @@
   post:
     summary: Send a scheduled broadcast back to draft
     description: |
-      Sends a scheduled broadcast back to draft before it starts sending. It keeps its date, time and timezone, can be edited, and can be scheduled again; it will not be sent at its scheduled time.
+      Sends a broadcast back to draft, as long as none of its emails exists. It must be scheduled, paused or failed. It can then be edited and scheduled again, at any date.
 
-      Once the sending has started (emails queued or sent, or its send task under way), the request is refused with 400: cancel the broadcast instead. A scheduled broadcast shows as sending once its sending starts, and can then be paused. Not available in demo mode.
+      Once one of its emails exists, the request answers 409: cancel the broadcast instead. Not available in demo mode.
     operationId: unscheduleBroadcast
     security:
       - BearerAuth: []
@@ -676,7 +687,7 @@
                   type: boolean
                   example: true
       '400':
-        description: The broadcast is not scheduled, or its sending has started (cancel it instead)
+        description: Bad request - validation failed
         content:
           application/json:
             schema:
@@ -699,6 +710,12 @@
           application/json:
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
+      '409':
+        description: The status of the broadcast does not allow it, or some of its emails exist already
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/common.yaml#/InvalidStateErrorResponse'
       '500':
         description: Internal server error
         content:
@@ -769,7 +786,7 @@
 /api/broadcasts.delete:
   post:
     summary: Delete a broadcast
-    description: Deletes a broadcast. This action is permanent and cannot be undone. A broadcast that can still send emails answers 409 until you cancel it. A scheduled broadcast answers 409 until you unschedule it with `broadcasts.unschedule`, which removes its send task.
+    description: Deletes a broadcast. This action is permanent and cannot be undone. Only a draft, or a broadcast that is completed, cancelled or failed, can be deleted. Cancel one that is scheduled, sending or paused first, with `broadcasts.cancel`. Right after that, the call can answer 409 for a moment, while its last emails leave.
     operationId: deleteBroadcast
     security:
       - BearerAuth: []
@@ -809,7 +826,7 @@
             schema:
               $ref: '../components/schemas/common.yaml#/ErrorResponse'
       '409':
-        description: The broadcast can still send emails. It is scheduled, sending, paused or in an A/B test, or its email queue still holds emails to send. `invalid_state.reason` says what to do first, usually cancel it with `broadcasts.cancel`, which empties its queue, or unschedule it with `broadcasts.unschedule`.
+        description: The broadcast is scheduled, sending or paused, or some of its emails are still leaving. Cancel it with `broadcasts.cancel`, then try again.
         content:
           application/json:
             schema:

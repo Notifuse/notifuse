@@ -4,9 +4,12 @@
 package integration
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -16,24 +19,21 @@ import (
 	"github.com/Notifuse/notifuse/tests/testutil"
 )
 
-// TestMessageDataStaysEncryptedWhenTheSendFails asserts the encryption-at-rest
-// claim for message_data on both send outcomes.
+// TestMessageDataStaysEncryptedWhateverTheOutcome asserts the encryption at rest of the data an
+// email is built with. The attempt writes what it sends in message_data, and each outcome then
+// writes in the same row: the email leaves, its provider refuses it, or nobody answers and it
+// waits for another attempt, with its inputs. The same send runs for each, in a workspace whose
+// provider gives that outcome.
 //
-// Create() encrypts the blob through encryptMessageData, and the failure path
-// does not go back through Create. It used to rewrite the whole row from the
-// in-memory copy through a repository Update that took no secret key at all, so
-// the plaintext template data landed back on top of the ciphertext; it now
-// records the failure through SetStatusesIfNotSet, which never touches the
-// column. This runs the same send twice against two workspaces, one wired to
-// Mailpit and one to a dead port, so the only difference between the two rows is
-// which write path produced them.
-func TestMessageDataStaysEncryptedWhenTheSendFails(t *testing.T) {
+// Requirements: SEND-189.
+func TestMessageDataStaysEncryptedWhateverTheOutcome(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
 	defer testutil.CleanupTestEnvironment()
 
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	factory := suite.DataFactory
 	client := suite.APIClient
@@ -46,10 +46,11 @@ func TestMessageDataStaysEncryptedWhenTheSendFails(t *testing.T) {
 	// stored column means the blob went in as plaintext.
 	canary := "PLAINTEXT-CANARY-" + uuid.New().String()
 
-	// send wires a workspace to smtpPort, sends one transactional notification
-	// carrying the canary, and returns the raw message_data column plus how the
-	// send was recorded.
-	send := func(t *testing.T, smtpPort int) (rawBlob string, failed bool, statusInfo string) {
+	// send wires a workspace to smtpPort, sends one transactional notification carrying the
+	// canary, waits for the outcome, written "message status / request status", and checks that
+	// nothing in the workspace database shows the canary. It returns what the message tells of
+	// the outcome.
+	send := func(t *testing.T, smtpPort int, outcome string) (statusInfo string) {
 		t.Helper()
 
 		workspace, err := factory.CreateWorkspace()
@@ -63,7 +64,7 @@ func TestMessageDataStaysEncryptedWhenTheSendFails(t *testing.T) {
 					domain.NewEmailSender("noreply@notifuse.test", "Encryption At Rest"),
 				},
 				SMTP: &domain.SMTPSettings{
-					Host: "localhost", Port: smtpPort, UseTLS: false,
+					Host: "127.0.0.1", Port: smtpPort, UseTLS: false,
 				},
 				RateLimitPerMinute: 1000,
 			}))
@@ -83,7 +84,7 @@ func TestMessageDataStaysEncryptedWhenTheSendFails(t *testing.T) {
 		require.NoError(t, err)
 
 		notification, err := factory.CreateTransactionalNotification(workspace.ID,
-			testutil.WithTransactionalNotificationID(fmt.Sprintf("at-rest-%d", smtpPort)),
+			testutil.WithTransactionalNotificationID("at-rest"),
 			testutil.WithTransactionalNotificationChannels(domain.ChannelTemplates{
 				domain.TransactionalChannelEmail: domain.ChannelTemplate{
 					TemplateID: template.ID,
@@ -101,36 +102,36 @@ func TestMessageDataStaysEncryptedWhenTheSendFails(t *testing.T) {
 		require.NoError(t, err)
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		t.Logf("transactional.send on port %d → %d: %s", smtpPort, resp.StatusCode, string(body))
+		require.Equal(t, http.StatusOK, resp.StatusCode, "%s", body)
 
 		wsDB, err := suite.DBManager.GetWorkspaceDB(workspace.ID)
 		require.NoError(t, err)
-		require.NoError(t, wsDB.QueryRow(
-			`SELECT message_data::text, failed_at IS NOT NULL, COALESCE(status_info, '')
-			 FROM message_history WHERE contact_email = $1`,
-			contactEmail).Scan(&rawBlob, &failed, &statusInfo))
-		return rawBlob, failed, statusInfo
+		require.Eventually(t, func() bool {
+			return queryString(t, wsDB, `SELECT m.status || ' / ' || COALESCE((SELECT r.status FROM send_requests r WHERE r.id = m.id), 'none')
+				FROM message_history m WHERE m.contact_email = $1`, contactEmail) == outcome
+		}, 20*time.Second, 20*time.Millisecond, "the email reaches the outcome %q", outcome)
+
+		var blob string
+		require.NoError(t, wsDB.QueryRow(`SELECT message_data::text, COALESCE(status_info, '') FROM message_history WHERE contact_email = $1`,
+			contactEmail).Scan(&blob, &statusInfo))
+		assert.Contains(t, blob, "_encrypted", "the attempt wrote what it sent, encrypted")
+		assert.Empty(t, scanWorkspaceForText(t, wsDB, canary), "the template data is readable in the database")
+		return statusInfo
 	}
 
-	t.Run("a send that succeeds stores the blob encrypted", func(t *testing.T) {
-		blob, failed, statusInfo := send(t, 1025) // Mailpit
-		require.False(t, failed, "the control send failed, so it exercised the same path as the case below")
-		assert.Empty(t, statusInfo, "a delivered send was annotated with a failure reason")
-
-		assert.Contains(t, blob, "_encrypted", "Create() did not encrypt the blob")
-		assert.NotContains(t, blob, canary, "the template data is readable in the column")
+	t.Run("an email that leaves", func(t *testing.T) {
+		assert.Empty(t, send(t, 1025, "sent / none"), "an email that left was annotated with a failure reason") // Mailpit
 	})
 
-	t.Run("a send that fails stores the blob encrypted", func(t *testing.T) {
-		blob, failed, statusInfo := send(t, 9999) // nothing listening
-		require.True(t, failed, "the send did not fail, so the failure path never ran and this asserts nothing")
+	t.Run("an email that its provider refuses", func(t *testing.T) {
+		relay := newSendingRelay(t)
+		relay.onMessage(answers("554 5.7.1 not here"))
+		statusInfo := send(t, relay.port, "failed / none")
+		require.Len(t, relay.received(), 1, "the provider refused the email itself")
+		assert.Contains(t, statusInfo, "5.7.1 not here", "the refusal is recorded with what the provider said")
+	})
 
-		assert.Contains(t, blob, "_encrypted", "the failure path rewrote the blob without encrypting it")
-		assert.NotContains(t, blob, canary, "the template data is readable in the column")
-
-		// The narrower write must still record WHY it failed — an erasure of the
-		// failure reason would pass every assertion above.
-		assert.Contains(t, statusInfo, "connect",
-			"the failure was recorded without the provider error: %q", statusInfo)
+	t.Run("an email that waits for another attempt", func(t *testing.T) {
+		send(t, 9999, "pending / retry") // nothing listening
 	})
 }

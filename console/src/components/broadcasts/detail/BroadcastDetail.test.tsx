@@ -7,7 +7,7 @@ import { App as AntApp } from 'antd'
 import { BroadcastDetail, type BroadcastDetailProps } from './BroadcastDetail'
 import { broadcastApi, type Broadcast } from '../../../services/api/broadcast'
 import { getBroadcastStats, getBroadcastVariationStats, getBroadcastLinkStats } from '../../../services/api/messages_history'
-import { taskApi } from '../../../services/api/task'
+import { sendingStatusApi } from '../../../services/api/sending_status'
 import { listsApi } from '../../../services/api/list'
 import { listSegments } from '../../../services/api/segment'
 import { ApiError } from '../../../services/api/client'
@@ -37,7 +37,7 @@ vi.mock('../../../services/api/messages_history', () => ({
   getBroadcastVariationStats: vi.fn(),
   getBroadcastLinkStats: vi.fn()
 }))
-vi.mock('../../../services/api/task', () => ({ taskApi: { findByBroadcastId: vi.fn() } }))
+vi.mock('../../../services/api/sending_status', () => ({ sendingStatusApi: { get: vi.fn() } }))
 vi.mock('../../../services/api/list', () => ({ listsApi: { list: vi.fn() } }))
 vi.mock('../../../services/api/segment', () => ({ listSegments: vi.fn() }))
 vi.mock('../broadcastQueryClient', () => ({ runBroadcastQuery: vi.fn().mockResolvedValue({ data: [] }) }))
@@ -71,7 +71,7 @@ const workspace = {
     {
       id: 'int1',
       email_provider: {
-        kind: 'sparkpost',
+        kind: 'sendgrid',
         senders: [
           { id: 's1', name: 'Acme', email: 'hello@acme.test', is_default: true },
           { id: 's2', name: 'Acme News', email: 'news@acme.test', is_default: false }
@@ -98,9 +98,11 @@ const broadcastOf = (overrides: Partial<Broadcast> = {}): Broadcast =>
     id: 'bc1',
     workspace_id: 'ws1',
     name: 'November news',
-    status: 'processed',
-    audience: { list: 'l1', exclude_unsubscribed: true },
-    schedule: { is_scheduled: false, use_recipient_timezone: false },
+    status: 'completed',
+    ab_phase: 'none',
+    commercial: true,
+    audience_total: 1000,
+    audience: { list: 'l1' },
     test_settings: {
       enabled: false,
       sample_percentage: 0,
@@ -112,8 +114,6 @@ const broadcastOf = (overrides: Partial<Broadcast> = {}): Broadcast =>
     updated_at: '2026-11-01T10:00:00Z',
     started_at: '2026-11-02T10:00:00Z',
     completed_at: '2026-11-02T11:00:00Z',
-    test_phase_recipient_count: 0,
-    winner_phase_recipient_count: 0,
     ...overrides
   }) as Broadcast
 
@@ -129,10 +129,13 @@ const statsOf = (overrides: Record<string, number> = {}) => ({
     total_bounced: 10,
     total_complained: 0,
     total_failed: 0,
+    total_expired: 0,
+    total_skipped: 0,
+    total_cancelled: 0,
     total_unsubscribed: 2,
     ...overrides
   },
-  queue: { pending: 0, processing: 0, paused: 0, failed_retrying: 0, failed_terminal: 0, sent: 1000 }
+  queue: { pending: 0, processing: 0, paused: 0, failed_retrying: 0, failed_terminal: 0, recipients_kept: true, sent: 1000 }
 })
 
 const renderDetail = (props: Partial<BroadcastDetailProps> = {}) => {
@@ -163,7 +166,7 @@ describe('BroadcastDetail', () => {
     ;(getBroadcastStats as Mock).mockResolvedValue(statsOf())
     ;(getBroadcastVariationStats as Mock).mockResolvedValue({ stats: statsOf().stats })
     ;(getBroadcastLinkStats as Mock).mockResolvedValue({ link_stats: [] })
-    ;(taskApi.findByBroadcastId as Mock).mockResolvedValue(null)
+    ;(sendingStatusApi.get as Mock).mockResolvedValue({ integrations: {}, chains: { marketing: { down: false } } })
     ;(listsApi.list as Mock).mockResolvedValue({ lists: [{ id: 'l1', name: 'Newsletter' }] })
     ;(listSegments as Mock).mockResolvedValue({ segments: [] })
   })
@@ -278,14 +281,50 @@ describe('BroadcastDetail', () => {
     expect(await screen.findByTestId('sender-modal')).toHaveAttribute('data-can-read-templates', String(read))
   })
 
-  it('shows the task error under the header', async () => {
-    ;(taskApi.findByBroadcastId as Mock).mockResolvedValue({ id: 't1', type: 'send_broadcast', status: 'failed', progress: 0, error_message: 'Provider refused the batch' })
+  it('says why it is paused under the header, except when a person paused it', async () => {
+    ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status: 'paused', pause_cause: 'sender_removed' }) })
+    const first = renderDetail()
+    expect(await screen.findByRole('alert')).toHaveTextContent('One of its senders is no longer in the email integration')
+    first.unmount()
+    ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status: 'paused', pause_cause: 'user_manual' }) })
     renderDetail()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Provider refused the batch')
+    await screen.findByText('1,000')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  describe('while it sends', () => {
+    const halfway = { pending: 600, processing: 0, paused: 0, failed_retrying: 0, failed_terminal: 0, sent: 380 }
+    beforeEach(() => {
+      ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status: 'sending', completed_at: undefined }) })
+      ;(getBroadcastStats as Mock).mockResolvedValue({ ...statsOf({ total_sent: 380, total_failed: 20 }), queue: halfway })
+    })
+
+    it('shows how far it is, and no banner while a provider can send', async () => {
+      renderDetail()
+      expect(await screen.findByText('400 of 1,000 processed')).toBeInTheDocument()
+      expect(screen.getByText('600 waiting')).toBeInTheDocument()
+      await waitFor(() => expect(sendingStatusApi.get).toHaveBeenCalledWith('ws1'))
+      expect(screen.queryByText(/No email provider can send right now/)).not.toBeInTheDocument()
+    })
+
+    it('says when no provider can send, and leads to the email sending settings', async () => {
+      ;(sendingStatusApi.get as Mock).mockResolvedValue({ integrations: {}, chains: { marketing: { down: true, down_since: '2026-11-02T10:30:00Z' } } })
+      renderDetail()
+      expect(await screen.findByText(/No email provider can send right now/)).toBeInTheDocument()
+      // No time left is promised while nothing leaves.
+      expect(screen.queryByText(/^About .* left$/)).not.toBeInTheDocument()
+    })
+  })
+
+  it('shows no progress bar and reads no provider state once it is done', async () => {
+    renderDetail()
+    await screen.findByText('1,000')
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(sendingStatusApi.get).not.toHaveBeenCalled()
   })
 
   it('offers Pause and Cancel while sending, disabled without write permission', async () => {
-    ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status: 'processing', completed_at: undefined }) })
+    ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status: 'sending', completed_at: undefined }) })
     renderDetail({ permissions: { ...allPermissions, broadcasts: { read: true, write: false } } as unknown as UserPermissions })
     expect(await screen.findByRole('button', { name: /Pause/ })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
@@ -311,9 +350,9 @@ describe('BroadcastDetail', () => {
     await waitFor(() => expect(broadcastApi.unschedule).toHaveBeenCalledWith({ workspace_id: 'ws1', id: 'bc1' }))
   })
 
-  it('offers Cancel, not Back to draft, on a scheduled broadcast that has started sending', async () => {
+  it('offers Cancel, not Back to draft, on a broadcast that has started sending', async () => {
     ;(broadcastApi.get as Mock).mockResolvedValue({
-      broadcast: broadcastOf({ status: 'scheduled', started_at: '2026-11-15T09:00:00Z', completed_at: undefined })
+      broadcast: broadcastOf({ status: 'sending', started_at: '2026-11-15T09:00:00Z', completed_at: undefined })
     })
     renderDetail()
     expect(await screen.findByRole('button', { name: 'Cancel' })).toBeInTheDocument()
@@ -377,27 +416,15 @@ describe('BroadcastDetail', () => {
       })
     }
 
-    it('does not offer it while emails of the broadcast are still in the queue', async () => {
-      ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status: 'failed' }) })
-      ;(getBroadcastStats as Mock).mockResolvedValue({
-        ...statsOf(),
-        queue: { pending: 2, processing: 0, paused: 0, failed_retrying: 0, failed_terminal: 0, sent: 998 }
-      })
-      renderDetail()
-      await screen.findByText('1,000')
-      if (screen.queryByRole('button', { name: 'More actions' })) await openMenu()
-      expect(screen.queryByText('Delete')).toBeNull()
-    })
-
-    it('does not open again by itself once a queue that filled empties', async () => {
-      const queued = (pending: number) => ({
-        ...statsOf(),
-        queue: { pending, processing: 0, paused: 0, failed_retrying: 0, failed_terminal: 0, sent: 1000 }
-      })
+    it('does not open again by itself once a broadcast that was retried fails again', async () => {
       // A closed popover stays in the page with ant-popover-hidden: it is not destroyed when hidden.
       const confirmClosed = () => {
         const title = screen.queryByText('Delete this broadcast?')
         return !title || !!title.closest('.ant-popover')?.className.includes('ant-popover-hidden')
+      }
+      const becomes = async (client: QueryClient, status: Broadcast['status']) => {
+        ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status, completed_at: undefined }) })
+        await client.invalidateQueries({ queryKey: ['broadcast', 'ws1', 'bc1'] })
       }
       ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status: 'failed' }) })
       const { client } = renderDetail()
@@ -405,13 +432,11 @@ describe('BroadcastDetail', () => {
       await openMenu()
       await userEvent.click(await screen.findByText('Delete'))
       await screen.findByText('Delete this broadcast?')
-      // A refetch sees its emails queued again: the confirmation goes.
-      ;(getBroadcastStats as Mock).mockResolvedValue(queued(2))
-      await client.invalidateQueries({ queryKey: ['broadcast-stats', 'ws1', 'bc1'] })
-      await waitFor(() => expect(confirmClosed()).toBe(true))
-      // The queue empties: nothing was clicked, so it stays closed.
-      ;(getBroadcastStats as Mock).mockResolvedValue(queued(0))
-      await client.invalidateQueries({ queryKey: ['broadcast-stats', 'ws1', 'bc1'] })
+      await becomes(client, 'sending')
+      await screen.findByRole('button', { name: /Pause/ })
+      expect(confirmClosed()).toBe(true)
+      await becomes(client, 'failed')
+      await screen.findByRole('button', { name: /Retry/ })
       await new Promise((resolve) => setTimeout(resolve, 50))
       expect(confirmClosed()).toBe(true)
     })
@@ -437,12 +462,63 @@ describe('BroadcastDetail', () => {
   it('refetches the broadcast every 30 seconds while it sends', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
-      ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status: 'processing', completed_at: undefined }) })
+      ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status: 'sending', completed_at: undefined }) })
       renderDetail()
       await screen.findByRole('heading', { name: 'November news', level: 1 })
       expect(broadcastApi.get).toHaveBeenCalledTimes(1)
       await vi.advanceTimersByTimeAsync(30_000)
       await waitFor(() => expect(broadcastApi.get).toHaveBeenCalledTimes(2))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads its numbers once more when it stops sending', async () => {
+    ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status: 'sending', completed_at: undefined }) })
+    ;(getBroadcastStats as Mock).mockResolvedValue(statsOf({ total_sent: 380 }))
+    const { client } = renderDetail()
+    expect(await screen.findByText('380')).toBeInTheDocument()
+    ;(getBroadcastStats as Mock).mockResolvedValue(statsOf())
+    ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf() })
+    await client.invalidateQueries({ queryKey: ['broadcast', 'ws1', 'bc1'] })
+    expect(await screen.findByText('1,000')).toBeInTheDocument()
+    expect(screen.queryByText('380')).toBeNull()
+  })
+
+  it('reads a cancelled broadcast until it is over, then its numbers once more', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const cancelled = (completed_at?: string) => ({ broadcast: broadcastOf({ status: 'cancelled', completed_at }) })
+      const queue = { pending: 0, processing: 0, paused: 0, failed_retrying: 0, failed_terminal: 0 }
+      // No email waits any more, and the recipients without one are not counted yet.
+      ;(broadcastApi.get as Mock).mockResolvedValue(cancelled())
+      ;(getBroadcastStats as Mock).mockResolvedValue({ ...statsOf({ total_sent: 960 }), queue: { ...queue, never_written_to: 0 } })
+      renderDetail()
+      await screen.findByText('960')
+      ;(broadcastApi.get as Mock).mockResolvedValue(cancelled('2026-11-02T11:00:00Z'))
+      ;(getBroadcastStats as Mock).mockResolvedValue({ ...statsOf({ total_sent: 960 }), queue: { ...queue, never_written_to: 40 } })
+      await vi.advanceTimersByTimeAsync(31_000)
+      await waitFor(() => expect(screen.getByText('Not sent').closest('button')).toHaveTextContent('40'))
+      const reads = (getBroadcastStats as Mock).mock.calls.length
+      await vi.advanceTimersByTimeAsync(61_000)
+      expect(getBroadcastStats).toHaveBeenCalledTimes(reads)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sees a broadcast sent at once start', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const due = new Date().toISOString()
+      ;(broadcastApi.get as Mock).mockResolvedValue({
+        broadcast: broadcastOf({ status: 'scheduled', scheduled_at: due, started_at: undefined, completed_at: undefined })
+      })
+      renderDetail()
+      await screen.findByText('Stats appear once the broadcast starts sending')
+      ;(broadcastApi.get as Mock).mockResolvedValue({ broadcast: broadcastOf({ status: 'sending', completed_at: undefined }) })
+      await vi.advanceTimersByTimeAsync(6_000)
+      expect(await screen.findByRole('button', { name: /Pause/ })).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }

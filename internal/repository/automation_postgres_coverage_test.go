@@ -94,56 +94,63 @@ func TestAutomationRepository_IncrementAutomationStat(t *testing.T) {
 
 func TestAutomationRepository_UpdateContactAutomationIfActive(t *testing.T) {
 	ctx := context.Background()
+	node, next := "node-1", "node-2"
+	token := time.Date(2026, 12, 28, 8, 0, 0, 123456000, time.UTC)
+	resumeAt := time.Date(2026, 12, 28, 9, 0, 0, 123456789, time.UTC)
+	from := domain.JourneyPosition{NodeID: &node, ScheduledAt: &token}
 	ca := func() *domain.ContactAutomation {
 		return &domain.ContactAutomation{
 			ID: "ca-1", AutomationID: "auto-1", ContactEmail: "a@example.com",
+			CurrentNodeID: &next, ScheduledAt: &resumeAt,
 			Status: domain.ContactAutomationStatusActive, MaxRetries: 3,
 			Context: map[string]interface{}{"step": float64(2)},
 		}
 	}
+	// The status, the node and the time are the lock: without one of them, a run that outlived
+	// its claim, or that a reply interrupted, would move the journey.
+	guarded := `UPDATE contact_automations\s.*WHERE id = \$10 AND status = 'active'\s+AND current_node_id IS NOT DISTINCT FROM \$11 AND scheduled_at IS NOT DISTINCT FROM \$12\s+RETURNING scheduled_at`
 
 	t.Run("one row updated means the caller still owns the journey", func(t *testing.T) {
 		_, mock, repo := setupAutomationMock(t)
-		mock.ExpectExec(regexp.QuoteMeta("UPDATE contact_automations")).
-			WillReturnResult(sqlmock.NewResult(0, 1))
-		updated, err := repo.UpdateContactAutomationIfActive(ctx, "ws-1", ca())
+		stored := resumeAt.Truncate(time.Microsecond)
+		mock.ExpectQuery(guarded).
+			WithArgs(&next, domain.ContactAutomationStatusActive, nil, &resumeAt, sqlmock.AnyArg(), 0, nil, nil, 3, "ca-1", &node, &token).
+			WillReturnRows(sqlmock.NewRows([]string{"scheduled_at"}).AddRow(stored))
+		journey := ca()
+		updated, err := repo.UpdateContactAutomationIfActive(ctx, "ws-1", from, journey)
 		require.NoError(t, err)
 		assert.True(t, updated)
+		assert.Equal(t, stored, *journey.ScheduledAt, "the next write gives the time as stored")
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
-	t.Run("zero rows updated means a concurrent exit won, without error", func(t *testing.T) {
+	t.Run("a journey that ends has no time left", func(t *testing.T) {
+		_, mock, repo := setupAutomationMock(t)
+		mock.ExpectQuery(guarded).WillReturnRows(sqlmock.NewRows([]string{"scheduled_at"}).AddRow(nil))
+		journey := ca()
+		journey.Status, journey.ScheduledAt = domain.ContactAutomationStatusCompleted, nil
+		updated, err := repo.UpdateContactAutomationIfActive(ctx, "ws-1", from, journey)
+		require.NoError(t, err)
+		assert.True(t, updated, "an empty time is not an absent row")
+		assert.Nil(t, journey.ScheduledAt)
+	})
+
+	t.Run("zero rows updated means the journey ended or was taken over, without error", func(t *testing.T) {
 		// This false-without-error contract is what stops the executor from
 		// resurrecting an exited journey; turning it into an error (or true)
 		// would break the reply-interrupt race handling.
 		_, mock, repo := setupAutomationMock(t)
-		mock.ExpectExec(regexp.QuoteMeta("UPDATE contact_automations")).
-			WillReturnResult(sqlmock.NewResult(0, 0))
-		updated, err := repo.UpdateContactAutomationIfActive(ctx, "ws-1", ca())
+		mock.ExpectQuery(guarded).WillReturnRows(sqlmock.NewRows([]string{"scheduled_at"}))
+		updated, err := repo.UpdateContactAutomationIfActive(ctx, "ws-1", from, ca())
 		require.NoError(t, err)
 		assert.False(t, updated)
 	})
 
-	t.Run("the update only applies while the stored row is active", func(t *testing.T) {
-		_, mock, repo := setupAutomationMock(t)
-		// Capture the generated SQL to prove the optimistic-lock predicate is
-		// present; without status='active' the lock is fictional.
-		mock.ExpectExec(regexp.QuoteMeta("UPDATE contact_automations")).
-			WithArgs(
-				sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-				sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-				"ca-1", domain.ContactAutomationStatusActive,
-			).
-			WillReturnResult(sqlmock.NewResult(0, 1))
-		_, err := repo.UpdateContactAutomationIfActive(ctx, "ws-1", ca())
-		require.NoError(t, err)
-	})
-
-	t.Run("exec failure is wrapped and reports not-updated", func(t *testing.T) {
+	t.Run("query failure is wrapped and reports not-updated", func(t *testing.T) {
 		_, mock, repo := setupAutomationMock(t)
 		sentinel := errors.New("deadlock detected")
-		mock.ExpectExec(regexp.QuoteMeta("UPDATE contact_automations")).WillReturnError(sentinel)
-		updated, err := repo.UpdateContactAutomationIfActive(ctx, "ws-1", ca())
+		mock.ExpectQuery(guarded).WillReturnError(sentinel)
+		updated, err := repo.UpdateContactAutomationIfActive(ctx, "ws-1", from, ca())
 		assert.False(t, updated)
 		require.ErrorContains(t, err, "failed to update contact automation:")
 		assert.ErrorIs(t, err, sentinel)

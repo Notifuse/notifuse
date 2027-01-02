@@ -55,6 +55,14 @@ import (
 // A removed row is a membership soft-deleted through contactLists.removeContact; it keeps
 // the status it had. Every case has its own contact. The confirmation emails are read from
 // Mailpit, and the last subtest follows the link of one as delivered.
+//
+// Some contacts have an address that a hard bounce, a complaint or soft bounces blocked. It is
+// not a refusal of the list: their subscription changes as anyone's does, and the address stays
+// blocked. Only a confirmation by the contact lifts the block of the soft bounces. A commercial
+// broadcast sent to each list in the end reaches the subscribed contacts that nothing blocks,
+// and no one else.
+//
+// Requirements: SEND-024, SEND-030, SEND-081.
 func TestResubscribeMatrix(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -79,7 +87,7 @@ func TestResubscribeMatrix(t *testing.T) {
 	workspace, err := factory.CreateWorkspace()
 	require.NoError(t, err)
 	require.NoError(t, factory.AddUserToWorkspace(user.ID, workspace.ID, "owner"))
-	_, err = factory.SetupWorkspaceWithSMTPProvider(workspace.ID)
+	_, err = factory.SetupWorkspaceWithSMTPProvider(workspace.ID, withFastProvider)
 	require.NoError(t, err)
 	require.NoError(t, console.Login(user.Email, "password"))
 	console.SetWorkspaceID(workspace.ID)
@@ -225,8 +233,19 @@ func TestResubscribeMatrix(t *testing.T) {
 
 	// --- the outcome table ----------------------------------------------------------------
 
-	states := []string{"none", "active", "pending", "unsubscribed", "bounced", "complained",
-		"removed active", "removed pending", "removed unsubscribed", "removed bounced", "removed complained"}
+	type state struct {
+		on    string // the membership, as stateOf reads it
+		block domain.SuppressionCause
+	}
+	states := []state{
+		{on: "none"}, {on: "active"}, {on: "pending"}, {on: "unsubscribed"},
+		{on: "removed active"}, {on: "removed pending"}, {on: "removed unsubscribed"},
+		{"active", domain.SuppressionCauseHardBounce}, {"pending", domain.SuppressionCauseHardBounce},
+		{"unsubscribed", domain.SuppressionCauseHardBounce},
+		{"none", domain.SuppressionCauseComplaint}, {"active", domain.SuppressionCauseComplaint},
+		{"unsubscribed", domain.SuppressionCauseComplaint},
+		{"pending", domain.SuppressionCauseSoftBounce}, {"unsubscribed", domain.SuppressionCauseSoftBounce},
+	}
 	actions := []string{"form", "signed", "api", "api resubscribe", "status", "status resubscribe",
 		"console resubscribe", "automation", "import",
 		"mcp subscribe", "mcp subscribe resubscribe", "mcp status", "mcp status resubscribe"}
@@ -267,20 +286,15 @@ func TestResubscribeMatrix(t *testing.T) {
 				return outcome{code: http.StatusOK, after: "active"}
 			case "active":
 				return same(before, http.StatusOK)
-			case "pending", "unsubscribed", "removed unsubscribed":
+			default: // pending, and unsubscribed, removed or not
 				return outcome{code: http.StatusOK, after: before, email: kind.template}
-			default: // bounced and complained, removed or not
-				return same(before, http.StatusOK)
 			}
 
 		case "signed":
 			// The contact's own request. On a private list it only confirms a pending row
 			// and never brings back someone who left; on a public one it subscribes them,
-			// an unsubscribed contact included. A bounce or complaint is kept.
-			switch before {
-			case "bounced", "complained", "removed bounced", "removed complained":
-				return same(before, http.StatusOK)
-			case "active", "pending":
+			// an unsubscribed contact included.
+			if before == "active" || before == "pending" {
 				return outcome{code: http.StatusOK, after: "active"}
 			}
 			if !kind.public {
@@ -327,8 +341,6 @@ func TestResubscribeMatrix(t *testing.T) {
 					return outcome{code: http.StatusOK, after: "active"}
 				}
 				return same(before, http.StatusConflict)
-			default: // bounced and complained
-				return same(before, http.StatusConflict)
 			}
 
 		case "status", "status resubscribe", "console resubscribe":
@@ -345,17 +357,20 @@ func TestResubscribeMatrix(t *testing.T) {
 					return same(before, http.StatusConflict)
 				}
 				return outcome{code: http.StatusOK, after: "active"}
-			case "bounced":
-				if action == "console resubscribe" {
-					return outcome{code: http.StatusOK, after: "active"}
-				}
-				return same(before, http.StatusConflict)
-			default: // complained
-				return same(before, http.StatusConflict)
 			}
 		}
-		t.Fatalf("no outcome for %s", action)
+		t.Fatalf("no outcome for %s of a contact who is %s", action, before)
 		return outcome{}
+	}
+	// blockAfter is what still blocks the address: following a link that confirms a
+	// subscription shows that the mailbox works, which ends the block of its soft bounces, and
+	// nothing else ends one.
+	blockAfter := func(kind *listKind, start state, action string) domain.SuppressionCause {
+		confirms := action == "signed" && (start.on == "pending" || start.on == "unsubscribed" && kind.public && kind.template)
+		if confirms && start.block == domain.SuppressionCauseSoftBounce {
+			return ""
+		}
+		return start.block
 	}
 
 	// The MCP calls use one key per list kind and action: the mcp_send limit is per key,
@@ -384,16 +399,24 @@ func TestResubscribeMatrix(t *testing.T) {
 
 	// --- the cases ------------------------------------------------------------------------
 
-	// Recipients of a confirmation email, by subject, as the table expects them.
+	// Recipients of a confirmation email, by subject, as the table expects them, and what must
+	// become of the email of each contact still in the audience of the broadcast sent in the end.
 	wantEmail := map[string]map[string]bool{}
+	wantBroadcast := map[string]map[string]string{}
 	for _, kind := range kinds {
 		wantEmail[kind.subject] = map[string]bool{}
+		wantBroadcast[kind.name] = map[string]string{}
 	}
 
 	for _, kind := range kinds {
-		for _, before := range states {
+		for _, start := range states {
+			before := start.on
+			name := before
+			if start.block != "" {
+				name += " with a blocked address (" + string(start.block) + ")"
+			}
 			for _, action := range actions {
-				t.Run(fmt.Sprintf("%s, %s, %s", kind.name, before, action), func(t *testing.T) {
+				t.Run(fmt.Sprintf("%s, %s, %s", kind.name, name, action), func(t *testing.T) {
 					email := fmt.Sprintf("resub-matrix-%s@example.com", strings.ToLower(uuid.New().String()[:12]))
 					_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
 					require.NoError(t, err)
@@ -409,6 +432,9 @@ func TestResubscribeMatrix(t *testing.T) {
 						}
 					}
 					require.Equal(t, before, stateOf(t, email, kind.list.ID))
+					if start.block != "" {
+						blockAddressForCause(t, db, email, start.block)
+					}
 
 					want := expect(kind, before, action)
 					var code int
@@ -463,8 +489,17 @@ func TestResubscribeMatrix(t *testing.T) {
 						assert.Equal(t, want.code, code, "HTTP status")
 					}
 					assert.Equal(t, want.after, stateOf(t, email, kind.list.ID), "state afterwards")
-					if want.email {
+					blockedBy := blockAfter(kind, start, action)
+					assert.Equal(t, string(blockedBy), blockingCauses(t, db, email), "what blocks the address")
+					// The confirmation is asked for by its recipient: a hard bounce alone stops it.
+					if want.email && start.block != domain.SuppressionCauseHardBounce {
 						wantEmail[kind.subject][email] = true
+					}
+					// A list with a double opt-in writes to nobody who has not confirmed.
+					if want.after == "active" || want.after == "pending" && !kind.doubleOptin {
+						wantBroadcast[kind.name][email] = map[domain.SuppressionCause]string{"": "sent",
+							domain.SuppressionCauseHardBounce: "skipped:hard_bounce", domain.SuppressionCauseComplaint: "skipped:complaint",
+							domain.SuppressionCauseSoftBounce: "skipped:soft_bounce_block"}[blockedBy]
 					}
 				})
 			}
@@ -474,13 +509,17 @@ func TestResubscribeMatrix(t *testing.T) {
 	// --- the confirmation emails ----------------------------------------------------------
 
 	t.Run("the confirmation emails went to exactly the contacts the table expects", func(t *testing.T) {
+		// Once nothing waits, every email that had to leave did.
+		require.Eventually(t, func() bool {
+			var waiting int
+			return db.QueryRowContext(ctx, `SELECT COUNT(*) FROM send_requests`).Scan(&waiting) == nil && waiting == 0
+		}, 30*time.Second, 100*time.Millisecond, "the confirmation emails should leave")
 		for _, kind := range kinds {
 			if !kind.template {
 				continue
 			}
 			var got map[string][]*testutil.MailpitMessage
-			// Sent during the request, so they are in Mailpit by now; the wait covers
-			// Mailpit's own indexing.
+			// The wait covers Mailpit's own indexing.
 			testutil.WaitForCondition(t, func() bool {
 				got, err = testutil.GetMailpitMessagesByRecipient(t, kind.subject)
 				if err != nil {
@@ -500,6 +539,13 @@ func TestResubscribeMatrix(t *testing.T) {
 			assert.Len(t, got, len(wantEmail[kind.subject]), kind.name)
 		}
 	})
+
+	for _, kind := range kinds {
+		t.Run(kind.name+": a commercial broadcast reaches who is subscribed and not blocked", func(t *testing.T) {
+			require.NotEmpty(t, wantBroadcast[kind.name])
+			assert.Equal(t, wantBroadcast[kind.name], commercialEmailOutcomes(t, console, factory, workspace.ID, kind.list.ID))
+		})
+	}
 
 	// The whole way back for a contact who unsubscribed: the form post changes nothing and
 	// sends the confirmation; the link in that email, as delivered, brings them back.

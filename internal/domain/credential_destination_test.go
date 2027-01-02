@@ -37,8 +37,6 @@ func TestSameProviderServerTreatsAnEmptyAddressAsTheDefaultOne(t *testing.T) {
 	assert.False(t, SameOpenAIServer(OpenAISettings{BaseURL: "https://other.example"}, OpenAISettings{}))
 	assert.True(t, SameFirecrawlServer(FirecrawlSettings{}, FirecrawlSettings{BaseURL: "https://api.firecrawl.dev"}))
 	assert.False(t, SameFirecrawlServer(FirecrawlSettings{BaseURL: "http://127.0.0.1:8080"}, FirecrawlSettings{}))
-	assert.True(t, SameSparkPostServer(SparkPostSettings{}, SparkPostSettings{Endpoint: "https://api.sparkpost.com"}))
-	assert.False(t, SameSparkPostServer(SparkPostSettings{Endpoint: "https://api.eu.sparkpost.com"}, SparkPostSettings{}))
 }
 
 func TestSameSMTPServer(t *testing.T) {

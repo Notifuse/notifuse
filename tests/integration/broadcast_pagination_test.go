@@ -13,16 +13,18 @@ import (
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/app"
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/service/sending/decision"
 	"github.com/Notifuse/notifuse/tests/testutil"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// TestBroadcastPagination100Contacts is a fast CI test for Issue #157
-// Tests broadcast delivery to 100 contacts with identical created_at timestamps
-// With default batch size of 50, this forces 2 pagination rounds
-func TestBroadcastPagination100Contacts(t *testing.T) {
+// TestBroadcastPaginationTwoSlices sends a broadcast to contacts with identical created_at
+// timestamps, a few more than the emails the engine creates at once.
+//
+// Requirements: SEND-015.
+func TestBroadcastPaginationTwoSlices(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
 	defer testutil.CleanupTestEnvironment()
@@ -32,12 +34,13 @@ func TestBroadcastPagination100Contacts(t *testing.T) {
 	})
 	defer suite.Cleanup()
 
-	runBroadcastPaginationTest(t, suite, 100)
+	runBroadcastPaginationTest(t, suite, decision.EmailsToCreate(0, 0)+50)
 }
 
-// TestBroadcastPagination1000Contacts is the full regression test for Issue #157
-// Tests broadcast delivery to 1000 contacts with identical created_at timestamps
-// With default batch size of 50, this forces 20 pagination rounds - sufficient to expose the bug
+// TestBroadcastPagination1000Contacts sends a broadcast to 1000 contacts with identical
+// created_at timestamps.
+//
+// Requirements: SEND-015.
 func TestBroadcastPagination1000Contacts(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -51,19 +54,16 @@ func TestBroadcastPagination1000Contacts(t *testing.T) {
 	runBroadcastPaginationTest(t, suite, 1000)
 }
 
-// runBroadcastPaginationTest is the shared test logic for Issue #157
-// It verifies that ALL contacts receive the broadcast email even when:
+// runBroadcastPaginationTest verifies that ALL contacts receive the broadcast email, once, even when:
 // 1. All contacts have identical created_at timestamps (bulk import scenario)
-// 2. Multiple pagination rounds occur (default batch size is 50)
+// 2. The emails are created in several slices
 func runBroadcastPaginationTest(t *testing.T, suite *testutil.IntegrationTestSuite, contactCount int) {
 	client := suite.APIClient
 	factory := suite.DataFactory
 
-	// Default batch size is 50 in broadcast config
-	batchSize := 50
-	t.Logf("=== Starting Broadcast Pagination Test (Issue #157) ===")
+	t.Logf("=== Starting Broadcast Pagination Test ===")
 	t.Logf("Contact count: %d", contactCount)
-	t.Logf("Expected pagination rounds: %d (with default batch size %d)", (contactCount+batchSize-1)/batchSize, batchSize)
+	require.Greater(t, contactCount, decision.EmailsToCreate(0, 0), "one slice would hold them all")
 
 	// Step 1: Create user and workspace
 	t.Log("Step 1: Creating user and workspace...")
@@ -114,7 +114,7 @@ func runBroadcastPaginationTest(t *testing.T, suite *testutil.IntegrationTestSui
 	t.Logf("Created list: %s", list.ID)
 
 	// Step 6: Generate contacts with IDENTICAL created_at timestamp
-	// This is the key condition that triggers Issue #157
+	// A page ordered by date alone would skip some of them
 	t.Logf("Step 6: Generating %d contacts with identical created_at timestamp...", contactCount)
 	sameTimestamp := time.Now().UTC()
 	contacts := make([]map[string]interface{}, contactCount)
@@ -180,8 +180,7 @@ func runBroadcastPaginationTest(t *testing.T, suite *testutil.IntegrationTestSui
 	broadcast, err := factory.CreateBroadcast(workspace.ID,
 		testutil.WithBroadcastName(fmt.Sprintf("Pagination Test Broadcast %d contacts", contactCount)),
 		testutil.WithBroadcastAudience(domain.AudienceSettings{
-			List:                list.ID,
-			ExcludeUnsubscribed: true,
+			List: list.ID,
 		}))
 	require.NoError(t, err)
 	t.Logf("Created broadcast: %s", broadcast.ID)
@@ -194,7 +193,6 @@ func runBroadcastPaginationTest(t *testing.T, suite *testutil.IntegrationTestSui
 		"id":            broadcast.ID,
 		"name":          broadcast.Name,
 		"audience":      broadcast.Audience,
-		"schedule":      broadcast.Schedule,
 		"test_settings": broadcast.TestSettings,
 	}
 	updateResp, err := client.UpdateBroadcast(updateReq)
@@ -202,8 +200,8 @@ func runBroadcastPaginationTest(t *testing.T, suite *testutil.IntegrationTestSui
 	defer updateResp.Body.Close()
 	require.Equal(t, http.StatusOK, updateResp.StatusCode, "Broadcast update should succeed")
 
-	// Step 11: Start email queue worker to process emails
-	t.Log("Step 11: Starting email queue worker...")
+	// Step 11: Start the worker that sends the emails
+	t.Log("Step 11: Starting the sending worker...")
 	ctx := context.Background()
 	err = suite.ServerManager.StartBackgroundWorkers(ctx)
 	require.NoError(t, err, "Should be able to start background workers")
@@ -232,8 +230,8 @@ func runBroadcastPaginationTest(t *testing.T, suite *testutil.IntegrationTestSui
 	}
 	t.Logf("Step 13: Waiting for broadcast completion (timeout: %v)...", timeout)
 
-	finalStatus, err := testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-		[]string{"processed", "completed"}, timeout)
+	finalStatus, err := testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+		[]string{"completed"}, timeout)
 	require.NoError(t, err, "Broadcast should complete successfully")
 	t.Logf("Broadcast completed with status: %s", finalStatus)
 
@@ -298,26 +296,27 @@ func runBroadcastPaginationTest(t *testing.T, suite *testutil.IntegrationTestSui
 	broadcastData, ok := broadcastResult["broadcast"].(map[string]interface{})
 	require.True(t, ok, "Broadcast data should be present")
 
-	// Verify broadcast status is "processed" or "completed"
+	// Verify broadcast status is "completed"
 	status, _ := broadcastData["status"].(string)
 	t.Logf("Broadcast final status: %s", status)
 
 	// Final assertions
 	t.Log("=== FINAL ASSERTIONS ===")
 
-	// Assert broadcast completed with processed status
-	assert.Contains(t, []string{"processed", "completed"}, status,
-		"Broadcast should be in 'processed' or 'completed' status, got: %s", status)
+	assert.Equal(t, "completed", status)
 
-	// Assert no missing recipients (the key Issue #157 verification)
+	// Assert no missing recipients
 	assert.Empty(t, missing,
-		"Issue #157: All recipients should receive the broadcast. Missing: %d/%d",
+		"All recipients should receive the broadcast. Missing: %d/%d",
 		len(missing), contactCount)
 
 	// Assert correct email count in Mailpit
 	assert.Equal(t, contactCount, len(receivedEmails),
 		"Mailpit should have exactly %d unique recipients, got %d",
 		contactCount, len(receivedEmails))
+	delivered, err := testutil.CountMailpitMessagesBySubject(t, uniqueSubject)
+	require.NoError(t, err)
+	assert.Equal(t, contactCount, delivered, "nobody gets it twice")
 
 	t.Logf("=== Test completed successfully ===")
 }

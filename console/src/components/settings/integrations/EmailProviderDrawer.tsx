@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
 import {
-  Alert,
   App,
   AutoComplete,
   Button,
@@ -38,6 +37,7 @@ import { useSESDiscovery } from '../useSESDiscovery'
 import type { EmailIntegration } from './EmailProviderCard'
 import { IntegrationDrawer } from './IntegrationDrawer'
 import { isConfigured, useSecretPlaceholder } from './secrets'
+import { refusalMessage } from './useIntegrationActions'
 import {
   DEFAULT_RATE_LIMIT,
   emailProviderFormValues,
@@ -48,7 +48,6 @@ import {
 import { OptionalLabel, RequiredLabel } from './FieldLabel'
 import { SESTenantVerifyResult } from './SESTenantVerify'
 import { useSESTenantVerify } from './useSESTenantVerify'
-import { refusalMessage } from './useIntegrationActions'
 import type { TestEmailTarget } from './TestEmailModal'
 import { SMTPDkimPanel } from './SMTPDkimPanel'
 
@@ -82,11 +81,6 @@ const SES_REGIONS: Array<{ value: string; label: string }> = [
   { value: 'sa-east-1', label: 'South America (São Paulo) - sa-east-1' },
   { value: 'us-gov-east-1', label: 'AWS GovCloud (US-East) - us-gov-east-1' },
   { value: 'us-gov-west-1', label: 'AWS GovCloud (US-West) - us-gov-west-1' }
-]
-
-const SPARKPOST_ENDPOINTS = [
-  { label: 'SparkPost US', value: 'https://api.sparkpost.com' },
-  { label: 'SparkPost EU', value: 'https://api.eu.sparkpost.com' }
 ]
 
 const SES_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
@@ -152,7 +146,6 @@ export function EmailProviderDrawer({
   const rateLimitPerMinute = Form.useWatch('rate_limit_per_minute', form)
   const authType = Form.useWatch(['smtp', 'auth_type'], form) || 'basic'
   const oauth2Provider = Form.useWatch(['smtp', 'oauth2_provider'], form)
-  const sparkpostEndpoint = Form.useWatch(['sparkpost', 'endpoint'], form)
   // Credentials typed into the create drawer arrive keystroke by keystroke, so these are watched
   // rather than read once: reading them when the drawer opens would leave the pickers
   // permanently empty for a new integration.
@@ -312,13 +305,17 @@ export function EmailProviderDrawer({
       const provider = providerFromFormValues({ ...values, kind })
       const name = values.name || provider.kind
       const type: IntegrationType = 'email'
+      // Left blank, the stored one stays.
+      const secret = values.webhook_secret?.trim()
+      const webhookSecret = secret ? { webhook_secret: secret } : {}
 
       if (integration) {
         await workspaceService.updateIntegration({
           workspace_id: workspace.id,
           integration_id: integration.id,
           name,
-          provider
+          provider,
+          ...webhookSecret
         })
         message.success(t`Integration updated successfully`)
         await provisionSESTenantIsolation(integration.id, provider)
@@ -327,7 +324,8 @@ export function EmailProviderDrawer({
           workspace_id: workspace.id,
           name,
           type,
-          provider
+          provider,
+          ...webhookSecret
         })
         message.success(t`Integration created successfully`)
         if (created?.integration_id) {
@@ -410,14 +408,6 @@ export function EmailProviderDrawer({
           disabled={!isOwner}
           autoComplete="new-password"
         />
-      </Form.Item>
-    </SettingsRow>
-  )
-
-  const switchField = (name: string[], label: string, help?: ReactNode, disabled?: boolean) => (
-    <SettingsRow label={label} help={help} htmlFor={name.join('_')}>
-      <Form.Item name={name} valuePropName="checked">
-        <Switch disabled={!isOwner || disabled} />
       </Form.Item>
     </SettingsRow>
   )
@@ -553,6 +543,15 @@ export function EmailProviderDrawer({
                 {t`These AWS credentials can't list tenants or configuration sets (needs ses:ListTenants). Type the names instead.`}
               </div>
             ) : null}
+          </SettingsRow>
+          <SettingsRow
+            label={labelWithOptional(t`Events topic ARN`)}
+            help={t`Only for webhooks you set up yourself; registering webhooks fills it`}
+            htmlFor="webhook_secret"
+          >
+            <Form.Item name="webhook_secret" extra={keepsStored('webhook_secret')}>
+              <Input placeholder="arn:aws:sns:eu-west-1:…" disabled={!isOwner} />
+            </Form.Item>
           </SettingsRow>
           {textField(['ses', 'inbound_topic_arn'], t`Inbound topic ARN`, {
             help: t`Only for a receipt rule you set up yourself; registering webhooks fills it`,
@@ -699,25 +698,6 @@ export function EmailProviderDrawer({
     </>
   )
 
-  const renderSparkPost = () => (
-    <Panel title={t`Account`}>
-      <SettingsRows>
-        <SettingsRow label={requiredLabel(t`API endpoint`)} help={t`The region of your SparkPost account`}>
-          <Form.Item name={['sparkpost', 'endpoint']} rules={required} messageVariables={{ label: t`API endpoint` }}>
-            <Radio.Group aria-label={t`API endpoint`} optionType="button" disabled={!isOwner} options={SPARKPOST_ENDPOINTS} />
-          </Form.Item>
-          {sparkpostEndpoint ? <div className="mt-1 font-mono text-xs text-ink-3">{sparkpostEndpoint}</div> : null}
-        </SettingsRow>
-        {secretField(['sparkpost', 'api_key'], t`API key`, {
-          credential: 'sparkpost.api_key',
-          fallback: t`API Key`,
-          rules: requiredOnCreate
-        })}
-        {switchField(['sparkpost', 'sandbox_mode'], t`Sandbox mode`, t`For testing only`)}
-      </SettingsRows>
-    </Panel>
-  )
-
   const renderPostmark = () => (
     <Panel title={t`Server`}>
       <SettingsRows>
@@ -760,31 +740,14 @@ export function EmailProviderDrawer({
             />
           </Form.Item>
         </SettingsRow>
+        {secretField(['webhook_secret'], t`Webhook signing key`, {
+          help: t`Mailgun › API security › HTTP webhook signing key. It proves that events come from Mailgun`,
+          credential: 'webhook_secret',
+          fallback: t`HTTP webhook signing key`,
+          rules: requiredOnCreate
+        })}
       </SettingsRows>
     </Panel>
-  )
-
-  const renderMailjet = () => (
-    <>
-      <Alert type="info" showIcon title={t`Mailjet rewrites unsubscribe links, so it can send transactional emails only.`} />
-      <Panel title={t`Account`}>
-        <SettingsRows>
-          {secretField(['mailjet', 'api_key'], t`API key`, {
-            help: t`Mailjet › Account settings › API keys`,
-            credential: 'mailjet.api_key',
-            fallback: t`API Key`,
-            rules: requiredOnCreate
-          })}
-          {secretField(['mailjet', 'secret_key'], t`Secret key`, {
-            help: t`Shown next to the API key`,
-            credential: 'mailjet.secret_key',
-            fallback: t`Secret Key`,
-            rules: requiredOnCreate
-          })}
-          {switchField(['mailjet', 'sandbox_mode'], t`Sandbox mode`, t`For testing only`)}
-        </SettingsRows>
-      </Panel>
-    </>
   )
 
   const renderSendGrid = () => (
@@ -796,6 +759,11 @@ export function EmailProviderDrawer({
           fallback: t`API Key (starts with SG.)`,
           rules: requiredOnCreate
         })}
+        {secretField(['webhook_secret'], t`Webhook verification key`, {
+          help: t`Only for webhooks you set up yourself; registering webhooks fills it`,
+          credential: 'webhook_secret',
+          fallback: t`Verification key of the signed event webhook`
+        })}
       </SettingsRows>
     </Panel>
   )
@@ -803,10 +771,8 @@ export function EmailProviderDrawer({
   const kindPanels: Record<EmailProviderKind, () => ReactNode> = {
     ses: renderSES,
     smtp: renderSMTP,
-    sparkpost: renderSparkPost,
     postmark: renderPostmark,
     mailgun: renderMailgun,
-    mailjet: renderMailjet,
     sendgrid: renderSendGrid
   }
 
@@ -946,8 +912,8 @@ export function EmailProviderDrawer({
           <Panel title={t`Sending rate`}>
             <SettingsRows>
               <SettingsRow
-                label={requiredLabel(t`Rate for marketing`)}
-                help={t`Broadcasts and automation emails go out at up to this rate`}
+                label={requiredLabel(t`Rate limit`)}
+                help={t`Every email counts. Transactional ones leave first`}
                 htmlFor="rate_limit_per_minute"
               >
                 <Form.Item
@@ -959,13 +925,29 @@ export function EmailProviderDrawer({
                   extra={
                     <div className="flex flex-col gap-0.5">
                       <span data-rate-estimate>{t`≈ ${perHour} per hour · ≈ ${perDay} per day`}</span>
-                      <span>{t`Keep it at or below your provider's limit, minus your transactional traffic.`}</span>
+                      <span>{t`Keep it at or below your provider's limit.`}</span>
                     </div>
                   }
                 >
                   <InputNumber min={1} placeholder="25" disabled={!isOwner} suffix={t`emails/min`} style={{ width: 180 }} />
                 </Form.Item>
               </SettingsRow>
+              {kind === 'smtp' ? (
+                <SettingsRow
+                  label={requiredLabel(t`Simultaneous connections`)}
+                  help={t`How many emails go to this server at the same time`}
+                  htmlFor="smtp_max_connections"
+                >
+                  <Form.Item
+                    name={['smtp', 'max_connections']}
+                    rules={required}
+                    messageVariables={{ label: labelInSentence(t`Simultaneous connections`, i18n.locale) }}
+                    extra={t`More connections empty the queue faster. Stay within what your server accepts: Microsoft 365 takes 3.`}
+                  >
+                    <InputNumber min={1} max={25} precision={0} disabled={!isOwner} style={{ width: 180 }} />
+                  </Form.Item>
+                </SettingsRow>
+              ) : null}
             </SettingsRows>
           </Panel>
         </Form>

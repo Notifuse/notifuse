@@ -2,51 +2,47 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"html"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
-	"github.com/Notifuse/notifuse/internal/service/templatecompanies"
 	"github.com/Notifuse/notifuse/pkg/logger"
-	"github.com/Notifuse/notifuse/pkg/notifuse_mjml"
-	"github.com/Notifuse/notifuse/pkg/plaintext"
 	"github.com/Notifuse/notifuse/pkg/tracing"
 	"github.com/Notifuse/notifuse/pkg/trackingtoken"
 	"github.com/google/uuid"
-	"go.opencensus.io/trace"
 )
 
 type EmailService struct {
 	// brandName returns the instance brand for the provider test email; nil means Notifuse.
 	brandName func() string
-	// engagement records what the contact does themselves (data retention); nil records nothing.
-	engagement *EngagementRecorder
 	// companyReader reads the companies templates show (contact.company, contact.companies)
-	companyReader    domain.TemplateCompanyReader
-	logger           logger.Logger
-	authService      domain.AuthService
-	secretKey        string
-	isDemo           bool
-	workspaceRepo    domain.WorkspaceRepository
-	templateRepo     domain.TemplateRepository
-	templateService  domain.TemplateService
-	messageRepo      domain.MessageHistoryRepository
-	httpClient       domain.HTTPClient
-	webhookEndpoint  string
-	apiEndpoint      string
-	smtpService      domain.EmailProviderService
-	sesService       domain.EmailProviderService
-	sparkPostService domain.EmailProviderService
-	postmarkService  domain.EmailProviderService
-	mailgunService   domain.EmailProviderService
-	mailjetService   domain.EmailProviderService
-	sendGridService  domain.EmailProviderService
+	companyReader   domain.TemplateCompanyReader
+	logger          logger.Logger
+	authService     domain.AuthService
+	secretKey       string
+	isDemo          bool
+	workspaceRepo   domain.WorkspaceRepository
+	templateRepo    domain.TemplateRepository
+	templateService domain.TemplateService
+	httpClient      domain.HTTPClient
+	webhookEndpoint string
+	apiEndpoint     string
+	smtpService     domain.EmailProviderService
+	sesService      domain.EmailProviderService
+	postmarkService domain.EmailProviderService
+	mailgunService  domain.EmailProviderService
+	sendGridService domain.EmailProviderService
 	// dkimKeys resolves the key SMTP sends are signed with; nil signs nothing.
 	dkimKeys *DKIMKeyStore
+	// interactions records the opens and the clicks.
+	interactions domain.SendInteractions
+}
+
+// SetSendInteractions makes the sending engine record the opens and the clicks.
+func (s *EmailService) SetSendInteractions(interactions domain.SendInteractions) {
+	s.interactions = interactions
 }
 
 // SetBrandName supplies the instance brand the provider test email names. It is read at each
@@ -70,7 +66,6 @@ func NewEmailService(
 	workspaceRepo domain.WorkspaceRepository,
 	templateRepo domain.TemplateRepository,
 	templateService domain.TemplateService,
-	messageRepo domain.MessageHistoryRepository,
 	httpClient domain.HTTPClient,
 	webhookEndpoint string,
 	apiEndpoint string,
@@ -82,32 +77,27 @@ func NewEmailService(
 	// Initialize provider services
 	smtpService := NewSMTPServiceWithOAuth2(logger, oauth2TokenService)
 	sesService := NewSESService(authService, logger)
-	sparkPostService := NewSparkPostService(httpClient, authService, logger)
 	postmarkService := NewPostmarkService(httpClient, authService, logger)
 	mailgunService := NewMailgunService(httpClient, authService, logger, webhookEndpoint)
-	mailjetService := NewMailjetService(httpClient, authService, logger)
 	sendGridService := NewSendGridService(httpClient, authService, logger)
 
 	return &EmailService{
-		companyReader:    templateCompanyReader,
-		logger:           logger,
-		authService:      authService,
-		secretKey:        secretKey,
-		isDemo:           isDemo,
-		workspaceRepo:    workspaceRepo,
-		templateRepo:     templateRepo,
-		templateService:  templateService,
-		messageRepo:      messageRepo,
-		httpClient:       httpClient,
-		webhookEndpoint:  webhookEndpoint,
-		apiEndpoint:      apiEndpoint,
-		smtpService:      smtpService,
-		sesService:       sesService,
-		sparkPostService: sparkPostService,
-		postmarkService:  postmarkService,
-		mailgunService:   mailgunService,
-		mailjetService:   mailjetService,
-		sendGridService:  sendGridService,
+		companyReader:   templateCompanyReader,
+		logger:          logger,
+		authService:     authService,
+		secretKey:       secretKey,
+		isDemo:          isDemo,
+		workspaceRepo:   workspaceRepo,
+		templateRepo:    templateRepo,
+		templateService: templateService,
+		httpClient:      httpClient,
+		webhookEndpoint: webhookEndpoint,
+		apiEndpoint:     apiEndpoint,
+		smtpService:     smtpService,
+		sesService:      sesService,
+		postmarkService: postmarkService,
+		mailgunService:  mailgunService,
+		sendGridService: sendGridService,
 	}
 }
 
@@ -211,50 +201,20 @@ func (s *EmailService) TestEmailProvider(ctx context.Context, workspaceID string
 	return nil
 }
 
-// SendEmail sends an email using the specified provider
+// SendEmail sends a test email through the provider of the request. The sending engine calls the providers itself.
 func (s *EmailService) SendEmail(ctx context.Context, request domain.SendEmailProviderRequest, isMarketing bool) error {
 	if s.isDemo {
 		return nil
 	}
 
-	// Validate the request
-	if err := request.Validate(); err != nil {
-		return fmt.Errorf("invalid request: %w", err)
-	}
-
-	// If fromAddress is not provided, use the first sender's email from the provider
-	if request.FromAddress == "" && len(request.Provider.Senders) > 0 {
-		request.FromAddress = request.Provider.Senders[0].Email
-	}
-
-	// If fromName is not provided, use the first sender's name from the provider
-	if request.FromName == "" && len(request.Provider.Senders) > 0 {
-		request.FromName = request.Provider.Senders[0].Name
-	}
-
-	// Every email goes out with a plain-text version. Generating it here, from the final
-	// HTML, covers every send path at once and keeps its links identical to the HTML's.
-	// An HTML with nothing to read yields "", and the email goes out HTML-only.
-	if strings.TrimSpace(request.TextContent) == "" {
-		request.TextContent = plaintext.FromHTML(request.Content)
+	if err := s.prepareProviderRequest(ctx, &request); err != nil {
+		return err
 	}
 
 	// Get the appropriate provider service
 	providerService, err := s.getProviderService(request.Provider.Kind)
 	if err != nil {
 		return err
-	}
-
-	// Every send path goes through here, so this is where the key is resolved. A key
-	// that should sign and cannot is an error (dkim.ErrSign): the email never goes out
-	// unsigned instead.
-	request.DKIM = nil
-	if request.Provider.Kind.SignsWithNotifuseDKIM() && s.dkimKeys != nil {
-		key, err := s.dkimKeys.SigningKey(ctx, request.WorkspaceID, request.DKIMSnapshot, request.FromAddress)
-		if err != nil {
-			return err
-		}
-		request.DKIM = key
 	}
 
 	// Delegate to the provider-specific implementation
@@ -268,14 +228,10 @@ func (s *EmailService) getProviderService(providerKind domain.EmailProviderKind)
 		return s.smtpService, nil
 	case domain.EmailProviderKindSES:
 		return s.sesService, nil
-	case domain.EmailProviderKindSparkPost:
-		return s.sparkPostService, nil
 	case domain.EmailProviderKindPostmark:
 		return s.postmarkService, nil
 	case domain.EmailProviderKindMailgun:
 		return s.mailgunService, nil
-	case domain.EmailProviderKindMailjet:
-		return s.mailjetService, nil
 	case domain.EmailProviderKindSendGrid:
 		return s.sendGridService, nil
 	default:
@@ -286,33 +242,17 @@ func (s *EmailService) getProviderService(providerKind domain.EmailProviderKind)
 // maxRecordedClickedURLLength bounds the destination URLs persisted in clicked_links
 const maxRecordedClickedURLLength = domain.MaxClickedURLLength
 
-// failureStatusWriteTimeout bounds the write that records a provider failure on the message.
-// It runs detached from the request, so it needs a deadline of its own.
-const failureStatusWriteTimeout = 5 * time.Second
-
 // VisitLink records a click on a tracked link. ownHosts are the instance's hosts as the
 // click route knows them, each a host[:port] value: the request's Host, the last
 // forwarded hosts of each of X-Forwarded-Host and Forwarded, the API endpoint's host and
 // the workspace's custom endpoint host. verified says the token was signed by the workspace, so the email really
 // carried clickedURL; see MessageHistoryRepository.SetClicked.
 func (s *EmailService) VisitLink(ctx context.Context, messageID string, workspaceID string, clickedURL string, ownHosts []string, verified bool) error {
-	// find the message by id
-	now := time.Now()
 	recorded := sanitizeClickedURL(clickedURL, ownHosts)
-	err := s.messageRepo.SetClicked(ctx, workspaceID, messageID, now, recorded, verified)
-	if err != nil {
+	if err := s.interactions.RecordClick(ctx, workspaceID, messageID, recorded, verified); err != nil {
 		s.logger.Error(err.Error())
-		return fmt.Errorf("failed to set clicked: %w", err)
+		return fmt.Errorf("failed to record a click: %w", err)
 	}
-
-	// A click is the contact's own action, and counts for the engagement clock, when its
-	// token is verified (a forged click URL proves nothing) and it leads to a real
-	// destination. A link back to the instance (unsubscribe, preferences, web version)
-	// records no destination: an unsubscribe is an opposition, not an interest.
-	if verified && recorded != "" {
-		s.engagement.TouchForMessage(ctx, workspaceID, messageID, now)
-	}
-
 	return nil
 }
 
@@ -438,429 +378,8 @@ func stripQueryParam(rawURL string, name string) string {
 }
 
 func (s *EmailService) OpenEmail(ctx context.Context, messageID string, workspaceID string) error {
-	// find the message by id
-	err := s.messageRepo.SetOpened(ctx, workspaceID, messageID, time.Now())
-	if err != nil {
-		return fmt.Errorf("failed to update message opened: %w", err)
+	if err := s.interactions.RecordOpen(ctx, workspaceID, messageID); err != nil {
+		return fmt.Errorf("failed to record an open: %w", err)
 	}
 	return nil
-}
-
-// SendEmailForTemplate handles sending through the email channel
-func (s *EmailService) SendEmailForTemplate(ctx context.Context, request domain.SendEmailRequest) error {
-	ctx, span := tracing.StartServiceSpan(ctx, "EmailService", "SendEmailForTemplate")
-	defer span.End()
-
-	// Validate request
-	if err := request.Validate(); err != nil {
-		return fmt.Errorf("invalid request: %w", err)
-	}
-
-	span.AddAttributes(
-		trace.StringAttribute("workspace", request.WorkspaceID),
-		trace.StringAttribute("message_id", request.MessageID),
-		trace.StringAttribute("contact.email", request.Contact.Email),
-		trace.StringAttribute("template_id", request.TemplateConfig.TemplateID),
-	)
-
-	s.logger.WithFields(map[string]interface{}{
-		"workspace":   request.WorkspaceID,
-		"message_id":  request.MessageID,
-		"contact":     request.Contact.Email,
-		"template_id": request.TemplateConfig.TemplateID,
-	}).Debug("Preparing to send email notification")
-
-	// Get the template (mark as system call to bypass authentication)
-	systemCtx := context.WithValue(ctx, domain.SystemCallKey, true)
-	template, err := s.templateService.GetTemplateByID(systemCtx, request.WorkspaceID, request.TemplateConfig.TemplateID, int64(0))
-	if err != nil {
-		s.logger.WithFields(map[string]interface{}{
-			"error":       err.Error(),
-			"template_id": request.TemplateConfig.TemplateID,
-		}).Error("Failed to get template")
-
-		tracing.MarkSpanError(ctx, err)
-		return fmt.Errorf("failed to get template: %w", err)
-	}
-
-	// Resolve language variant based on contact's language
-	contactLang := ""
-	if request.Contact != nil && request.Contact.Language != nil && !request.Contact.Language.IsNull {
-		contactLang = request.Contact.Language.String
-	}
-
-	// Get workspace to check for custom endpoint URL and default language
-	workspace, err := s.workspaceRepo.GetByID(ctx, request.WorkspaceID)
-	if err != nil {
-		return fmt.Errorf("failed to get workspace: %w", err)
-	}
-
-	emailContent := template.ResolveEmailContent(contactLang, workspace.Settings.DefaultLanguage)
-
-	// The contact's companies, when what this send renders shows them: added to the data
-	// before the compilation and before the history row, which keeps what was rendered.
-	// A read skipped or failed sends without them.
-	if request.Contact != nil && request.Contact.ID != "" && emailContent.ReferencesCompanies(request.EmailOptions.Subject, request.EmailOptions.SubjectPreview) {
-		deadline, hasDeadline := ctx.Deadline()
-		companies, fallback := templatecompanies.Load(ctx, s.companyReader, s.logger, request.WorkspaceID, []string{request.Contact.ID}, deadline, hasDeadline)
-		domain.AddCompaniesToTemplateData(request.MessageData.Data, companies[request.Contact.ID])
-		span.AddAttributes(trace.BoolAttribute("companies_fallback", fallback))
-	}
-
-	// The sender the send chooses wins over the template's; a chosen sender that is not one
-	// of the integration's is an error rather than the default sender.
-	emailSender, err := request.EmailProvider.ResolveSender(request.EmailOptions.SenderID, emailContent.SenderID)
-	if err != nil {
-		return err
-	}
-
-	span.AddAttributes(
-		trace.StringAttribute("template.subject", emailContent.Subject),
-		trace.StringAttribute("template.from_email", emailSender.Email),
-	)
-
-	// set utm_content to the template id if not set
-	if request.TrackingSettings.UTMContent == "" {
-		request.TrackingSettings.UTMContent = template.ID
-	}
-
-	// Resolve the tracking/base endpoint: custom endpoint if set, else the API endpoint.
-	endpoint := workspace.Settings.ResolveEndpoint(s.apiEndpoint)
-
-	// Mint the web analytics identity for THIS recipient, so the rebuild below
-	// can carry it as one more field: what is not listed in that literal is what
-	// gets silently dropped.
-	//
-	// The gate is the feature being on AND at least one declared destination.
-	// The emptiness check is deliberately not delegated: an empty allowlist means
-	// "accept beats from any host" to the tracker, and carrying that reading over
-	// here would append a contact's identity to every link in the email, whoever
-	// it points at. The per-link host match runs later, in TrackLinks, against
-	// these same hosts.
-	//
-	// The third condition is who receives the message. The token names exactly
-	// one contact, every tracked link in the body carries that same token, and
-	// this send delivers the body to To plus every CC and BCC address — which
-	// arrive verbatim from the transactional.send request (and from the SMTP
-	// bridge's own headers, see smtp_bridge_handler.go). So a notification
-	// configured with a CC would hand each of those inboxes a working, week-long
-	// bearer identity for the actual recipient: whoever clicks from there is
-	// recorded as that contact, and with the contact bridge on, their web goals
-	// become that contact's timeline entries, segment recomputations and
-	// automation enrolments. Nothing downstream can tell those clicks apart, so
-	// the only safe reading is that a message with additional recipients cannot
-	// promise it reaches only the contact it identifies. No token at all costs
-	// that send its visit attribution, which is the cheaper failure.
-	singleRecipient := len(request.EmailOptions.CC) == 0 && len(request.EmailOptions.BCC) == 0
-
-	// The last condition is the per-notification opt-out. TrackLinks returns the
-	// HTML untouched on TrackingModeDisabled — no redirect, no UTM and no nf_id —
-	// so a token minted for such a send is a live credential, valid for
-	// domain.WebIdentifyTokenTTL, that no link in the email can ever carry. The
-	// Supabase auth notifications are all configured that way, so without this
-	// term every signup confirmation, magic link and recovery mail on a workspace
-	// running web analytics mints one and throws it away.
-	//
-	// Only the explicit opt-out counts here: an absent mode and "inherit" are the
-	// same state, and EnableTracking being false is not one — a workspace can run
-	// web analytics with email click tracking off and still need the recipient
-	// identified on landing, which is why TrackLinks treats an identity token as
-	// its own reason to rewrite the links.
-	//
-	// The caller's tracking decision counts too: SuppressIdentify is set when the
-	// recipient's click consent does not allow tracking, and no_tracking tracks
-	// nothing, the identity included.
-	trackingOptedOut := request.TrackingSettings.TrackingMode == notifuse_mjml.TrackingModeDisabled ||
-		request.TrackingSettings.TrackingMode == notifuse_mjml.TrackingModeNoTracking ||
-		request.TrackingSettings.SuppressIdentify
-
-	var identifyToken string
-	var identifyAllowedHosts []string
-	if wa := workspace.Settings.WebAnalytics; singleRecipient && !trackingOptedOut && wa.CanIdentifyFromEmailLinks() {
-		token, err := domain.BuildWebIdentifyToken(
-			request.Contact.Email,
-			request.Contact.ID,
-			workspace.Settings.SecretKey,
-			domain.WebIdentifyTokenTTL,
-			time.Now().UTC(),
-		)
-		if err != nil {
-			// Identity is an analytics enrichment on top of the send; the send is
-			// the legitimate work. A token that cannot be built costs the visit its
-			// attribution, never the email.
-			s.logger.WithFields(map[string]interface{}{
-				"error":      err.Error(),
-				"workspace":  request.WorkspaceID,
-				"message_id": request.MessageID,
-			}).Error("Failed to mint the web analytics identity token, sending without it")
-		} else {
-			identifyToken = token
-			identifyAllowedHosts = wa.AllowedDomains
-		}
-	}
-
-	trackingSettings := notifuse_mjml.TrackingSettings{
-		Endpoint:       endpoint,
-		EnableTracking: request.TrackingSettings.EnableTracking,
-		// TrackingMode must survive this rebuild: it carries the per-notification
-		// full veto that TrackLinks enforces (no redirect, no pixel, no UTM) —
-		// without it, the UTMContent default above would still rewrite opted-out
-		// single-use auth URLs.
-		TrackingMode: request.TrackingSettings.TrackingMode,
-		// The caller's per-recipient decision (consent, workspace switches) must
-		// survive the rebuild as well, or a recipient who refused tracking would
-		// get the pixel and the redirects back.
-		SuppressOpens:    request.TrackingSettings.SuppressOpens,
-		SuppressClicks:   request.TrackingSettings.SuppressClicks,
-		SuppressIdentify: request.TrackingSettings.SuppressIdentify,
-		UTMSource:        request.TrackingSettings.UTMSource,
-		UTMMedium:        request.TrackingSettings.UTMMedium,
-		UTMCampaign:      request.TrackingSettings.UTMCampaign,
-		UTMContent:       request.TrackingSettings.UTMContent,
-		UTMTerm:          request.TrackingSettings.UTMTerm,
-		WorkspaceID:      request.WorkspaceID,
-		MessageID:        request.MessageID,
-		// Request-scoped, and both json:"-": the credential reaches the compiler
-		// without ever reaching a stored tracking_settings row.
-		IdentifyToken:        identifyToken,
-		IdentifyAllowedHosts: identifyAllowedHosts,
-		SigningKey:           domain.TrackingSigningKey(workspace.Settings.SecretKey),
-	}
-
-	compileTemplateRequest := domain.CompileTemplateRequest{
-		WorkspaceID:      request.WorkspaceID,
-		MessageID:        request.MessageID,
-		TemplateData:     request.MessageData.Data,
-		TrackingSettings: trackingSettings,
-	}
-	// Wires the resolved variant's tree/source + its inbox-preview override;
-	// an explicit per-send override from EmailOptions still wins.
-	emailContent.ApplyToCompileRequest(&compileTemplateRequest, request.EmailOptions.SubjectPreview)
-
-	// Compile the template with the message data (use system context to bypass authentication)
-	compiledTemplate, err := s.templateService.CompileTemplate(systemCtx, compileTemplateRequest)
-	if err != nil {
-		s.logger.WithFields(map[string]interface{}{
-			"error":       err.Error(),
-			"template_id": request.TemplateConfig.TemplateID,
-		}).Error("Failed to compile template")
-
-		tracing.MarkSpanError(ctx, err)
-		return fmt.Errorf("failed to compile template: %w", err)
-	}
-
-	tracing.AddAttribute(ctx, "template.compilation_success", compiledTemplate.Success)
-
-	if !compiledTemplate.Success || compiledTemplate.HTML == nil {
-		errMsg := "Unknown error"
-		if compiledTemplate.Error != nil {
-			errMsg = compiledTemplate.Error.Message
-		}
-		s.logger.WithField("error", errMsg).Error("Template compilation failed")
-
-		err := &domain.TemplateRenderError{Message: fmt.Sprintf("template compilation failed: %s", errMsg)}
-		tracing.MarkSpanError(ctx, err)
-		return err
-	}
-
-	// Get necessary email information from the template
-	fromEmail := emailSender.Email
-	fromName := emailSender.Name
-
-	// Allow override of from name via email options
-	if request.EmailOptions.FromName != nil && *request.EmailOptions.FromName != "" {
-		s.logger.WithFields(map[string]interface{}{
-			"message_id":         request.MessageID,
-			"default_from_name":  emailSender.Name,
-			"override_from_name": *request.EmailOptions.FromName,
-		}).Debug("Using from_name override")
-		fromName = *request.EmailOptions.FromName
-	}
-
-	// Process subject line through Liquid templating if it contains Liquid tags
-	subject, err := notifuse_mjml.ProcessLiquidTemplate(
-		emailContent.Subject,
-		request.MessageData.Data,
-		"email_subject",
-	)
-	if err != nil {
-		s.logger.WithFields(map[string]interface{}{
-			"error":       err.Error(),
-			"message_id":  request.MessageID,
-			"template_id": request.TemplateConfig.TemplateID,
-			"subject":     emailContent.Subject,
-		}).Error("Failed to process subject line with Liquid templating")
-		tracing.MarkSpanError(ctx, err)
-		return &domain.TemplateRenderError{Message: fmt.Sprintf("failed to process subject with Liquid: %v", err)}
-	}
-
-	// Allow override of subject via email options
-	if request.EmailOptions.Subject != nil && *request.EmailOptions.Subject != "" {
-		overrideSubject, err := notifuse_mjml.ProcessLiquidTemplate(
-			*request.EmailOptions.Subject,
-			request.MessageData.Data,
-			"email_subject_override",
-		)
-		if err != nil {
-			s.logger.WithFields(map[string]interface{}{
-				"error":       err.Error(),
-				"message_id":  request.MessageID,
-				"template_id": request.TemplateConfig.TemplateID,
-				"subject":     *request.EmailOptions.Subject,
-			}).Error("Failed to process subject override with Liquid templating")
-			tracing.MarkSpanError(ctx, err)
-			return &domain.TemplateRenderError{Message: fmt.Sprintf("failed to process subject override with Liquid: %v", err)}
-		}
-		s.logger.WithFields(map[string]interface{}{
-			"message_id":       request.MessageID,
-			"default_subject":  subject,
-			"override_subject": overrideSubject,
-		}).Debug("Using subject override")
-		subject = overrideSubject
-	}
-
-	htmlContent := *compiledTemplate.HTML
-
-	now := time.Now().UTC()
-
-	// Convert email options to channel options for storage
-	channelOptions := request.EmailOptions.ToChannelOptions()
-
-	// Create message history record, with what the compiled HTML tracks
-	opensTracked, clicksTracked := domain.TrackedFlagsFromSettings(trackingSettings)
-	messageHistory := &domain.MessageHistory{
-		ID:                          request.MessageID,
-		ExternalID:                  request.ExternalID,
-		ContactEmail:                request.Contact.Email,
-		ContactID:                   request.Contact.IDPointer(),
-		AutomationID:                request.AutomationID,
-		TransactionalNotificationID: request.TransactionalNotificationID,
-		TemplateID:                  request.TemplateConfig.TemplateID,
-		TemplateVersion:             template.Version, // the latest when the email was built: the one sent
-		Channel:                     "email",
-		MessageData:                 request.MessageData,
-		ChannelOptions:              channelOptions,
-		OpensTracked:                opensTracked,
-		ClicksTracked:               clicksTracked,
-		SentAt:                      now,
-		CreatedAt:                   now,
-		UpdatedAt:                   now,
-	}
-
-	// Save to message history. The row is written before the provider call, so that a
-	// concurrent send with the same external_id finds the key taken here and sends nothing.
-	if err := s.messageRepo.Create(ctx, request.WorkspaceID, workspace.Settings.SecretKey, messageHistory); err != nil {
-		var taken *domain.ErrExternalIDTaken
-		if errors.As(err, &taken) {
-			s.logger.WithFields(map[string]interface{}{
-				"message_id":  request.MessageID,
-				"external_id": taken.ExternalID,
-			}).Info("Another message holds this external_id, not sending")
-			return fmt.Errorf("failed to create message history: %w", err)
-		}
-		s.logger.WithFields(map[string]interface{}{
-			"error":      err.Error(),
-			"message_id": request.MessageID,
-		}).Error("Failed to create message history")
-
-		tracing.MarkSpanError(ctx, err)
-		return fmt.Errorf("failed to create message history: %w", err)
-	}
-
-	tracing.AddAttribute(ctx, "message_history.created", true)
-
-	// Send the email using the email service
-	s.logger.WithFields(map[string]interface{}{
-		"to":         request.Contact.Email,
-		"from":       fromEmail,
-		"subject":    subject,
-		"message_id": request.MessageID,
-	}).Debug("Sending email")
-
-	tracing.AddAttribute(ctx, "email.sending", true)
-	if compiledTemplate.TextError != "" {
-		s.logger.WithFields(map[string]interface{}{
-			"message_id":       request.MessageID,
-			"workspace_id":     request.WorkspaceID,
-			"template_id":      template.ID,
-			"template_version": template.Version,
-			"error":            compiledTemplate.TextError,
-		}).Warn("Custom text version could not be used, sending the automatic one")
-	}
-
-	// The template's reply-to applies when the send gives none of its own
-	if request.EmailOptions.ReplyTo == "" && emailContent.ReplyTo != "" {
-		request.EmailOptions.ReplyTo = emailContent.ReplyTo
-	}
-
-	// Create SendEmailProviderRequest
-	providerRequest := domain.SendEmailProviderRequest{
-		WorkspaceID:   request.WorkspaceID,
-		IntegrationID: request.IntegrationID,
-		MessageID:     request.MessageID,
-		FromAddress:   fromEmail,
-		FromName:      fromName,
-		To:            request.Contact.Email,
-		Subject:       subject,
-		Content:       htmlContent,
-		TextContent:   compiledTemplate.CustomText(),
-		Provider:      request.EmailProvider,
-		EmailOptions:  request.EmailOptions,
-		DKIMSnapshot:  workspace.DKIMSnapshot(),
-	}
-
-	err = s.SendEmail(ctx, providerRequest, false)
-
-	if err != nil {
-		// Record the failure with a targeted status write, not a whole-row update.
-		// Create() encrypted message_data on the way in and left this struct
-		// holding the plaintext template data, so writing the row back from it
-		// would store the blob in clear — and would restore every other column
-		// from a copy taken before the send. The queue worker's upsert leaves the
-		// same columns alone on a retry for the same reason.
-		//
-		// The write runs detached from the request: a caller that hung up during the provider
-		// call cancelled ctx, and the row would otherwise keep looking like a send in flight.
-		// The message keeps its external_id: a replay of the key answers this failed message.
-		errorMsg := err.Error()
-		statusCtx, cancelStatus := context.WithTimeout(context.WithoutCancel(ctx), failureStatusWriteTimeout)
-		updateErr := s.messageRepo.SetStatusesIfNotSet(statusCtx, request.WorkspaceID, []domain.MessageEventUpdate{{
-			ID:         request.MessageID,
-			Event:      domain.MessageEventFailed,
-			Timestamp:  now,
-			StatusInfo: &errorMsg,
-		}})
-		cancelStatus()
-		if updateErr != nil {
-			s.logger.WithFields(map[string]interface{}{
-				"error":      updateErr.Error(),
-				"message_id": request.MessageID,
-			}).Error("Failed to update message history with error status")
-
-			tracing.AddAttribute(ctx, "message_history.update_error", updateErr.Error())
-		}
-
-		s.logger.WithFields(map[string]interface{}{
-			"error":      err.Error(),
-			"message_id": request.MessageID,
-			"to":         request.Contact.Email,
-		}).Error("Failed to send email")
-
-		tracing.MarkSpanError(ctx, err)
-		tracing.AddAttribute(ctx, "email.error", err.Error())
-		return fmt.Errorf("failed to send email: %w", err)
-	}
-
-	s.logger.WithFields(map[string]interface{}{
-		"message_id": request.MessageID,
-		"to":         request.Contact.Email,
-	}).Info("Email sent successfully")
-
-	tracing.AddAttribute(ctx, "email.sent", true)
-	return nil
-}
-
-// SetEngagementRecorder supplies the recorder of the data retention engagement clock.
-func (s *EmailService) SetEngagementRecorder(recorder *EngagementRecorder) {
-	s.engagement = recorder
 }

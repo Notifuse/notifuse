@@ -5,8 +5,10 @@ import { ChevronRight } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { Mono, Panel, Pill } from '../layout'
 import { listMessages, type MessageHistory } from '../../services/api/messages_history'
-import { messageStatus, type MessageStatusKey } from '../../lib/messageStatus'
+import { messageStatus } from '../../lib/messageStatus'
+import { MESSAGE_STATUS_LABELS } from '../logs/labels'
 import { LOGS_TAB } from '../logs/logsUrl'
+import { useNotSentReason } from '../logs/useNotSentReason'
 import { LoadError } from './LoadError'
 import { formatFullDateTime, formatSendTime } from './transactionalTime'
 
@@ -34,16 +36,7 @@ export function RecentSends({ workspaceId, notificationId, timezone, canReadMess
     refetchInterval: RECENT_SENDS_REFRESH_MS
   })
 
-  const statusLabel: Record<MessageStatusKey, string> = {
-    failed: t`Failed`,
-    complained: t`Complaint`,
-    bounced: t`Bounced`,
-    unsubscribed: t`Unsubscribed`,
-    clicked: t`Clicked`,
-    opened: t`Opened`,
-    delivered: t`Delivered`,
-    sent: t`Sent`
-  }
+  const notSentReason = useNotSentReason()
 
   const extra = canReadMessages ? (
     <Link
@@ -108,9 +101,9 @@ export function RecentSends({ workspaceId, notificationId, timezone, canReadMess
             width: 120,
             render: (_, message) => {
               const status = messageStatus(message)
-              const pill = <Pill tone={status.tone}>{statusLabel[status.key]}</Pill>
-              const explained = (status.key === 'failed' || status.key === 'bounced') && message.status_info
-              return explained ? <Tooltip title={message.status_info}>{pill}</Tooltip> : pill
+              const pill = <Pill tone={status.tone}>{i18n._(MESSAGE_STATUS_LABELS[status.key])}</Pill>
+              const reason = status.key === 'bounced' ? message.status_info : notSentReason(message)
+              return reason ? <Tooltip title={reason}>{pill}</Tooltip> : pill
             }
           },
           {

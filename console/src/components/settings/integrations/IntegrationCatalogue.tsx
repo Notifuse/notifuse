@@ -3,10 +3,7 @@ import { Modal } from 'antd'
 import { useLingui } from '@lingui/react/macro'
 import type { EmailProviderKind } from '../../../services/api/types'
 import { emailProviders } from '../../integrations/EmailProviders'
-import { Pill } from '../../layout'
 import { IntegrationIcon } from './IntegrationCard'
-import { isDeprecatedEmailProvider, transactionalEmailOnly } from './providerDetails'
-import { DeprecatedPill } from './DeprecatedPill'
 
 /** What the owner picked in the catalogue: the drawer of that email provider. */
 export interface CatalogueSelection {
@@ -19,8 +16,6 @@ interface CatalogueEntry {
   icon: ReactNode
   name: string
   description: string
-  /** Under the description, wrapping: a restriction. */
-  pill?: ReactNode
   selection: CatalogueSelection
 }
 
@@ -30,8 +25,8 @@ export interface IntegrationCatalogueProps {
   onSelect: (selection: CatalogueSelection) => void
 }
 
-// The order of the mockup: the most used first.
-const EMAIL_ORDER: EmailProviderKind[] = ['ses', 'smtp', 'sparkpost', 'postmark', 'mailgun', 'mailjet', 'sendgrid']
+// The most used first.
+const EMAIL_ORDER = ['ses', 'smtp', 'postmark', 'mailgun', 'sendgrid'] as const satisfies readonly EmailProviderKind[]
 
 /**
  * "Add provider" on Settings › Email sending: the email providers. Supabase and Zapier are connected
@@ -40,13 +35,11 @@ const EMAIL_ORDER: EmailProviderKind[] = ['ses', 'smtp', 'sparkpost', 'postmark'
 export function IntegrationCatalogue({ open, onClose, onSelect }: IntegrationCatalogueProps) {
   const { t } = useLingui()
 
-  const emailDescriptions: Record<EmailProviderKind, string> = {
+  const emailDescriptions: Record<(typeof EMAIL_ORDER)[number], string> = {
     ses: t`AWS keys, optional tenant isolation`,
     smtp: t`Any SMTP server, basic or OAuth2 login`,
-    sparkpost: t`API key, US or EU`,
     postmark: t`Server token, message stream`,
     mailgun: t`Domain and API key, US or EU`,
-    mailjet: t`API and secret keys`,
     sendgrid: t`API key`
   }
 
@@ -59,17 +52,6 @@ export function IntegrationCatalogue({ open, onClose, onSelect }: IntegrationCat
         icon: provider.getIcon('', 14),
         name: provider.name,
         description: emailDescriptions[kind],
-        pill:
-          transactionalEmailOnly.includes(kind) || isDeprecatedEmailProvider(kind) ? (
-            <>
-              {transactionalEmailOnly.includes(kind) ? (
-                <Pill tone="neutral" dot={false}>
-                  {t`Transactional only`}
-                </Pill>
-              ) : null}
-              <DeprecatedPill kind={kind} />
-            </>
-          ) : undefined,
         selection: { type: 'email', kind }
       }
     ]
@@ -92,8 +74,6 @@ export function IntegrationCatalogue({ open, onClose, onSelect }: IntegrationCat
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-sm font-medium text-ink">{entry.name}</span>
           <span className="text-xs text-ink-3">{entry.description}</span>
-          {/* Under the text: two pills beside the description squeeze it to one word per line. */}
-          {entry.pill ? <span className="mt-1 flex flex-wrap items-center gap-1.5">{entry.pill}</span> : null}
         </span>
       </button>
     ))

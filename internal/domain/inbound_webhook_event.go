@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -47,9 +48,8 @@ const (
 	// EmailEventComplaint indicates a complaint was filed for the email
 	EmailEventComplaint EmailEventType = "complaint"
 
-	// EmailEventUnsubscribe indicates the recipient unsubscribed through the provider,
-	// as Mailjet's "unsub" event reports. It is recorded as the email's own unsubscribe
-	// link records an opt-out.
+	// EmailEventUnsubscribe indicates the recipient unsubscribed through the provider. No provider
+	// reports it now, but events that earlier versions stored still have it.
 	EmailEventUnsubscribe EmailEventType = "unsubscribe"
 
 	// EmailEventReply indicates the contact replied to an email we sent. Unlike the
@@ -83,12 +83,6 @@ const (
 	// WebhookSourceMailgun indicates webhook from Mailgun
 	WebhookSourceMailgun WebhookSource = "mailgun"
 
-	// WebhookSourceSparkPost indicates webhook from SparkPost
-	WebhookSourceSparkPost WebhookSource = "sparkpost"
-
-	// WebhookSourceMailjet indicates webhook from Mailjet
-	WebhookSourceMailjet WebhookSource = "mailjet"
-
 	// WebhookSourceSMTP indicates webhook from SMTP
 	WebhookSourceSMTP WebhookSource = "smtp"
 
@@ -104,8 +98,6 @@ var WebhookSources = []WebhookSource{
 	WebhookSourceSES,
 	WebhookSourcePostmark,
 	WebhookSourceMailgun,
-	WebhookSourceSparkPost,
-	WebhookSourceMailjet,
 	WebhookSourceSMTP,
 	WebhookSourceSupabase,
 	WebhookSourceSendGrid,
@@ -137,6 +129,11 @@ type InboundWebhookEvent struct {
 	ComplaintFeedbackType string `json:"complaint_feedback_type,omitempty"`
 
 	CreatedAt time.Time `json:"created_at"` // Creation timestamp in the database
+
+	// Undated tells that the provider gave no date: Timestamp is when the event was received.
+	Undated bool `json:"-"`
+	// ProviderMessageID is what the provider calls the email.
+	ProviderMessageID string `json:"-"`
 }
 
 // NewInboundWebhookEvent creates a new inbound webhook event
@@ -313,9 +310,6 @@ type InboundWebhookEventListResult struct {
 
 // InboundWebhookEventServiceInterface defines the interface for inbound webhook event service
 type InboundWebhookEventServiceInterface interface {
-	// ProcessWebhook processes a webhook event from an email provider
-	ProcessWebhook(ctx context.Context, workspaceID, integrationID string, rawPayload []byte) error
-
 	// ProcessInboundReply ingests an inbound reply forwarded by a provider's inbound
 	// parsing feature: it verifies the provider signature, parses + classifies the
 	// message, matches it to a contact/journey, records the event, and exits the
@@ -326,20 +320,17 @@ type InboundWebhookEventServiceInterface interface {
 	ListEvents(ctx context.Context, workspaceID string, params InboundWebhookEventListParams) (*InboundWebhookEventListResult, error)
 }
 
+// WebhookReceiver receives the deliveries of the email providers, for the sending engine.
+type WebhookReceiver interface {
+	// ReceiveWebhook returns ErrSendReturnUnsigned for a delivery that its provider did not sign, and
+	// ErrSendReturnRetry for one to deliver again.
+	ReceiveWebhook(ctx context.Context, workspaceID, integrationID string, header http.Header, body []byte) error
+}
+
 // InboundWebhookEventRepository is the interface for inbound webhook event operations
 type InboundWebhookEventRepository interface {
 	// StoreEvents stores an inbound webhook event in the database
 	StoreEvents(ctx context.Context, workspaceID string, events []*InboundWebhookEvent) error
-
-	// FirstStoredAt returns, for each given event ID already stored, the
-	// created_at of its row: when Notifuse first received the event. IDs with no
-	// row are absent from the map. An empty list runs no query.
-	FirstStoredAt(ctx context.Context, workspaceID string, ids []string) (map[string]time.Time, error)
-
-	// StoreReplyEvent inserts a single inbound reply event, deduplicating on the reply's
-	// Message-ID. Returns inserted=false when an event with the same Message-ID already
-	// exists (a provider retry), so the caller can avoid re-firing side effects.
-	StoreReplyEvent(ctx context.Context, workspaceID string, event *InboundWebhookEvent) (inserted bool, err error)
 
 	// ListEvents retrieves all inbound webhook events for a workspace
 	ListEvents(ctx context.Context, workspaceID string, params InboundWebhookEventListParams) (*InboundWebhookEventListResult, error)
@@ -351,16 +342,4 @@ type InboundWebhookEventRepository interface {
 	// facts about deliverability, not contact data, so the address, the contact id and
 	// the raw payload are cleared and the rows stay.
 	DeleteForContact(ctx context.Context, workspaceID string, scope ErasureScope) error
-
-	// CountConsecutiveSoftBounces returns, for each given recipient email, the
-	// number of emails sent to it with a countable bounce recorded since that
-	// address's last successful delivery (or all-time if it has never been
-	// delivered to); several bounces of one email count once.
-	// Only bounces of emails sent to that address count: an event's message ID
-	// must name a message_history row whose contact_email is the address.
-	// SES message-level rejections (MessageTooLarge, ContentRejected,
-	// AttachmentRejected) and the Postmark reports ClassifyBounce ignores are
-	// excluded.
-	// The returned map only contains entries with a positive count.
-	CountConsecutiveSoftBounces(ctx context.Context, workspaceID string, emails []string) (map[string]int, error)
 }

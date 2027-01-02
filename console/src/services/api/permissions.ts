@@ -99,7 +99,8 @@ export type PermissionType = "read" | "write";
 
 /**
  * The verbs no gate can enforce as the API stands: `llm.read` (`/api/llm.chat` is the only LLM
- * route), `message_history.write` (every message-history method is a read), `webhook_events.write`
+ * route), `message_history.write` (the one message-history
+ * route that is not a read, `messages.relaunch`, sends an email and needs `transactional.write`), `webhook_events.write`
  * (inbound provider callbacks carry no workspace session), and `audit_logs.write` (the log is
  * append-only).
  *
@@ -231,6 +232,10 @@ export const PERMISSION_DESCRIPTORS: Record<
           action: msg`Confirm a contact exists and list everything it is subscribed to (also needs Lists read)`,
         },
         {
+          endpoint: "/api/suppressions.get",
+          action: msg`See whether emails to an address are blocked, and why`,
+        },
+        {
           endpoint: "/api/analytics.query",
           action: msg`Run aggregate queries over the \`contacts\` schema`,
         },
@@ -301,6 +306,10 @@ export const PERMISSION_DESCRIPTORS: Record<
         {
           endpoint: "/api/contactLists.removeContact",
           action: msg`Remove a contact from a list (also needs Lists write)`,
+        },
+        {
+          endpoint: "/api/suppressions.lift",
+          action: msg`Let emails go again to an address that bounced or complained`,
         },
         {
           endpoint: "/api/transactional.send",
@@ -670,6 +679,10 @@ export const PERMISSION_DESCRIPTORS: Record<
           endpoint: "/api/tasks.get",
           action: msg`Read a send task's progress`,
         },
+        {
+          endpoint: "/api/workspaces.sendingStatus",
+          action: msg`See whether each email provider can send, and how much it sent`,
+        },
       ],
     },
     write: {
@@ -773,12 +786,16 @@ export const PERMISSION_DESCRIPTORS: Record<
           action: msg`Send a real test email through a chosen integration and sender; it also needs Templates read, cc or bcc additionally needs Contacts read, and sending it for a list additionally needs Lists read`,
         },
         {
+          endpoint: "/api/messages.relaunch",
+          action: msg`Send a failed email again, to the same recipient and with the same data`,
+        },
+        {
           endpoint: "SMTP bridge (SMTP submission, not an HTTP route)",
           action: msg`Send a transactional notification by SMTP using the key's API email address as the username — the same gate as /api/transactional.send`,
         },
       ],
     },
-    caveat: msg`A send-only key really is send-only, and this is new in 39.0: /api/transactional.send still creates the recipient contact, but without Contacts write it stores nothing beyond the email address, and without Contacts read it refuses cc and bcc outright — the subject line is rendered against each recipient's whole record. The SMTP bridge is a second front door to the same switch, so this is also exactly what the SMTP username can do. Note that the write verb sends real mail from two endpoints, /api/transactional.send and /api/transactional.testTemplate, as well as the SMTP bridge. Testing an email provider (/api/email.testProvider) is owner-only and consults no permission.`,
+    caveat: msg`A send-only key really is send-only, and this is new in 39.0: /api/transactional.send still creates the recipient contact, but without Contacts write it stores nothing beyond the email address, and without Contacts read it refuses cc and bcc outright — the subject line is rendered against each recipient's whole record. The SMTP bridge is a second front door to the same switch, so this is also exactly what the SMTP username can do. Note that the write verb sends real mail from three endpoints, /api/transactional.send, /api/transactional.testTemplate and /api/messages.relaunch, as well as the SMTP bridge. Testing an email provider (/api/email.testProvider) is owner-only and consults no permission.`,
   },
 
   automations: {
@@ -864,11 +881,11 @@ export const PERMISSION_DESCRIPTORS: Record<
         },
         {
           endpoint: "/api/analytics.query",
-          action: msg`Run aggregate queries over the \`message_history\` and \`email_queue\` schemas`,
+          action: msg`Run aggregate queries over the \`message_history\` schema`,
         },
         {
           endpoint: "/api/analytics.schemas",
-          action: msg`See the \`message_history\` and \`email_queue\` schemas listed in the queryable catalogue`,
+          action: msg`See the \`message_history\` schema listed in the queryable catalogue`,
         },
       ],
     },

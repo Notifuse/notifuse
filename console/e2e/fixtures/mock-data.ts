@@ -369,14 +369,12 @@ export const mockBroadcasts = [
     name: 'January Newsletter',
     channel_type: 'email',
     status: 'draft',
+    commercial: true,
+    ab_phase: 'none',
+    audience_total: 0,
     audience: {
       list: 'list-1',
-      segments: [],
-      exclude_unsubscribed: true
-    },
-    schedule: {
-      is_scheduled: false,
-      use_recipient_timezone: false
+      segments: []
     },
     test_settings: {
       enabled: false,
@@ -389,8 +387,6 @@ export const mockBroadcasts = [
       medium: 'email',
       campaign: 'january-newsletter'
     },
-    test_phase_recipient_count: 0,
-    winner_phase_recipient_count: 0,
     created_at: '2024-01-20T00:00:00Z',
     updated_at: '2024-01-20T00:00:00Z'
   },
@@ -399,18 +395,14 @@ export const mockBroadcasts = [
     workspace_id: 'test-workspace',
     name: 'Product Launch',
     channel_type: 'email',
-    status: 'processed',
+    status: 'completed',
+    commercial: true,
+    ab_phase: 'none',
+    scheduled_at: '2024-01-15T10:00:00Z',
+    audience_total: 500,
     audience: {
       list: 'list-2',
-      segments: ['seg-1'],
-      exclude_unsubscribed: true
-    },
-    schedule: {
-      is_scheduled: true,
-      scheduled_date: '2024-01-15',
-      scheduled_time: '10:00',
-      timezone: 'UTC',
-      use_recipient_timezone: false
+      segments: ['seg-1']
     },
     test_settings: {
       enabled: false,
@@ -418,8 +410,6 @@ export const mockBroadcasts = [
       auto_send_winner: false,
       variations: [{ variation_name: 'A', template_id: 'tpl-2' }]
     },
-    test_phase_recipient_count: 0,
-    winner_phase_recipient_count: 500,
     created_at: '2024-01-10T00:00:00Z',
     updated_at: '2024-01-15T10:30:00Z',
     started_at: '2024-01-15T10:00:00Z',
@@ -431,17 +421,13 @@ export const mockBroadcasts = [
     name: 'A/B Test Campaign',
     channel_type: 'email',
     status: 'scheduled',
+    commercial: true,
+    ab_phase: 'none',
+    scheduled_at: '2024-02-01T09:00:00Z',
+    audience_total: 0,
     audience: {
       list: 'list-2',
-      segments: [],
-      exclude_unsubscribed: true
-    },
-    schedule: {
-      is_scheduled: true,
-      scheduled_date: '2024-02-01',
-      scheduled_time: '09:00',
-      timezone: 'UTC',
-      use_recipient_timezone: false
+      segments: []
     },
     test_settings: {
       enabled: true,
@@ -454,8 +440,6 @@ export const mockBroadcasts = [
         { variation_name: 'B', template_id: 'tpl-2' }
       ]
     },
-    test_phase_recipient_count: 0,
-    winner_phase_recipient_count: 0,
     created_at: '2024-01-25T00:00:00Z',
     updated_at: '2024-01-25T00:00:00Z'
   }
@@ -1183,6 +1167,9 @@ export const emptyBroadcastStats = {
   total_bounced: 0,
   total_complained: 0,
   total_failed: 0,
+  total_expired: 0,
+  total_skipped: 0,
+  total_cancelled: 0,
   total_opened: 0,
   total_clicked: 0,
   total_unsubscribed: 0,

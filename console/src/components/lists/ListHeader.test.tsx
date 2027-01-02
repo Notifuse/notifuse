@@ -11,9 +11,7 @@ const state = vi.hoisted(() => ({
   stats: {
     total_active: 80,
     total_pending: 10,
-    total_unsubscribed: 6,
-    total_bounced: 3,
-    total_complained: 1
+    total_unsubscribed: 10
   } as ListStats
 }))
 
@@ -79,20 +77,18 @@ describe('ListHeader', () => {
     state.stats = {
       total_active: 80,
       total_pending: 10,
-      total_unsubscribed: 6,
-      total_bounced: 3,
-      total_complained: 1
+      total_unsubscribed: 10
     }
   })
 
-  it('shows the five statuses, with the share of the total under all but Active', async () => {
+  it('shows the statuses, with the share of the total under all but Active', async () => {
     renderHeader()
     await waitFor(() => expect(within(cell('Active')).getByText('80')).toBeInTheDocument())
     expect(within(cell('Pending')).getByText('10')).toBeInTheDocument()
     expect(within(cell('Pending')).getByText('10.0%')).toBeInTheDocument()
-    expect(within(cell('Unsubscribed')).getByText('6.0%')).toBeInTheDocument()
-    expect(within(cell('Bounced')).getByText('3.0%')).toBeInTheDocument()
-    expect(within(cell('Complained')).getByText('1.0%')).toBeInTheDocument()
+    expect(within(cell('Unsubscribed')).getByText('10.0%')).toBeInTheDocument()
+    // An address that bounced is blocked for every list: no list counts it.
+    expect(screen.queryByText('Bounced')).toBeNull()
     expect(within(cell('Active')).queryByText(/%/)).toBeNull()
   })
 
@@ -100,22 +96,20 @@ describe('ListHeader', () => {
     state.stats = {
       total_active: 0,
       total_pending: 0,
-      total_unsubscribed: 0,
-      total_bounced: 0,
-      total_complained: 0
+      total_unsubscribed: 0
     }
     renderHeader()
     await waitFor(() => expect(within(cell('Unsubscribed')).getByText('—')).toBeInTheDocument())
   })
 
-  it('opens the tab of a status from its KPI, bounced and complained included', async () => {
+  it('opens the tab of a status from its KPI', async () => {
     const { onStatusChange } = renderHeader({ status: 'active' })
     await waitFor(() => expect(within(cell('Active')).getByText('80')).toBeInTheDocument())
     expect(cell('Active')).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(cell('Bounced'))
-    fireEvent.click(cell('Complained'))
-    expect(onStatusChange).toHaveBeenNthCalledWith(1, 'bounced')
-    expect(onStatusChange).toHaveBeenNthCalledWith(2, 'complained')
+    fireEvent.click(cell('Pending'))
+    fireEvent.click(cell('Unsubscribed'))
+    expect(onStatusChange).toHaveBeenNthCalledWith(1, 'pending')
+    expect(onStatusChange).toHaveBeenNthCalledWith(2, 'unsubscribed')
   })
 
   it('names the confirmation template of a double opt-in list, with its pencil', async () => {

@@ -12,6 +12,7 @@ import { ApiError } from '../../services/api/errors'
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
   listMessages: vi.fn(),
+  relaunchMessage: vi.fn(),
   getTemplate: vi.fn(),
   preview: vi.fn(),
   // templates.compile, which the subject-only render calls.
@@ -89,7 +90,8 @@ vi.mock('../../contexts/AuthContext', () => ({
   useWorkspacePermissions: () => ({ permissions: state.permissions, loading: false })
 }))
 vi.mock('../../services/api/messages_history', () => ({
-  listMessages: state.listMessages
+  listMessages: state.listMessages,
+  relaunchMessage: state.relaunchMessage
 }))
 vi.mock('../../services/api/template', () => ({
   templatesApi: { get: state.getTemplate, compile: state.compile }
@@ -413,7 +415,7 @@ describe('MessageDetail', () => {
     expect(value('From')).toHaveTextContent('News <news@acme.io>')
   })
 
-  it('lists the events in time order, without a line for the send', async () => {
+  it('lists the events in time order, the send among them', async () => {
     state.listMessages.mockResolvedValue({
       messages: [
         message({
@@ -428,12 +430,12 @@ describe('MessageDetail', () => {
       has_more: false
     })
     renderDetail()
-    await screen.findByText('Sent by the newsletter November newsletter')
+    await screen.findByText('Created by the newsletter November newsletter')
     await waitFor(() => expect(screen.getByText('Template Welcome · v3')).toBeInTheDocument())
     const order = Array.from(document.querySelectorAll('[data-event]')).map((item) =>
       item.getAttribute('data-event')
     )
-    expect(order).toEqual(['created', 'delivered', 'opened', 'clicked', 'bounced'])
+    expect(order).toEqual(['created', 'sent', 'delivered', 'opened', 'clicked', 'bounced'])
     expect(screen.getByText('First open')).toBeInTheDocument()
     expect(screen.getByText('Mailbox full')).toBeInTheDocument()
     // Another day than the send: the date goes with the time.
@@ -520,7 +522,7 @@ describe('MessageDetail', () => {
       has_more: false
     })
     const { unmount } = renderDetail()
-    await screen.findByText('Sent by the automation Onboarding')
+    await screen.findByText('Created by the automation Onboarding')
     expect(screen.getByRole('link', { name: 'Onboarding' })).toHaveAttribute(
       'href',
       '/console/workspace/ws1/automations?automation=a1'
@@ -532,7 +534,7 @@ describe('MessageDetail', () => {
       has_more: false
     })
     const newsletter = renderDetail()
-    await screen.findByText('Sent by the newsletter November newsletter')
+    await screen.findByText('Created by the newsletter November newsletter')
     expect(screen.getByRole('link', { name: 'November newsletter' })).toHaveAttribute(
       'href',
       '/console/workspace/ws1/broadcasts?broadcast=b1'
@@ -556,7 +558,7 @@ describe('MessageDetail', () => {
     })
     state.permissions = { ...allRead, automations: { read: false, write: false } }
     renderDetail()
-    await screen.findByText('Sent by the automation Onboarding')
+    await screen.findByText('Created by the automation Onboarding')
     expect(screen.queryByRole('link', { name: 'Onboarding' })).toBeNull()
     expect(value('Sent by')).toHaveTextContent('Onboarding')
   })
@@ -708,5 +710,76 @@ describe('MessageDetail', () => {
     expect(screen.getByText('Template data')).toBeInTheDocument()
     expect(screen.getByText(/"name": "Ann"/)).toBeInTheDocument()
     expect(screen.getByText(/"order": 42/)).toBeInTheDocument()
+  })
+})
+
+describe('MessageDetail, an email that did not leave', () => {
+  const failedNow = (overrides: Partial<MessageHistory> = {}) =>
+    message({
+      status: 'failed',
+      cause: 'provider_refused',
+      status_info: '550 no such user',
+      integration_id: 't',
+      sent_at: undefined,
+      failed_at: new Date(Date.now() - 3600_000).toISOString(),
+      ...overrides
+    })
+  const answer = (row: MessageHistory) => state.listMessages.mockResolvedValue({ messages: [row], has_more: false })
+  const sendAgain = () => screen.queryByRole('button', { name: 'Send again' })
+
+  beforeEach(() => {
+    state.permissions = { ...allRead, transactional: { read: true, write: true } }
+    state.settings = {}
+    state.listMessages.mockReset()
+    state.relaunchMessage.mockReset()
+    state.getTemplate.mockResolvedValue({ template: template() })
+    state.preview.mockResolvedValue(compiled)
+    state.compile.mockResolvedValue({ subject: compiled.subject, subject_preview: compiled.subject_preview })
+  })
+
+  it("says why in the provider's own words, and sends it again", async () => {
+    answer(failedNow())
+    state.relaunchMessage.mockResolvedValue({ message_id: 'm1', status: 'pending' })
+    renderDetail()
+    expect(await screen.findByRole('alert')).toHaveTextContent('550 no such user')
+    fireEvent.click(sendAgain()!)
+    expect(await screen.findByText('The email leaves again')).toBeInTheDocument()
+    expect(state.relaunchMessage).toHaveBeenCalledWith('ws1', 'm1')
+    await waitFor(() => expect(state.listMessages.mock.calls.length).toBeGreaterThan(1))
+  })
+
+  it('warns when the first try may have arrived', async () => {
+    answer(failedNow())
+    state.relaunchMessage.mockResolvedValue({ message_id: 'm1', status: 'pending', possible_duplicate: true })
+    renderDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'Send again' }))
+    expect(await screen.findByText('The email leaves again. The first try may have arrived too.')).toBeInTheDocument()
+  })
+
+  it("shows the server's refusal", async () => {
+    answer(failedNow())
+    state.relaunchMessage.mockRejectedValue(new ApiError('This address is blocked', 409))
+    renderDetail()
+    fireEvent.click(await screen.findByRole('button', { name: 'Send again' }))
+    expect(await screen.findByText('This address is blocked')).toBeInTheDocument()
+  })
+
+  it.each<[string, Partial<MessageHistory>]>([
+    ['an email of a broadcast', { broadcast_id: 'b1' }],
+    ['a failure older than a week', { failed_at: '2026-01-01T00:00:00Z' }],
+    ['a skipped email', { status: 'skipped', cause: 'hard_bounce', failed_at: undefined, status_info: undefined }]
+  ])('says why, and offers no new try for %s', async (_case, overrides) => {
+    answer(failedNow(overrides))
+    renderDetail()
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(sendAgain()).toBeNull()
+  })
+
+  it('offers no new try to a member who cannot send transactional emails', async () => {
+    state.permissions = allRead
+    answer(failedNow())
+    renderDetail()
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(sendAgain()).toBeNull()
   })
 })

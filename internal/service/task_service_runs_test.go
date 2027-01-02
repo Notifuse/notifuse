@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/domain/mocks"
 	pkgmocks "github.com/Notifuse/notifuse/pkg/mocks"
 	"github.com/golang/mock/gomock"
@@ -27,9 +26,8 @@ func newRunsTestService(t *testing.T) (*TaskService, *mocks.MockTaskRepository) 
 	return NewTaskService(repo, mocks.NewMockSettingRepository(ctrl), log, nil, "http://localhost:8080"), repo
 }
 
-// Runs started outside the task scheduler ("send now", a cron call) stop with the app and are
-// waited for: cut at the exit instead, a broadcast run could lose the cursor of a batch it had
-// just queued, and the next run would queue that batch again.
+// Runs started outside the task scheduler (a cron call) stop with the app and are
+// waited for: cut at the exit instead, a run could lose where it was.
 func TestTaskService_RunsOutsideTheScheduler(t *testing.T) {
 	t.Run("a run's context is cancelled by the stop, not by its caller", func(t *testing.T) {
 		svc, _ := newRunsTestService(t)
@@ -102,31 +100,5 @@ func TestTaskService_RunsOutsideTheScheduler(t *testing.T) {
 		stop()
 		_, _, ok := svc.BeginRun(context.Background())
 		assert.False(t, ok)
-
-		svc.SetAutoExecuteImmediate(true)
-		svc.RunTaskNow("ws-1", "task-1")
-		assert.True(t, svc.WaitRuns(time.Second))
-	})
-
-	t.Run("a run asked for now is waited for by the stop", func(t *testing.T) {
-		svc, repo := newRunsTestService(t)
-		stopCtx, stop := context.WithCancel(context.Background())
-		svc.SetShutdownContext(stopCtx)
-		svc.SetAutoExecuteImmediate(true)
-		reading := make(chan struct{})
-		repo.EXPECT().Get(gomock.Any(), "ws-1", "task-1").
-			DoAndReturn(func(ctx context.Context, _, _ string) (*domain.Task, error) {
-				close(reading)
-				<-ctx.Done() // the stop cancels the run
-				time.Sleep(50 * time.Millisecond)
-				return nil, ctx.Err()
-			})
-
-		svc.RunTaskNow("ws-1", "task-1")
-		<-reading
-		stop()
-		start := time.Now()
-		assert.True(t, svc.WaitRuns(2*time.Second))
-		assert.GreaterOrEqual(t, time.Since(start), 50*time.Millisecond)
 	})
 }

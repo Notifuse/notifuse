@@ -13,7 +13,7 @@ import (
 
 // The demo's email history reads as sent through Amazon SES: its delivery, bounce and complaint
 // webhooks are the SNS notifications SES posts, which processSESWebhook parses into the same
-// events, and each message carries the timestamps ProcessWebhook would write for them. The
+// events, and each message carries the timestamps the sending engine would write for them. The
 // workspace's integrations are left as they are: the seeded SMTP relay is what the preview
 // instance really sends through.
 
@@ -130,7 +130,7 @@ func demoSESEvent(eventType domain.EmailEventType, integrationID, sender string,
 	return event, nil
 }
 
-// demoSESBounceStatusInfo is the reason ProcessWebhook records on a hard-bounced message.
+// demoSESBounceStatusInfo is the reason the sending engine records on a hard-bounced message.
 func demoSESBounceStatusInfo() string {
 	return fmt.Sprintf("%s %s %s", demoSESBounceType, demoSESBounceSubType, demoSESBounceDiag)
 }

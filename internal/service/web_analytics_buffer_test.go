@@ -459,3 +459,50 @@ func TestWebAnalyticsBufferRecordsEngagementAfterTheProjection(t *testing.T) {
 		buffer.FlushAll(ctx)
 	})
 }
+
+func TestWebAnalyticsBufferStop(t *testing.T) {
+	t.Run("waits for the flush in progress, then writes what arrived meanwhile", func(t *testing.T) {
+		buffer, repo, _ := newBufferForTest(t)
+		allowProjection(repo)
+		add := func(id string) {
+			s, p, g := bufSession(id, 1, 0)
+			buffer.Add("ws1", 0, s, p, g)
+		}
+		add("s1")
+		writing, release := make(chan struct{}), make(chan struct{})
+		var written []string
+		repo.EXPECT().FlushBatch(gomock.Any(), "ws1", gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+			func(_ context.Context, _ string, sessions []*domain.WebSession, _ []*domain.WebPage, _ []*domain.WebGoal) error {
+				if sessions[0].ID == "s1" {
+					close(writing)
+					<-release
+				}
+				for _, session := range sessions {
+					written = append(written, session.ID)
+				}
+				return nil
+			}).Times(2)
+		go buffer.flushDue(context.Background())
+		<-writing
+		add("s2")
+		stopped := make(chan struct{})
+		go func() { buffer.Stop(context.Background()); close(stopped) }()
+		select {
+		case <-stopped:
+			t.Fatal("Stop did not wait for the flush in progress")
+		case <-time.After(50 * time.Millisecond):
+		}
+		close(release)
+		<-stopped
+		assert.Equal(t, []string{"s1", "s2"}, written)
+	})
+	t.Run("not past its deadline", func(t *testing.T) {
+		buffer, _, _ := newBufferForTest(t)
+		buffer.flushTurn <- struct{}{} // a flush that never ends
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		defer cancel()
+		start := time.Now()
+		buffer.Stop(ctx)
+		assert.Less(t, time.Since(start), 2*time.Second)
+	})
+}

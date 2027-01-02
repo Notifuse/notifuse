@@ -144,50 +144,6 @@ func TestSMTPSettingsValidation(t *testing.T) {
 	}
 }
 
-func TestSparkPostSettingsValidation(t *testing.T) {
-	passphrase := "test-passphrase"
-
-	tests := []struct {
-		name      string
-		sparkpost SparkPostSettings
-		wantErr   bool
-		errMsg    string
-	}{
-		{
-			name: "Valid SparkPost settings",
-			sparkpost: SparkPostSettings{
-				APIKey:      "test-api-key",
-				Endpoint:    "https://api.sparkpost.com",
-				SandboxMode: false,
-			},
-			wantErr: false,
-		},
-		{
-			name: "Missing endpoint",
-			sparkpost: SparkPostSettings{
-				APIKey:      "test-api-key",
-				SandboxMode: false,
-			},
-			wantErr: true,
-			errMsg:  "endpoint is required",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := tt.sparkpost.Validate(passphrase)
-			if tt.wantErr {
-				assert.Error(t, err)
-				if tt.errMsg != "" {
-					assert.Contains(t, err.Error(), tt.errMsg)
-				}
-			} else {
-				assert.NoError(t, err)
-			}
-		})
-	}
-}
-
 func TestEmailProviderValidation(t *testing.T) {
 	passphrase := "test-passphrase"
 
@@ -231,21 +187,6 @@ func TestEmailProviderValidation(t *testing.T) {
 					Region:    "us-east-1",
 					AccessKey: "AKIAIOSFODNN7EXAMPLE",
 					SecretKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-				},
-				RateLimitPerMinute: 25,
-			},
-			wantErr: false,
-		},
-		{
-			name: "Valid SparkPost provider",
-			provider: EmailProvider{
-				Kind: EmailProviderKindSparkPost,
-				Senders: []EmailSender{
-					NewEmailSender("default@example.com", "Default Sender"),
-				},
-				SparkPost: &SparkPostSettings{
-					APIKey:   "test-api-key",
-					Endpoint: "https://api.sparkpost.com",
 				},
 				RateLimitPerMinute: 25,
 			},
@@ -338,18 +279,6 @@ func TestEmailProviderValidation(t *testing.T) {
 			wantErr: true,
 			errMsg:  "SES settings required",
 		},
-		{
-			name: "SparkPost provider with nil SparkPost settings",
-			provider: EmailProvider{
-				Kind:               EmailProviderKindSparkPost,
-				RateLimitPerMinute: 25,
-				Senders: []EmailSender{
-					NewEmailSender("default@example.com", "Default Sender"),
-				},
-			},
-			wantErr: true,
-			errMsg:  "SparkPost settings required",
-		},
 	}
 
 	for _, tt := range tests {
@@ -410,27 +339,6 @@ func TestEncryptionDecryption(t *testing.T) {
 		err = ses.DecryptSecretKey(passphrase)
 		require.NoError(t, err)
 		assert.Equal(t, originalSecretKey, ses.SecretKey)
-	})
-
-	t.Run("SparkPost API key encryption/decryption", func(t *testing.T) {
-		originalAPIKey := "test-api-key"
-		sparkpost := SparkPostSettings{
-			APIKey: originalAPIKey,
-		}
-
-		// Encrypt
-		err := sparkpost.EncryptAPIKey(passphrase)
-		require.NoError(t, err)
-		assert.NotEmpty(t, sparkpost.EncryptedAPIKey)
-		assert.NotEqual(t, originalAPIKey, sparkpost.EncryptedAPIKey)
-
-		// Clear API key
-		sparkpost.APIKey = ""
-
-		// Decrypt
-		err = sparkpost.DecryptAPIKey(passphrase)
-		require.NoError(t, err)
-		assert.Equal(t, originalAPIKey, sparkpost.APIKey)
 	})
 }
 
@@ -553,26 +461,6 @@ func TestEmailProviderEncryptDecryptSecretKeys(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "test-secret-key", provider.SES.SecretKey)
 	})
-
-	t.Run("SparkPost provider secret keys", func(t *testing.T) {
-		provider := EmailProvider{
-			Kind: EmailProviderKindSparkPost,
-			SparkPost: &SparkPostSettings{
-				APIKey: "test-api-key",
-			},
-		}
-
-		// Encrypt all secret keys
-		err := provider.EncryptSecretKeys(passphrase)
-		require.NoError(t, err)
-		assert.Empty(t, provider.SparkPost.APIKey)
-		assert.NotEmpty(t, provider.SparkPost.EncryptedAPIKey)
-
-		// Decrypt all secret keys
-		err = provider.DecryptSecretKeys(passphrase)
-		require.NoError(t, err)
-		assert.Equal(t, "test-api-key", provider.SparkPost.APIKey)
-	})
 }
 
 func TestMailgunSettings_Validate(t *testing.T) {
@@ -670,131 +558,6 @@ func TestEmailProvider_ValidateWithMailgun(t *testing.T) {
 	assert.NoError(t, err)
 	assert.NotEmpty(t, provider.Mailgun.EncryptedAPIKey)
 	assert.Empty(t, provider.Mailgun.APIKey) // API key should be cleared after encryption
-}
-
-func TestMailjetSettings_Validate(t *testing.T) {
-	tests := []struct {
-		name          string
-		settings      MailjetSettings
-		passphrase    string
-		expectedError bool
-	}{
-		{
-			name: "valid settings with API key and Secret key",
-			settings: MailjetSettings{
-				APIKey:      "test-api-key",
-				SecretKey:   "test-secret-key",
-				SandboxMode: true,
-			},
-			passphrase:    "test-passphrase",
-			expectedError: false,
-		},
-		{
-			name: "valid settings with empty API key",
-			settings: MailjetSettings{
-				SandboxMode: true,
-			},
-			passphrase:    "test-passphrase",
-			expectedError: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := tt.settings.Validate(tt.passphrase)
-			if tt.expectedError {
-				assert.Error(t, err)
-			} else {
-				assert.NoError(t, err)
-			}
-
-			// If API key was provided, it should be encrypted
-			if tt.settings.APIKey != "" {
-				assert.NotEmpty(t, tt.settings.EncryptedAPIKey)
-				assert.Empty(t, tt.settings.APIKey)
-			}
-
-			// If Secret key was provided, it should be encrypted
-			if tt.settings.SecretKey != "" {
-				assert.NotEmpty(t, tt.settings.EncryptedSecretKey)
-				assert.Empty(t, tt.settings.SecretKey)
-			}
-		})
-	}
-}
-
-func TestMailjetSettings_EncryptDecryptAPIKey(t *testing.T) {
-	// Setup
-	settings := MailjetSettings{
-		APIKey: "test-api-key",
-	}
-	passphrase := "test-passphrase"
-
-	// Test encryption
-	err := settings.EncryptAPIKey(passphrase)
-	assert.NoError(t, err)
-	assert.NotEmpty(t, settings.EncryptedAPIKey)
-	assert.NotEqual(t, "test-api-key", settings.EncryptedAPIKey)
-
-	// Clear the API key and test decryption
-	settings.APIKey = ""
-	err = settings.DecryptAPIKey(passphrase)
-	assert.NoError(t, err)
-	assert.Equal(t, "test-api-key", settings.APIKey)
-}
-
-func TestMailjetSettings_EncryptDecryptSecretKey(t *testing.T) {
-	// Setup
-	settings := MailjetSettings{
-		SecretKey: "test-secret-key",
-	}
-	passphrase := "test-passphrase"
-
-	// Test encryption
-	err := settings.EncryptSecretKey(passphrase)
-	assert.NoError(t, err)
-	assert.NotEmpty(t, settings.EncryptedSecretKey)
-	assert.NotEqual(t, "test-secret-key", settings.EncryptedSecretKey)
-
-	// Clear the Secret key and test decryption
-	settings.SecretKey = ""
-	err = settings.DecryptSecretKey(passphrase)
-	assert.NoError(t, err)
-	assert.Equal(t, "test-secret-key", settings.SecretKey)
-}
-
-func TestEmailProvider_ValidateWithMailjet(t *testing.T) {
-	// Valid provider with Mailjet
-	provider := EmailProvider{
-		Kind:               EmailProviderKindMailjet,
-		RateLimitPerMinute: 25,
-		Senders: []EmailSender{
-			NewEmailSender("from@example.com", "Test Sender"),
-		},
-		Mailjet: &MailjetSettings{
-			APIKey:      "test-api-key",
-			SecretKey:   "test-secret-key",
-			SandboxMode: true,
-		},
-	}
-
-	// Should validate without error
-	err := provider.Validate("test-passphrase")
-	assert.NoError(t, err)
-
-	// Provider with missing Mailjet settings
-	invalidProvider := EmailProvider{
-		Kind:               EmailProviderKindMailjet,
-		RateLimitPerMinute: 25,
-		Senders: []EmailSender{
-			NewEmailSender("from@example.com", "Test Sender"),
-		},
-	}
-
-	// Should fail validation
-	err = invalidProvider.Validate("test-passphrase")
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "mailjet settings required")
 }
 
 func TestPostmarkSettings_Validate(t *testing.T) {
@@ -908,31 +671,6 @@ func TestEmailProviderEncryptDecryptSecretKeys_AllProviders(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "test-api-key", provider.Mailgun.APIKey)
 	})
-
-	// Test Mailjet provider with both keys
-	t.Run("Mailjet provider both secret keys", func(t *testing.T) {
-		provider := EmailProvider{
-			Kind: EmailProviderKindMailjet,
-			Mailjet: &MailjetSettings{
-				APIKey:    "test-api-key",
-				SecretKey: "test-secret-key",
-			},
-		}
-
-		// Encrypt all secret keys
-		err := provider.EncryptSecretKeys(passphrase)
-		require.NoError(t, err)
-		assert.Empty(t, provider.Mailjet.APIKey)
-		assert.Empty(t, provider.Mailjet.SecretKey)
-		assert.NotEmpty(t, provider.Mailjet.EncryptedAPIKey)
-		assert.NotEmpty(t, provider.Mailjet.EncryptedSecretKey)
-
-		// Decrypt all secret keys
-		err = provider.DecryptSecretKeys(passphrase)
-		require.NoError(t, err)
-		assert.Equal(t, "test-api-key", provider.Mailjet.APIKey)
-		assert.Equal(t, "test-secret-key", provider.Mailjet.SecretKey)
-	})
 }
 
 func TestEmailProvider_ValidateWithPostmark(t *testing.T) {
@@ -1032,21 +770,6 @@ func TestDecryptionErrors(t *testing.T) {
 		assert.Contains(t, err.Error(), "failed to decrypt OAuth2 refresh token")
 	})
 
-	// SparkPost decryption error
-	t.Run("SparkPost decryption error", func(t *testing.T) {
-		provider := EmailProvider{
-			Kind: EmailProviderKindSparkPost,
-			SparkPost: &SparkPostSettings{
-				// Set invalid encrypted data
-				EncryptedAPIKey: "invalid-encrypted-data",
-			},
-		}
-
-		err := provider.DecryptSecretKeys("any-passphrase")
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "failed to decrypt SparkPost API key")
-	})
-
 	// Postmark decryption error
 	t.Run("Postmark decryption error", func(t *testing.T) {
 		provider := EmailProvider{
@@ -1076,35 +799,6 @@ func TestDecryptionErrors(t *testing.T) {
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to decrypt Mailgun API key")
 	})
-
-	// Mailjet decryption errors
-	t.Run("Mailjet API key decryption error", func(t *testing.T) {
-		provider := EmailProvider{
-			Kind: EmailProviderKindMailjet,
-			Mailjet: &MailjetSettings{
-				// Set invalid encrypted data
-				EncryptedAPIKey: "invalid-encrypted-data",
-			},
-		}
-
-		err := provider.DecryptSecretKeys("any-passphrase")
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "failed to decrypt Mailjet API key")
-	})
-
-	t.Run("Mailjet Secret key decryption error", func(t *testing.T) {
-		provider := EmailProvider{
-			Kind: EmailProviderKindMailjet,
-			Mailjet: &MailjetSettings{
-				// Set invalid encrypted data for secret key only
-				EncryptedSecretKey: "invalid-encrypted-data",
-			},
-		}
-
-		err := provider.DecryptSecretKeys("any-passphrase")
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "failed to decrypt Mailjet Secret key")
-	})
 }
 
 // Add more validations for edge cases and missing settings
@@ -1129,10 +823,6 @@ func TestEmailProvider_AdditionalValidation(t *testing.T) {
 				Region:    "us-east-1",
 				AccessKey: "test-access-key",
 				SecretKey: "test-secret-key",
-			},
-			SparkPost: &SparkPostSettings{
-				APIKey:   "test-api-key",
-				Endpoint: "https://api.sparkpost.com",
 			},
 		}
 
@@ -1230,93 +920,20 @@ func TestEncryptDecrypt_PassphraseEdgeCases(t *testing.T) {
 		correctPassphrase := "correct-passphrase"
 		wrongPassphrase := "wrong-passphrase"
 
-		sparkpost := SparkPostSettings{
-			APIKey: "test-api-key",
+		postmark := PostmarkSettings{
+			ServerToken: "test-server-token",
 		}
 
-		err := sparkpost.EncryptAPIKey(correctPassphrase)
+		err := postmark.EncryptServerToken(correctPassphrase)
 		assert.NoError(t, err)
-		assert.NotEmpty(t, sparkpost.EncryptedAPIKey)
+		assert.NotEmpty(t, postmark.EncryptedServerToken)
 
 		// Now try to decrypt with the wrong passphrase
-		sparkpost.APIKey = ""
-		err = sparkpost.DecryptAPIKey(wrongPassphrase)
+		postmark.ServerToken = ""
+		err = postmark.DecryptServerToken(wrongPassphrase)
 		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "failed to decrypt SparkPost API key")
+		assert.Contains(t, err.Error(), "failed to decrypt Postmark server token")
 	})
-}
-
-func TestMailjetSettings_EmptyEncryptedValues(t *testing.T) {
-	passphrase := "test-passphrase"
-
-	t.Run("Empty encrypted API key", func(t *testing.T) {
-		settings := MailjetSettings{
-			EncryptedAPIKey: "",
-		}
-
-		// Decrypting an empty encrypted value should fail
-		err := settings.DecryptAPIKey(passphrase)
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "DecryptFromHexString empty string")
-	})
-
-	t.Run("Empty encrypted Secret key", func(t *testing.T) {
-		settings := MailjetSettings{
-			EncryptedSecretKey: "",
-		}
-
-		// Decrypting an empty encrypted value should fail
-		err := settings.DecryptSecretKey(passphrase)
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "DecryptFromHexString empty string")
-	})
-}
-
-func TestMailjetSettings_MultiKeyEncryptionWithSamePassphrase(t *testing.T) {
-	passphrase := "test-passphrase"
-	settings := MailjetSettings{
-		APIKey:      "test-api-key",
-		SecretKey:   "test-secret-key",
-		SandboxMode: true,
-	}
-
-	// Encrypt both keys
-	err := settings.EncryptAPIKey(passphrase)
-	assert.NoError(t, err)
-	assert.NotEmpty(t, settings.EncryptedAPIKey)
-
-	err = settings.EncryptSecretKey(passphrase)
-	assert.NoError(t, err)
-	assert.NotEmpty(t, settings.EncryptedSecretKey)
-
-	// Save encrypted values
-	apiKeyEncrypted := settings.EncryptedAPIKey
-	secretKeyEncrypted := settings.EncryptedSecretKey
-
-	// Clear keys
-	settings.APIKey = ""
-	settings.SecretKey = ""
-
-	// Decrypt with same passphrase
-	err = settings.DecryptAPIKey(passphrase)
-	assert.NoError(t, err)
-	assert.Equal(t, "test-api-key", settings.APIKey)
-
-	err = settings.DecryptSecretKey(passphrase)
-	assert.NoError(t, err)
-	assert.Equal(t, "test-secret-key", settings.SecretKey)
-
-	// Now try with a wrong passphrase
-	settings.EncryptedAPIKey = apiKeyEncrypted
-	settings.EncryptedSecretKey = secretKeyEncrypted
-	settings.APIKey = ""
-	settings.SecretKey = ""
-
-	err = settings.DecryptAPIKey("wrong-passphrase")
-	assert.Error(t, err)
-
-	err = settings.DecryptSecretKey("wrong-passphrase")
-	assert.Error(t, err)
 }
 
 func TestEmailProvider_GetSender_Behavior(t *testing.T) {
@@ -1797,27 +1414,6 @@ func TestEmailOptions_ToChannelOptions(t *testing.T) {
 		assert.Equal(t, 1, len(channelOptions.BCC))
 		assert.Empty(t, channelOptions.ReplyTo)
 	})
-}
-
-func TestEmailProviderKind_IsTransactionalOnly(t *testing.T) {
-	testCases := []struct {
-		kind     EmailProviderKind
-		expected bool
-	}{
-		{EmailProviderKindMailjet, true},
-		{EmailProviderKindSMTP, false},
-		{EmailProviderKindSES, false},
-		{EmailProviderKindSparkPost, false},
-		{EmailProviderKindPostmark, false},
-		{EmailProviderKindMailgun, false},
-		{EmailProviderKindSendGrid, false},
-	}
-
-	for _, tc := range testCases {
-		t.Run(string(tc.kind), func(t *testing.T) {
-			assert.Equal(t, tc.expected, tc.kind.IsTransactionalOnly())
-		})
-	}
 }
 
 func TestEmailProvider_ResolveSender(t *testing.T) {

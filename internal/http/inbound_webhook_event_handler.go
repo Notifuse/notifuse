@@ -18,9 +18,8 @@ import (
 const maxInboundReplyBytes = 25 << 20
 
 // maxEmailWebhookBodyBytes caps a provider event webhook body. The largest
-// deliveries are batches: SendGrid posts once its batch reaches 768 KB, SNS
-// (SES) caps a message to an HTTP endpoint at 256 KiB, and SparkPost and
-// Mailjet publish no limit but send events of 1-2 KB in batches of hundreds.
+// deliveries are batches: SendGrid posts once its batch reaches 768 KB, and SNS
+// (SES) caps a message to an HTTP endpoint at 256 KiB.
 const maxEmailWebhookBodyBytes = 10 << 20
 
 // InboundWebhookEventHandler handles HTTP requests for inbound webhook events
@@ -30,12 +29,21 @@ type InboundWebhookEventHandler struct {
 	getJWTSecret    func() ([]byte, error)
 	rateLimiter     *ratelimiter.RateLimiter
 	bodyReadTimeout time.Duration
+	// receiver gives the events of the email providers to the sending engine.
+	receiver domain.WebhookReceiver
 }
 
+// The policies of the webhook route with the sending engine.
+const (
+	WebhookIPRateLimitNamespace        = "webhook:ip"
+	WebhookWorkspaceRateLimitNamespace = "webhook:workspace"
+)
+
 // NewInboundWebhookEventHandler creates a new inbound webhook event handler
-func NewInboundWebhookEventHandler(service domain.InboundWebhookEventServiceInterface, getJWTSecret func() ([]byte, error), rateLimiter *ratelimiter.RateLimiter, logger logger.Logger) *InboundWebhookEventHandler {
+func NewInboundWebhookEventHandler(service domain.InboundWebhookEventServiceInterface, receiver domain.WebhookReceiver, getJWTSecret func() ([]byte, error), rateLimiter *ratelimiter.RateLimiter, logger logger.Logger) *InboundWebhookEventHandler {
 	return &InboundWebhookEventHandler{
 		service:         service,
+		receiver:        receiver,
 		logger:          logger,
 		getJWTSecret:    getJWTSecret,
 		rateLimiter:     rateLimiter,
@@ -145,6 +153,10 @@ func (h *InboundWebhookEventHandler) handleIncomingReply(w http.ResponseWriter, 
 			WriteJSONError(w, "Unknown workspace or integration", http.StatusNotFound)
 		case errors.Is(err, domain.ErrInboundProviderUnsupported):
 			WriteJSONError(w, "Provider does not support inbound replies", http.StatusBadRequest)
+		case errors.Is(err, domain.ErrSendReturnUnsigned), errors.Is(err, domain.ErrSendReturnTokenReused):
+			WriteJSONError(w, "Invalid signature", http.StatusUnauthorized)
+		case errors.Is(err, domain.ErrSendReturnRetry):
+			WriteJSONError(w, "Try again later", http.StatusServiceUnavailable)
 		default:
 			WriteJSONError(w, "Failed to process inbound reply", http.StatusInternalServerError)
 		}
@@ -182,6 +194,15 @@ func (h *InboundWebhookEventHandler) handleIncomingWebhook(w http.ResponseWriter
 		return
 	}
 
+	// Before the body is read: a flood costs nothing more.
+	if h.rateLimiter != nil &&
+		(!h.rateLimiter.Allow(WebhookIPRateLimitNamespace, getClientIP(r)) || !h.rateLimiter.Allow(WebhookWorkspaceRateLimitNamespace, workspaceID)) {
+		w.Header().Set("Retry-After", "1")
+		w.Header().Set("Connection", "close")
+		WriteJSONError(w, "Too many requests", http.StatusTooManyRequests)
+		return
+	}
+
 	// Log the incoming webhook
 	h.logger.WithField("provider", provider).
 		WithField("workspace_id", workspaceID).
@@ -197,8 +218,7 @@ func (h *InboundWebhookEventHandler) handleIncomingWebhook(w http.ResponseWriter
 	}
 
 	// Process the webhook event
-	err = h.service.ProcessWebhook(r.Context(), workspaceID, integrationID, body)
-	if err != nil {
+	if err = h.receiver.ReceiveWebhook(r.Context(), workspaceID, integrationID, r.Header, body); err != nil {
 		// The status tells the provider whether to send the event again: a 4xx for a request
 		// that will never succeed, a 500 for a failure on our side, which it retries.
 		entry := h.logger.WithField("error", err.Error()).
@@ -216,6 +236,12 @@ func (h *InboundWebhookEventHandler) handleIncomingWebhook(w http.ResponseWriter
 		case errors.Is(err, domain.ErrWebhookPayloadInvalid):
 			entry.Warn("Webhook payload refused")
 			WriteJSONError(w, "Invalid webhook payload", http.StatusBadRequest)
+		case errors.Is(err, domain.ErrSendReturnUnsigned), errors.Is(err, domain.ErrSendReturnTokenReused):
+			entry.Warn("Webhook with an invalid signature")
+			WriteJSONError(w, "Invalid signature", http.StatusUnauthorized)
+		case errors.Is(err, domain.ErrSendReturnRetry):
+			entry.Warn("Webhook to be delivered again")
+			WriteJSONError(w, "Try again later", http.StatusServiceUnavailable)
 		default:
 			entry.Error("Failed to process webhook")
 			WriteJSONError(w, "Failed to process webhook", http.StatusInternalServerError)

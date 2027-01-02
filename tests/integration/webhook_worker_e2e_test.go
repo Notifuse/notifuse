@@ -65,6 +65,8 @@ import (
 //     well inside the read limit, so it is consumed either way. Proving it needs
 //     a receiver answering past the limit and an assertion counting the TCP
 //     connections N deliveries opened, which belongs beside the HTTP client.
+//
+// Requirements: SEND-137.
 func TestWebhookWorkerEndToEnd(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()

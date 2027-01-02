@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -528,17 +529,17 @@ func (s *PostmarkService) filterPostmarkWebhooks(
 func (s *PostmarkService) SendEmail(ctx context.Context, request domain.SendEmailProviderRequest) error {
 	// Validate the request
 	if err := request.Validate(); err != nil {
-		return fmt.Errorf("invalid request: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("invalid request: %w", err))
 	}
 
 	if request.Provider.Postmark == nil {
-		return fmt.Errorf("postmark provider is not configured")
+		return refusedAttempt(domain.RefusalTargetAccount, fmt.Errorf("postmark provider is not configured"))
 	}
 
 	// Make sure we have a server token
 	if request.Provider.Postmark.ServerToken == "" {
 		s.logger.Error("Postmark server token is empty")
-		return fmt.Errorf("postmark server token is required")
+		return refusedAttempt(domain.RefusalTargetAccount, fmt.Errorf("postmark server token is required"))
 	}
 
 	// Prepare the API endpoint
@@ -613,7 +614,7 @@ func (s *PostmarkService) SendEmail(ctx context.Context, request domain.SendEmai
 		for i, att := range request.EmailOptions.Attachments {
 			content, err := att.DecodeContent()
 			if err != nil {
-				return fmt.Errorf("attachment %d: failed to decode content: %w", i, err)
+				return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("attachment %d: failed to decode content: %w", i, err))
 			}
 
 			contentType := att.ContentType
@@ -647,13 +648,13 @@ func (s *PostmarkService) SendEmail(ctx context.Context, request domain.SendEmai
 	// Convert to JSON
 	jsonBody, err := json.Marshal(requestBody)
 	if err != nil {
-		return fmt.Errorf("failed to marshal Postmark request: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to marshal Postmark request: %w", err))
 	}
 
 	// Create HTTP request
 	req, err := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewBuffer(jsonBody))
 	if err != nil {
-		return fmt.Errorf("failed to create Postmark request: %w", err)
+		return refusedAttempt(domain.RefusalTargetAccount, fmt.Errorf("failed to create Postmark request: %w", err))
 	}
 
 	// Add headers
@@ -662,22 +663,67 @@ func (s *PostmarkService) SendEmail(ctx context.Context, request domain.SendEmai
 	req.Header.Set("X-Postmark-Server-Token", request.Provider.Postmark.ServerToken)
 
 	// Use the injected HTTP client
-	resp, err := s.httpClient.Do(req)
+	resp, sent, err := callEmailAPI(s.httpClient, req, request.ExactOutcome)
 	if err != nil {
-		return fmt.Errorf("failed to send request to Postmark API: %w", err)
+		return sent.failure(fmt.Errorf("failed to send request to Postmark API: %w", err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	// Read the response body
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return fmt.Errorf("failed to read Postmark API response: %w", err)
+	answer := readHTTPAnswer(resp)
+	attempt := readPostmarkAnswer(answer, request)
+	switch {
+	case answer.readErr != nil:
+		return answer.result(request.ExactOutcome, attempt, fmt.Errorf("failed to read Postmark API response: %w", answer.readErr))
+	case answer.status >= 400 || attempt.Phase == domain.AttemptPhaseRefused && request.ExactOutcome:
+		return answer.result(request.ExactOutcome, attempt, fmt.Errorf("postmark API error (%d): %s", answer.status, string(answer.body)))
+	case request.ExactOutcome:
+		return answer.result(true, attempt, answer.successError(attempt))
 	}
-
-	// Check response status
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("postmark API error (%d): %s", resp.StatusCode, string(body))
-	}
-
 	return nil
+}
+
+// postmarkFieldPattern finds the address field a validation message is about.
+var postmarkFieldPattern = regexp.MustCompile(`['"](From|To)['"]|\b(From|To) address\b`)
+
+// readPostmarkAnswer reads what Postmark says of an email.
+func readPostmarkAnswer(answer httpAnswer, request domain.SendEmailProviderRequest) domain.SendAttemptError {
+	var body struct {
+		ErrorCode int    `json:"ErrorCode"`
+		Message   string `json:"Message"`
+	}
+	whole := answer.decode(&body)
+	switch {
+	case answer.lost():
+		return answer.byStatus()
+	case answer.status == http.StatusOK && !whole:
+		return domain.SendAttemptError{Phase: domain.AttemptPhaseNoAnswer}
+	case answer.status == http.StatusOK && body.ErrorCode == 0:
+		return domain.SendAttemptError{Phase: domain.AttemptPhaseAccepted}
+	}
+	switch body.ErrorCode {
+	case 10, 400, 401, 405, 412, 413, 422, 1235, 1236, 1480:
+		// 405 is an account without credits, which do not come back by themselves.
+		return refusal(domain.RefusalTargetAccount)
+	case 406:
+		recipient := namedRecipient(request, body.Message)
+		if recipient == "" {
+			recipient = soleRecipient(request)
+		}
+		return recipientRefusal(recipient)
+	case 300:
+		if field := postmarkFieldPattern.FindStringSubmatch(body.Message); field != nil {
+			if field[1]+field[2] == "From" {
+				return refusal(domain.RefusalTargetAccount)
+			}
+			return recipientRefusal(request.To)
+		}
+		return refusal(domain.RefusalTargetContent)
+	case 11:
+		// Several errors at once.
+		return refusal(domain.RefusalTargetUnknown)
+	}
+	if answer.status == http.StatusOK {
+		return refusal(domain.RefusalTargetUnknown)
+	}
+	return answer.byStatus()
 }

@@ -46,9 +46,9 @@ func TestHandleEstimateAudience(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), "audience.list is required")
 	})
 
-	t.Run("success: the decoded audience, exclude_unsubscribed defaulted, and the count", func(t *testing.T) {
+	t.Run("success: the decoded audience, commercial when nothing is said, and the count", func(t *testing.T) {
 		rec := serve(t, http.MethodPost, `{"workspace_id":"ws","audience":{"list":"l1","segments":["s1"]}}`, func(m *mocks.MockBroadcastService) {
-			m.EXPECT().EstimateAudience(gomock.Any(), "ws", domain.AudienceSettings{List: "l1", Segments: []string{"s1"}, ExcludeUnsubscribed: true}).Return(2214, nil)
+			m.EXPECT().EstimateAudience(gomock.Any(), "ws", domain.AudienceSettings{List: "l1", Segments: []string{"s1"}}, true).Return(2214, nil)
 		})
 		require.Equal(t, http.StatusOK, rec.Code)
 		assert.JSONEq(t, `{"count":2214}`, rec.Body.String())
@@ -56,7 +56,7 @@ func TestHandleEstimateAudience(t *testing.T) {
 
 	t.Run("a permission error is a 403", func(t *testing.T) {
 		rec := serve(t, http.MethodPost, `{"workspace_id":"ws","audience":{"list":"l1"}}`, func(m *mocks.MockBroadcastService) {
-			m.EXPECT().EstimateAudience(gomock.Any(), "ws", gomock.Any()).
+			m.EXPECT().EstimateAudience(gomock.Any(), "ws", gomock.Any(), true).
 				Return(0, domain.NewPermissionError(domain.PermissionResourceLists, domain.PermissionTypeRead, "Insufficient permissions"))
 		})
 		assert.Equal(t, http.StatusForbidden, rec.Code)
@@ -64,7 +64,7 @@ func TestHandleEstimateAudience(t *testing.T) {
 
 	t.Run("a service error is a 500", func(t *testing.T) {
 		rec := serve(t, http.MethodPost, `{"workspace_id":"ws","audience":{"list":"l1"}}`, func(m *mocks.MockBroadcastService) {
-			m.EXPECT().EstimateAudience(gomock.Any(), "ws", gomock.Any()).Return(0, errors.New("db down"))
+			m.EXPECT().EstimateAudience(gomock.Any(), "ws", gomock.Any(), true).Return(0, errors.New("db down"))
 		})
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 		assert.NotContains(t, rec.Body.String(), "db down")

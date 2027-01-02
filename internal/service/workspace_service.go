@@ -48,6 +48,7 @@ type WorkspaceService struct {
 	// turnstileSecrets asks Cloudflare whether it knows a Turnstile secret key before the
 	// key protects sign-ups. Nil means no check.
 	turnstileSecrets turnstileSecretChecker
+	sendingWorkHints sendingWorkHints
 }
 
 // blogCacheClearer empties the cache of rendered blog pages. *BlogService is the production one.
@@ -575,6 +576,64 @@ func preserveFileManagerSecret(updated *domain.FileManagerSettings, stored domai
 	return nil
 }
 
+// sameURL compares two optional URLs.
+func sameURL(a, b *string) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+
+// checkCustomDomain refuses a new custom endpoint whose domain is taken, or does not point here.
+func (s *WorkspaceService) checkCustomDomain(ctx context.Context, user *domain.User, id string, current, requested *string) error {
+	if requested == nil || *requested == "" || sameURL(current, requested) {
+		return nil
+	}
+	// A domain belongs to one workspace: another workspace that saved it could show
+	// its own pages and emails under this one's brand. Workspaces that shared one
+	// before the rule may still edit its URL, as long as the host stays the same.
+	// A host that cannot be read would pass the uniqueness check unseen.
+	newHost := trackingtoken.HostOf(*requested)
+	if newHost == "" {
+		return domain.ValidationError{Message: "the custom endpoint URL has no valid domain"}
+	}
+	previousHost := ""
+	if current != nil {
+		previousHost = trackingtoken.HostOf(*current)
+	}
+	if !trackingtoken.SameHostname(previousHost, newHost) {
+		if err := s.ensureMayUseInstanceHost(ctx, user, newHost); err != nil {
+			return err
+		}
+		if err := s.ensureCustomDomainIsFree(ctx, id, *requested); err != nil {
+			return err
+		}
+	}
+
+	// Verify DNS ownership
+	if err := s.dnsVerificationService.VerifyDomainOwnership(ctx, *requested); err != nil {
+		s.logger.
+			WithField("workspace_id", id).
+			WithField("domain", *requested).
+			WithField("error", err.Error()).
+			Warn("DNS verification failed")
+
+		// In production, fail the request; in non-production, just log and continue
+		if s.config.IsProduction() {
+			// Return the validation error as-is without wrapping
+			return err
+		}
+
+		s.logger.
+			WithField("workspace_id", id).
+			WithField("domain", *requested).
+			Info("DNS verification failed but continuing in non-production environment")
+	} else {
+		s.logger.
+			WithField("workspace_id", id).
+			WithField("domain", *requested).
+			Info("DNS verification successful")
+	}
+	return nil
+}
+
 // UpdateWorkspace updates a workspace if the user is an owner
 func (s *WorkspaceService) UpdateWorkspace(ctx context.Context, id string, name string, settings domain.WorkspaceSettings) (*domain.Workspace, error) {
 	// Check if user can access this workspace and is an owner. Platform admins (ROOT_EMAIL)
@@ -592,160 +651,108 @@ func (s *WorkspaceService) UpdateWorkspace(ctx context.Context, id string, name 
 		return nil, &domain.ErrUnauthorized{Message: "user is not an owner of the workspace"}
 	}
 
-	// Get the existing workspace to preserve integrations and other fields
-	existingWorkspace, err := s.repo.GetByID(ctx, id)
+	stored, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		s.logger.WithField("workspace_id", id).WithField("error", err.Error()).Error("Failed to get existing workspace")
 		return nil, err
 	}
-
-	// Every field the assignment list below copies has a meaningful zero, so an
-	// absent key and a deliberate blank arrive identical unless the decode said
-	// which was which. Restore the stored value for each setting the body never
-	// named, before anything reads settings.
-	// Snapshot for the audit row before anything is overwritten. The struct copy
-	// keeps the old values because the assignments below replace fields rather
-	// than mutating them in place.
-	auditBeforeName := existingWorkspace.Name
-	auditBeforeSettings := existingWorkspace.Settings
-
-	settings.PreserveOmitted(existingWorkspace.Settings)
-	if err := validateChangedFileManagerEndpoint(settings.FileManager, existingWorkspace.Settings.FileManager); err != nil {
-		return nil, err
-	}
-	if err := preserveFileManagerSecret(&settings.FileManager, existingWorkspace.Settings.FileManager); err != nil {
+	// The domain is checked before the workspace is locked, because the check queries the DNS.
+	requested := settings
+	requested.PreserveOmitted(stored.Settings)
+	if err := s.checkCustomDomain(ctx, user, id, stored.Settings.CustomEndpointURL, requested.CustomEndpointURL); err != nil {
 		return nil, err
 	}
 
-	// This assignment list is an allowlist, and the omissions are deliberate. Blog
-	// and web analytics settings are absent because each has its own endpoint gated
-	// on that feature's write permission — see SetBlogSettings. Adding them back
-	// here would let an owner saving general settings silently overwrite config a
-	// delegated manager owns, since these forms resubmit the whole settings object.
-	// Any new feature-scoped settings block belongs in its own setter, not here.
-	// The MCP switch is absent too: it is written only by SetMCPSettings, so a
-	// workspaces.update carrying "mcp" leaves the stored switch as it was.
-	existingWorkspace.Name = name
-	existingWorkspace.Settings.WebsiteURL = settings.WebsiteURL
-	existingWorkspace.Settings.LogoURL = settings.LogoURL
-	existingWorkspace.Settings.CoverURL = settings.CoverURL
-	existingWorkspace.Settings.Timezone = settings.Timezone
-	existingWorkspace.Settings.FileManager = settings.FileManager
-	existingWorkspace.Settings.TransactionalEmailProviderID = settings.TransactionalEmailProviderID
-	// Reject a transactional-only provider (e.g. Mailjet) being NEWLY assigned as
-	// the marketing provider. Only the transition is guarded: settings forms
-	// resubmit the whole settings object, so an assignment that predates the
-	// restriction must not block unrelated settings saves. Grandfathered
-	// assignments are enforced at send time, in GetEmailProviderWithIntegrationID.
-	if settings.MarketingEmailProviderID != "" &&
-		settings.MarketingEmailProviderID != existingWorkspace.Settings.MarketingEmailProviderID {
-		integration := existingWorkspace.GetIntegrationByID(settings.MarketingEmailProviderID)
-		if integration != nil && integration.EmailProvider.Kind.IsTransactionalOnly() {
-			return nil, fmt.Errorf("%s can only be used as a transactional email provider, not a marketing provider", integration.EmailProvider.Kind)
+	var auditBeforeName string
+	var auditBeforeSettings domain.WorkspaceSettings
+	existingWorkspace, err := s.changeSending(ctx, id, func(existingWorkspace *domain.Workspace) error {
+		// Every field the assignment list below copies has a meaningful zero, so an
+		// absent key and a deliberate blank arrive identical unless the decode said
+		// which was which. Restore the stored value for each setting the body never
+		// named, before anything reads settings.
+		// Snapshot for the audit row before anything is overwritten. The struct copy
+		// keeps the old values because the assignments below replace fields rather
+		// than mutating them in place.
+		auditBeforeName = existingWorkspace.Name
+		auditBeforeSettings = existingWorkspace.Settings
+
+		settings.PreserveOmitted(existingWorkspace.Settings)
+		if !sameURL(settings.CustomEndpointURL, existingWorkspace.Settings.CustomEndpointURL) &&
+			!sameURL(stored.Settings.CustomEndpointURL, existingWorkspace.Settings.CustomEndpointURL) {
+			return &domain.InvalidStateError{Entity: "workspace", ID: id, Action: "update", Status: "changed meanwhile",
+				Reason: "The custom endpoint URL was changed at the same time, reload the settings and try again"}
 		}
-	}
-
-	existingWorkspace.Settings.MarketingEmailProviderID = settings.MarketingEmailProviderID
-	existingWorkspace.Settings.EmailTrackingEnabled = settings.EmailTrackingEnabled
-	existingWorkspace.Settings.EmailTracking = settings.EmailTracking
-
-	// Verify DNS ownership if custom endpoint URL is being set or changed
-	if settings.CustomEndpointURL != nil && *settings.CustomEndpointURL != "" {
-		isDomainChanging := existingWorkspace.Settings.CustomEndpointURL == nil ||
-			*existingWorkspace.Settings.CustomEndpointURL != *settings.CustomEndpointURL
-
-		if isDomainChanging {
-			// A domain belongs to one workspace: another workspace that saved it could show
-			// its own pages and emails under this one's brand. Workspaces that shared one
-			// before the rule may still edit its URL, as long as the host stays the same.
-			// A host that cannot be read would pass the uniqueness check unseen.
-			newHost := trackingtoken.HostOf(*settings.CustomEndpointURL)
-			if newHost == "" {
-				return nil, domain.ValidationError{Message: "the custom endpoint URL has no valid domain"}
-			}
-			previousHost := ""
-			if existingWorkspace.Settings.CustomEndpointURL != nil {
-				previousHost = trackingtoken.HostOf(*existingWorkspace.Settings.CustomEndpointURL)
-			}
-			if !trackingtoken.SameHostname(previousHost, newHost) {
-				if err := s.ensureMayUseInstanceHost(ctx, user, newHost); err != nil {
-					return nil, err
-				}
-				if err := s.ensureCustomDomainIsFree(ctx, id, *settings.CustomEndpointURL); err != nil {
-					return nil, err
-				}
-			}
-
-			// Verify DNS ownership
-			if err := s.dnsVerificationService.VerifyDomainOwnership(ctx, *settings.CustomEndpointURL); err != nil {
-				s.logger.
-					WithField("workspace_id", id).
-					WithField("domain", *settings.CustomEndpointURL).
-					WithField("error", err.Error()).
-					Warn("DNS verification failed")
-
-				// In production, fail the request; in non-production, just log and continue
-				if s.config.IsProduction() {
-					// Return the validation error as-is without wrapping
-					return nil, err
-				}
-
-				s.logger.
-					WithField("workspace_id", id).
-					WithField("domain", *settings.CustomEndpointURL).
-					Info("DNS verification failed but continuing in non-production environment")
-			} else {
-				s.logger.
-					WithField("workspace_id", id).
-					WithField("domain", *settings.CustomEndpointURL).
-					Info("DNS verification successful")
-			}
+		if err := validateChangedFileManagerEndpoint(settings.FileManager, existingWorkspace.Settings.FileManager); err != nil {
+			return err
 		}
-	}
-
-	existingWorkspace.Settings.CustomEndpointURL = settings.CustomEndpointURL
-	// Note: Custom field labels and blog settings are intentionally NOT updated here.
-	// They are each managed exclusively via dedicated, permission-checked endpoints
-	// (/api/workspaces.setCustomFieldLabels for labels, /api/workspaces.setBlogSettings
-	// for the blog enable flag + config), which enforce granular permissions
-	// (workspace:write and blog:write respectively) instead of requiring owner role.
-	// This also prevents an owner's (possibly stale) settings save from clobbering
-	// values set by a member. Existing labels and blog settings on existingWorkspace
-	// are preserved as-is.
-	existingWorkspace.Settings.DefaultLanguage = settings.DefaultLanguage
-	existingWorkspace.Settings.Languages = settings.Languages
-
-	// Handle template blocks - preserve existing blocks if not provided in update
-	// Note: Template blocks should be managed via dedicated /api/templateBlocks.* endpoints
-	// which support granular template permissions instead of requiring owner role.
-	// This code is kept for backward compatibility.
-	if settings.TemplateBlocks != nil {
-		// Only update template blocks if explicitly provided in the request
-		// Ensure they have proper timestamps and IDs
-		for i := range settings.TemplateBlocks {
-			block := &settings.TemplateBlocks[i]
-
-			// If this is a new block (no ID), generate one and set created time
-			if block.ID == "" {
-				block.ID = uuid.New().String()
-				block.Created = time.Now().UTC()
-			}
-
-			// Always update the Updated timestamp
-			block.Updated = time.Now().UTC()
+		if err := preserveFileManagerSecret(&settings.FileManager, existingWorkspace.Settings.FileManager); err != nil {
+			return err
 		}
-		existingWorkspace.Settings.TemplateBlocks = settings.TemplateBlocks
-	}
-	// If settings.TemplateBlocks is nil, preserve existing template blocks (don't overwrite)
 
-	existingWorkspace.UpdatedAt = time.Now().UTC()
+		// This assignment list is an allowlist, and the omissions are deliberate. Blog
+		// and web analytics settings are absent because each has its own endpoint gated
+		// on that feature's write permission — see SetBlogSettings. Adding them back
+		// here would let an owner saving general settings silently overwrite config a
+		// delegated manager owns, since these forms resubmit the whole settings object.
+		// Any new feature-scoped settings block belongs in its own setter, not here.
+		// The MCP switch is absent too: it is written only by SetMCPSettings, so a
+		// workspaces.update carrying "mcp" leaves the stored switch as it was.
+		existingWorkspace.Name = name
+		existingWorkspace.Settings.WebsiteURL = settings.WebsiteURL
+		existingWorkspace.Settings.LogoURL = settings.LogoURL
+		existingWorkspace.Settings.CoverURL = settings.CoverURL
+		existingWorkspace.Settings.Timezone = settings.Timezone
+		existingWorkspace.Settings.FileManager = settings.FileManager
+		existingWorkspace.Settings.TransactionalEmailProviderID = settings.TransactionalEmailProviderID
+		existingWorkspace.Settings.MarketingEmailProviderID = settings.MarketingEmailProviderID
+		// The chains are checked by changeSending.
+		existingWorkspace.Settings.TransactionalFallbackIDs = settings.TransactionalFallbackIDs
+		existingWorkspace.Settings.MarketingFallbackIDs = settings.MarketingFallbackIDs
+		existingWorkspace.Settings.EmailTrackingEnabled = settings.EmailTrackingEnabled
+		existingWorkspace.Settings.EmailTracking = settings.EmailTracking
 
-	if err := existingWorkspace.Validate(s.secretKey); err != nil {
-		s.logger.WithField("workspace_id", id).WithField("error", err.Error()).Error("Failed to validate workspace")
-		return nil, err
-	}
+		existingWorkspace.Settings.CustomEndpointURL = settings.CustomEndpointURL
+		// Note: Custom field labels and blog settings are intentionally NOT updated here.
+		// They are each managed exclusively via dedicated, permission-checked endpoints
+		// (/api/workspaces.setCustomFieldLabels for labels, /api/workspaces.setBlogSettings
+		// for the blog enable flag + config), which enforce granular permissions
+		// (workspace:write and blog:write respectively) instead of requiring owner role.
+		// This also prevents an owner's (possibly stale) settings save from clobbering
+		// values set by a member. Existing labels and blog settings on existingWorkspace
+		// are preserved as-is.
+		existingWorkspace.Settings.DefaultLanguage = settings.DefaultLanguage
+		existingWorkspace.Settings.Languages = settings.Languages
 
-	if err := s.repo.Update(ctx, existingWorkspace); err != nil {
+		// Handle template blocks - preserve existing blocks if not provided in update
+		// Note: Template blocks should be managed via dedicated /api/templateBlocks.* endpoints
+		// which support granular template permissions instead of requiring owner role.
+		// This code is kept for backward compatibility.
+		if settings.TemplateBlocks != nil {
+			// Only update template blocks if explicitly provided in the request
+			// Ensure they have proper timestamps and IDs
+			for i := range settings.TemplateBlocks {
+				block := &settings.TemplateBlocks[i]
+
+				// If this is a new block (no ID), generate one and set created time
+				if block.ID == "" {
+					block.ID = uuid.New().String()
+					block.Created = time.Now().UTC()
+				}
+
+				// Always update the Updated timestamp
+				block.Updated = time.Now().UTC()
+			}
+			existingWorkspace.Settings.TemplateBlocks = settings.TemplateBlocks
+		}
+		// If settings.TemplateBlocks is nil, preserve existing template blocks (don't overwrite)
+
+		if err := existingWorkspace.Validate(s.secretKey); err != nil {
+			s.logger.WithField("workspace_id", id).WithField("error", err.Error()).Error("Failed to validate workspace")
+			return err
+		}
+		return nil
+	})
+	if err != nil {
 		s.logger.WithField("workspace_id", id).WithField("error", err.Error()).Error("Failed to update workspace")
 		return nil, err
 	}
@@ -794,7 +801,7 @@ func (s *WorkspaceService) DeleteWorkspace(ctx context.Context, id string) error
 
 	// Delete all integrations before deleting the workspace
 	for _, integration := range workspace.Integrations {
-		err = s.DeleteIntegration(ctx, id, integration.ID)
+		err = s.deleteIntegration(ctx, id, integration.ID, true)
 		if err != nil {
 			s.logger.WithField("workspace_id", id).WithField("integration_id", integration.ID).WithField("error", err.Error()).Warn("Failed to delete integration during workspace deletion")
 			// Continue with other integrations even if one fails
@@ -1279,23 +1286,16 @@ func (s *WorkspaceService) SetCustomFieldLabels(ctx context.Context, workspaceID
 		)
 	}
 
-	// Load the existing workspace and update only the custom field labels,
+	// Update only the custom field labels of the stored workspace,
 	// preserving all other settings.
-	existingWorkspace, err := s.repo.GetByID(ctx, workspaceID)
+	var auditPrevious map[string]string
+	existingWorkspace, err := s.repo.Change(ctx, workspaceID, func(workspace *domain.Workspace) error {
+		auditPrevious = workspace.Settings.CustomFieldLabels
+		workspace.Settings.CustomFieldLabels = labels
+		// Canonical validation (covers non-console API consumers too)
+		return workspace.Settings.ValidateCustomFieldLabels()
+	})
 	if err != nil {
-		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Error("Failed to get existing workspace")
-		return err
-	}
-
-	auditPrevious := existingWorkspace.Settings.CustomFieldLabels
-	existingWorkspace.Settings.CustomFieldLabels = labels
-
-	// Canonical validation (covers non-console API consumers too)
-	if err := existingWorkspace.Settings.ValidateCustomFieldLabels(); err != nil {
-		return err
-	}
-
-	if err := s.repo.Update(ctx, existingWorkspace); err != nil {
 		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Error("Failed to update custom field labels")
 		return err
 	}
@@ -1375,42 +1375,35 @@ func (s *WorkspaceService) SetBlogSettings(ctx context.Context, workspaceID stri
 		)
 	}
 
-	// Load the existing workspace and update only the blog fields, preserving all
-	// other settings.
-	existingWorkspace, err := s.repo.GetByID(ctx, workspaceID)
+	// Update only the blog fields of the stored workspace, preserving all other settings.
+	var auditBefore map[string]any
+	existingWorkspace, err := s.repo.Change(ctx, workspaceID, func(existingWorkspace *domain.Workspace) error {
+		// A nil flag is a body that named no blog_enabled. Both of its values are
+		// meaningful, so writing the zero one here would read "say nothing" as "turn the
+		// blog off" — which is what the console's fallback exists to work around.
+		auditBefore = map[string]any{
+			"blog_enabled":  existingWorkspace.Settings.BlogEnabled,
+			"blog_settings": existingWorkspace.Settings.BlogSettings,
+		}
+
+		if enabled != nil {
+			existingWorkspace.Settings.BlogEnabled = *enabled
+		}
+
+		// The same reasoning one field down, with one twist: absence cannot be read off the
+		// pointer here, because nil is already the deliberate "clear it". So a body that named no
+		// blog_settings says so separately, and the stored title, SEO block, pagination and feed
+		// configuration stand — which is what the console's disable button sends whenever the
+		// settings fields are not on screen.
+		if settingsSpecified {
+			existingWorkspace.Settings.BlogSettings = settings
+		}
+
+		// Canonical validation (covers non-console API consumers too). Validate has a
+		// nil-receiver guard, so a nil settings (disable/clear) is fine.
+		return existingWorkspace.Settings.BlogSettings.Validate()
+	})
 	if err != nil {
-		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Error("Failed to get existing workspace")
-		return err
-	}
-
-	// A nil flag is a body that named no blog_enabled. Both of its values are
-	// meaningful, so writing the zero one here would read "say nothing" as "turn the
-	// blog off" — which is what the console's fallback exists to work around.
-	auditBefore := map[string]any{
-		"blog_enabled":  existingWorkspace.Settings.BlogEnabled,
-		"blog_settings": existingWorkspace.Settings.BlogSettings,
-	}
-
-	if enabled != nil {
-		existingWorkspace.Settings.BlogEnabled = *enabled
-	}
-
-	// The same reasoning one field down, with one twist: absence cannot be read off the
-	// pointer here, because nil is already the deliberate "clear it". So a body that named no
-	// blog_settings says so separately, and the stored title, SEO block, pagination and feed
-	// configuration stand — which is what the console's disable button sends whenever the
-	// settings fields are not on screen.
-	if settingsSpecified {
-		existingWorkspace.Settings.BlogSettings = settings
-	}
-
-	// Canonical validation (covers non-console API consumers too). Validate has a
-	// nil-receiver guard, so a nil settings (disable/clear) is fine.
-	if err := existingWorkspace.Settings.BlogSettings.Validate(); err != nil {
-		return err
-	}
-
-	if err := s.repo.Update(ctx, existingWorkspace); err != nil {
 		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Error("Failed to update blog settings")
 		return err
 	}
@@ -1455,24 +1448,20 @@ func (s *WorkspaceService) SetWebAnalyticsSettings(ctx context.Context, workspac
 		settings.FiltersVersion = domain.ComputeWebFiltersVersion(settings.Filters)
 	}
 
-	existingWorkspace, err := s.repo.GetByID(ctx, workspaceID)
-	if err != nil {
-		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Error("Failed to get existing workspace")
-		return err
-	}
-
 	// No contacts:write gate here any more. It used to guard the two settings
 	// that switched contact-timeline writing on; both are gone, because calling
 	// identify() is now the opt-in and that decision is made in the customer's
 	// own code with the workspace secret, not in this panel.
 
-	if audit := domain.AuditFromContext(ctx); audit != nil {
-		audit.SetTarget(domain.AuditTargetWorkspace, workspaceID, existingWorkspace.Name)
-		audit.SetChanges(domain.AuditDiff(existingWorkspace.Settings.WebAnalytics, settings))
-	}
-	existingWorkspace.Settings.WebAnalytics = settings
-
-	if err := s.repo.Update(ctx, existingWorkspace); err != nil {
+	_, err = s.repo.Change(ctx, workspaceID, func(workspace *domain.Workspace) error {
+		if audit := domain.AuditFromContext(ctx); audit != nil {
+			audit.SetTarget(domain.AuditTargetWorkspace, workspaceID, workspace.Name)
+			audit.SetChanges(domain.AuditDiff(workspace.Settings.WebAnalytics, settings))
+		}
+		workspace.Settings.WebAnalytics = settings
+		return nil
+	})
+	if err != nil {
 		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Error("Failed to update web analytics settings")
 		return err
 	}
@@ -1521,19 +1510,15 @@ func (s *WorkspaceService) SetAuditLogSettings(ctx context.Context, workspaceID 
 		return err
 	}
 
-	existingWorkspace, err := s.repo.GetByID(ctx, workspaceID)
+	_, err = s.repo.Change(ctx, workspaceID, func(workspace *domain.Workspace) error {
+		if audit := domain.AuditFromContext(ctx); audit != nil {
+			audit.SetTarget(domain.AuditTargetWorkspace, workspaceID, workspace.Name)
+			audit.SetChanges(domain.AuditDiff(workspace.Settings.AuditLogs, settings))
+		}
+		workspace.Settings.AuditLogs = settings
+		return nil
+	})
 	if err != nil {
-		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Error("Failed to get existing workspace")
-		return err
-	}
-
-	if audit := domain.AuditFromContext(ctx); audit != nil {
-		audit.SetTarget(domain.AuditTargetWorkspace, workspaceID, existingWorkspace.Name)
-		audit.SetChanges(domain.AuditDiff(existingWorkspace.Settings.AuditLogs, settings))
-	}
-
-	existingWorkspace.Settings.AuditLogs = settings
-	if err := s.repo.Update(ctx, existingWorkspace); err != nil {
 		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Error("Failed to update audit log settings")
 		return err
 	}
@@ -2428,23 +2413,24 @@ func (s *WorkspaceService) DeleteInvitation(ctx context.Context, invitationID st
 		return fmt.Errorf("invitation not found: %w", err)
 	}
 
-	// Check if the user is a member of the workspace that the invitation belongs to.
-	// This method authenticates via context (not AuthenticateUserForWorkspace), so the
-	// platform-admin override is applied explicitly here: ROOT_EMAIL users have access
-	// to every workspace even without a membership row.
-	if _, err = s.repo.GetUserWorkspace(ctx, user.ID, invitation.WorkspaceID); err != nil {
-		// Bypass only the genuine "not a member" case for platform admins so real DB errors
-		// still surface instead of being silently treated as authorized.
-		rootBypass := errors.Is(err, domain.ErrUserNotInWorkspace) && s.config.IsRootEmail(user.Email)
-		if rootBypass {
-			// Owner access to every workspace needs the second factor when root has it.
-			if err := s.authService.RequireCompliantRootSession(ctx); err != nil {
-				return err
+	// Only an owner cancels an invitation, as only an owner sends one. This method authenticates
+	// via context (not AuthenticateUserForWorkspace), so the platform-admin override is applied
+	// explicitly here: a ROOT_EMAIL user is an owner of every workspace, with a membership row
+	// of any role or without one. An API key account never is, whatever its email.
+	membership, err := s.repo.GetUserWorkspace(ctx, user.ID, invitation.WorkspaceID)
+	if err != nil || membership.Role != "owner" {
+		// A failed read of the membership is not taken for the absence of one.
+		isRoot := user.Type != domain.UserTypeAPIKey && s.config.IsRootEmail(user.Email)
+		if !isRoot || (err != nil && !errors.Is(err, domain.ErrUserNotInWorkspace)) {
+			s.logger.WithField("workspace_id", invitation.WorkspaceID).WithField("user_id", user.ID).WithField("error", err).Error("User is not an owner of the workspace")
+			if err != nil {
+				return &domain.ErrUnauthorized{Message: "You do not have access to this workspace"}
 			}
+			return &domain.ErrUnauthorized{Message: "user is not an owner of the workspace"}
 		}
-		if !rootBypass {
-			s.logger.WithField("workspace_id", invitation.WorkspaceID).WithField("user_id", user.ID).WithField("error", err.Error()).Error("User does not have access to this workspace")
-			return &domain.ErrUnauthorized{Message: "You do not have access to this workspace"}
+		// Owner access to every workspace needs the second factor when root has it.
+		if err := s.authService.RequireCompliantRootSession(ctx); err != nil {
+			return err
 		}
 	}
 
@@ -2527,26 +2513,22 @@ func (s *WorkspaceService) RemoveMember(ctx context.Context, workspaceID string,
 }
 
 // addIntegration validates an integration and writes it onto the workspace row. It is the tail
-// CreateIntegration and ConnectZapier share: repo.Update rewrites the workspace wholesale, so
-// every integration write is a read-modify-write of the whole row rather than an insert.
+// CreateIntegration and ConnectZapier share: the integrations live in the workspace row, so every
+// integration write is a change of the whole row rather than an insert.
 //
 // The caller has already authenticated and built the integration; this does no authorization of
 // its own and must not be reached before an owner check.
 func (s *WorkspaceService) addIntegration(ctx context.Context, workspaceID string, integration domain.Integration) error {
-	workspace, err := s.repo.GetByID(ctx, workspaceID)
-	if err != nil {
-		s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Error("Failed to get workspace")
-		return err
-	}
-
 	if err := integration.Validate(s.secretKey); err != nil {
 		s.logger.WithField("workspace_id", workspaceID).WithField("integration_id", integration.ID).WithField("error", err.Error()).Error("Failed to validate integration")
 		return err
 	}
 
-	workspace.AddIntegration(integration)
-
-	if err := s.repo.Update(ctx, workspace); err != nil {
+	_, err := s.changeSending(ctx, workspaceID, func(workspace *domain.Workspace) error {
+		workspace.AddIntegration(integration)
+		return nil
+	})
+	if err != nil {
 		s.logger.WithField("workspace_id", workspaceID).WithField("integration_id", integration.ID).WithField("error", err.Error()).Error("Failed to update workspace with new integration")
 		return err
 	}
@@ -2587,6 +2569,13 @@ func (s *WorkspaceService) CreateIntegration(ctx context.Context, req domain.Cre
 	switch req.Type {
 	case domain.IntegrationTypeEmail:
 		integration.EmailProvider = req.Provider
+		integration.Sending = req.Sending.Apply(nil)
+		if err := integration.SetWebhookSecret(req.WebhookSecret); err != nil {
+			return "", err
+		}
+		if err := integration.RequireWebhookSecret(); err != nil {
+			return "", err
+		}
 	case domain.IntegrationTypeSupabase:
 		integration.SupabaseSettings = req.SupabaseSettings
 	case domain.IntegrationTypeLLM:
@@ -2879,22 +2868,11 @@ func hydrateEmailProviderCredentials(incoming *domain.EmailProvider, stored *dom
 		fill(&incoming.SMTP.OAuth2ClientSecret, stored.SMTP.OAuth2ClientSecret)
 		fill(&incoming.SMTP.OAuth2RefreshToken, stored.SMTP.OAuth2RefreshToken)
 	}
-	if incoming.SparkPost != nil && stored.SparkPost != nil {
-		if incoming.SparkPost.APIKey == "" && stored.SparkPost.APIKey != "" &&
-			!domain.SameSparkPostServer(*incoming.SparkPost, *stored.SparkPost) {
-			return errSparkPostEndpointChanged()
-		}
-		fill(&incoming.SparkPost.APIKey, stored.SparkPost.APIKey)
-	}
 	if incoming.Postmark != nil && stored.Postmark != nil {
 		fill(&incoming.Postmark.ServerToken, stored.Postmark.ServerToken)
 	}
 	if incoming.Mailgun != nil && stored.Mailgun != nil {
 		fill(&incoming.Mailgun.APIKey, stored.Mailgun.APIKey)
-	}
-	if incoming.Mailjet != nil && stored.Mailjet != nil {
-		fill(&incoming.Mailjet.APIKey, stored.Mailjet.APIKey)
-		fill(&incoming.Mailjet.SecretKey, stored.Mailjet.SecretKey)
 	}
 	if incoming.SendGrid != nil && stored.SendGrid != nil {
 		fill(&incoming.SendGrid.APIKey, stored.SendGrid.APIKey)
@@ -2904,10 +2882,6 @@ func hydrateEmailProviderCredentials(incoming *domain.EmailProvider, stored *dom
 
 func errSMTPServerChanged() error {
 	return domain.NewValidationError("enter the SMTP password or secrets again: the server changed or TLS was turned off")
-}
-
-func errSparkPostEndpointChanged() error {
-	return domain.NewValidationError("enter the SparkPost API key again: the endpoint changed")
 }
 
 // smtpNeedsStoredSecret reports whether incoming signs in with a secret it leaves out and
@@ -2940,7 +2914,7 @@ func smtpNeedsStoredSecret(incoming, stored *domain.SMTPSettings) bool {
 //
 // The Supabase and LLM branches of UpdateIntegration do the same.
 //
-// SMTP and SparkPost settings carry the address the credential is sent to. When it changes,
+// SMTP settings carry the address the credential is sent to. When it changes,
 // the stored credential does not follow: it must be entered again.
 func preserveEmailProviderSecrets(updated *domain.Integration, existing *domain.Integration) error {
 	if updated == nil || existing == nil {
@@ -2973,26 +2947,19 @@ func preserveEmailProviderSecrets(updated *domain.Integration, existing *domain.
 			password = e.SMTP.Password
 		}
 		u.SMTP.Username = domain.ResolveSMTPUsername(u.SMTP.Username, password)
+		// A client that does not know this setting does not reset it.
+		if u.SMTP.MaxConnections == 0 {
+			u.SMTP.MaxConnections = e.SMTP.MaxConnections
+		}
 		keep(&u.SMTP.Password, &u.SMTP.EncryptedPassword, e.SMTP.EncryptedPassword)
 		keep(&u.SMTP.OAuth2ClientSecret, &u.SMTP.EncryptedOAuth2ClientSecret, e.SMTP.EncryptedOAuth2ClientSecret)
 		keep(&u.SMTP.OAuth2RefreshToken, &u.SMTP.EncryptedOAuth2RefreshToken, e.SMTP.EncryptedOAuth2RefreshToken)
-	}
-	if u.SparkPost != nil && e.SparkPost != nil {
-		if u.SparkPost.APIKey == "" && e.SparkPost.EncryptedAPIKey != "" &&
-			!domain.SameSparkPostServer(*u.SparkPost, *e.SparkPost) {
-			return errSparkPostEndpointChanged()
-		}
-		keep(&u.SparkPost.APIKey, &u.SparkPost.EncryptedAPIKey, e.SparkPost.EncryptedAPIKey)
 	}
 	if u.Postmark != nil && e.Postmark != nil {
 		keep(&u.Postmark.ServerToken, &u.Postmark.EncryptedServerToken, e.Postmark.EncryptedServerToken)
 	}
 	if u.Mailgun != nil && e.Mailgun != nil {
 		keep(&u.Mailgun.APIKey, &u.Mailgun.EncryptedAPIKey, e.Mailgun.EncryptedAPIKey)
-	}
-	if u.Mailjet != nil && e.Mailjet != nil {
-		keep(&u.Mailjet.APIKey, &u.Mailjet.EncryptedAPIKey, e.Mailjet.EncryptedAPIKey)
-		keep(&u.Mailjet.SecretKey, &u.Mailjet.EncryptedSecretKey, e.Mailjet.EncryptedSecretKey)
 	}
 	if u.SendGrid != nil && e.SendGrid != nil {
 		keep(&u.SendGrid.APIKey, &u.SendGrid.EncryptedAPIKey, e.SendGrid.EncryptedAPIKey)
@@ -3030,207 +2997,257 @@ func (s *WorkspaceService) UpdateIntegration(ctx context.Context, req domain.Upd
 		return &domain.ErrUnauthorized{Message: "user is not an owner of the workspace"}
 	}
 
-	// Get the workspace
-	workspace, err := s.repo.GetByID(ctx, req.WorkspaceID)
-	if err != nil {
-		s.logger.WithField("workspace_id", req.WorkspaceID).WithField("error", err.Error()).Error("Failed to get workspace")
-		return err
-	}
-
-	// Find the existing integration
-	existingIntegration := workspace.GetIntegrationByID(req.IntegrationID)
-	if existingIntegration == nil {
-		s.logger.WithField("workspace_id", req.WorkspaceID).WithField("integration_id", req.IntegrationID).Error("Integration not found")
-		return fmt.Errorf("integration not found")
-	}
-	if err := req.CheckSentCiphertexts(existingIntegration); err != nil {
-		return err
-	}
-	// Snapshot for the audit row: existingIntegration points into the workspace's
-	// slice, and the slot is overwritten below.
-	auditBefore := *existingIntegration
-
-	// Update the integration
-	updatedIntegration := domain.Integration{
-		ID:        req.IntegrationID,
-		Name:      req.Name,
-		Type:      existingIntegration.Type, // Type cannot be changed
-		CreatedAt: existingIntegration.CreatedAt,
-		UpdatedAt: time.Now().UTC(),
-	}
-
-	// Update type-specific settings
-	switch existingIntegration.Type {
-	case domain.IntegrationTypeEmail:
-		if !req.ProviderSpecified() {
-			// The same preserve-on-absence the three branches below get for free from
-			// their pointers. Neither helper below can stand in for it: both key off the
-			// incoming provider's own blocks, and a body that sent no provider has none.
-			// The wholesale assignment therefore used to store an empty provider, which
-			// validates clean — an empty Kind reads as "not configured" — and takes the
-			// senders, the rate limit and the encrypted credential with it.
-			updatedIntegration.EmailProvider = existingIntegration.EmailProvider
-			break
-		}
-		updatedIntegration.EmailProvider = req.Provider
-		if err := preserveEmailProviderSecrets(&updatedIntegration, existingIntegration); err != nil {
+	// A new secret key on the integration that protects sign-ups is checked before it replaces a
+	// working one, and before the workspace is locked, because the check calls Turnstile.
+	secretChecked := false
+	if req.TurnstileSettings != nil {
+		stored, err := s.repo.GetByID(ctx, req.WorkspaceID)
+		if err != nil {
+			s.logger.WithField("workspace_id", req.WorkspaceID).WithField("error", err.Error()).Error("Failed to get workspace")
 			return err
 		}
-		// Derived state belongs to the server, not the client. Without this, any caller whose
-		// payload omits these fields — which is every API client that isn't our console —
-		// silently wipes them: the SES tenant and configuration set stop being sent, and
-		// stop-on-reply breaks because the inbound topic ARN is gone.
-		preserveDerivedSESFields(&updatedIntegration, existingIntegration)
-	case domain.IntegrationTypeSupabase:
-		// Preserve existing encrypted keys if new keys are not provided
-		if req.SupabaseSettings != nil {
-			// Start with the new settings
-			updatedIntegration.SupabaseSettings = req.SupabaseSettings
-
-			// If auth email hook signature key is not provided, preserve the existing one
-			if req.SupabaseSettings.AuthEmailHook.SignatureKey == "" &&
-				req.SupabaseSettings.AuthEmailHook.EncryptedSignatureKey == "" &&
-				existingIntegration.SupabaseSettings != nil {
-				updatedIntegration.SupabaseSettings.AuthEmailHook.EncryptedSignatureKey =
-					existingIntegration.SupabaseSettings.AuthEmailHook.EncryptedSignatureKey
+		settings := *req.TurnstileSettings
+		settings.SecretKey = strings.TrimSpace(settings.SecretKey)
+		integration := stored.GetIntegrationByID(req.IntegrationID)
+		if integration != nil && integration.Type == domain.IntegrationTypeTurnstile &&
+			stored.Settings.BotProtectionIntegrationID == req.IntegrationID &&
+			(settings.SecretKey != "" || settings.EncryptedSecretKey != "") {
+			if err := req.CheckSentCiphertexts(integration); err != nil {
+				return err
 			}
-
-			// If before user created hook signature key is not provided, preserve the existing one
-			if req.SupabaseSettings.BeforeUserCreatedHook.SignatureKey == "" &&
-				req.SupabaseSettings.BeforeUserCreatedHook.EncryptedSignatureKey == "" &&
-				existingIntegration.SupabaseSettings != nil {
-				updatedIntegration.SupabaseSettings.BeforeUserCreatedHook.EncryptedSignatureKey =
-					existingIntegration.SupabaseSettings.BeforeUserCreatedHook.EncryptedSignatureKey
+			if err := s.checkTurnstileSecret(ctx, &settings); err != nil {
+				return err
 			}
-		} else {
-			// If no settings provided, preserve existing
-			updatedIntegration.SupabaseSettings = existingIntegration.SupabaseSettings
+			secretChecked = true
 		}
-	case domain.IntegrationTypeLLM:
-		// Preserve existing encrypted API key if new key is not provided
-		if req.LLMProvider != nil {
-			updatedIntegration.LLMProvider = req.LLMProvider
+	}
 
-			// Preserve Anthropic encrypted API key if not provided in update
-			if req.LLMProvider.Anthropic != nil &&
-				req.LLMProvider.Anthropic.APIKey == "" &&
-				req.LLMProvider.Anthropic.EncryptedAPIKey == "" &&
-				existingIntegration.LLMProvider != nil &&
-				existingIntegration.LLMProvider.Anthropic != nil {
-				updatedIntegration.LLMProvider.Anthropic.EncryptedAPIKey =
-					existingIntegration.LLMProvider.Anthropic.EncryptedAPIKey
-			}
-
-			// The stored OpenAI key only goes to the server it was entered for.
-			if req.LLMProvider.OpenAI != nil && req.LLMProvider.OpenAI.APIKey == "" &&
-				existingIntegration.LLMProvider != nil && existingIntegration.LLMProvider.OpenAI != nil &&
-				existingIntegration.LLMProvider.OpenAI.EncryptedAPIKey != "" &&
-				!domain.SameOpenAIServer(*req.LLMProvider.OpenAI, *existingIntegration.LLMProvider.OpenAI) {
-				return domain.NewValidationError("enter the API key again: the base URL changed")
-			}
-
-			// Preserve OpenAI encrypted API key if not provided in update.
-			// NOTE: only the secret (API key) is preserved here. Non-secret fields like
-			// model/base_url/reasoning_effort are taken verbatim from req (the whole
-			// OpenAI struct above is overwritten), so the frontend must always resend
-			// them or they reset to their zero value. Any future SECRET field needs its
-			// own preserve-on-blank branch like this one.
-			if req.LLMProvider.OpenAI != nil &&
-				req.LLMProvider.OpenAI.APIKey == "" &&
-				req.LLMProvider.OpenAI.EncryptedAPIKey == "" &&
-				existingIntegration.LLMProvider != nil &&
-				existingIntegration.LLMProvider.OpenAI != nil {
-				updatedIntegration.LLMProvider.OpenAI.EncryptedAPIKey =
-					existingIntegration.LLMProvider.OpenAI.EncryptedAPIKey
-			}
-
-			// Preserve Gemini encrypted API key if not provided in update
-			if req.LLMProvider.Gemini != nil &&
-				req.LLMProvider.Gemini.APIKey == "" &&
-				req.LLMProvider.Gemini.EncryptedAPIKey == "" &&
-				existingIntegration.LLMProvider != nil &&
-				existingIntegration.LLMProvider.Gemini != nil {
-				updatedIntegration.LLMProvider.Gemini.EncryptedAPIKey =
-					existingIntegration.LLMProvider.Gemini.EncryptedAPIKey
-			}
-		} else {
-			// If no settings provided, preserve existing
-			updatedIntegration.LLMProvider = existingIntegration.LLMProvider
+	var auditBefore, updatedIntegration domain.Integration
+	var secretChanged bool
+	workspace, err := s.changeSending(ctx, req.WorkspaceID, func(workspace *domain.Workspace) error {
+		// Find the existing integration
+		existingIntegration := workspace.GetIntegrationByID(req.IntegrationID)
+		if existingIntegration == nil {
+			s.logger.WithField("workspace_id", req.WorkspaceID).WithField("integration_id", req.IntegrationID).Error("Integration not found")
+			return fmt.Errorf("integration not found")
 		}
-	case domain.IntegrationTypeFirecrawl:
-		// Preserve existing encrypted API key if new key is not provided
-		if req.FirecrawlSettings != nil {
-			updatedIntegration.FirecrawlSettings = req.FirecrawlSettings
-
-			// The stored key only goes to the server it was entered for.
-			if req.FirecrawlSettings.APIKey == "" && existingIntegration.FirecrawlSettings != nil &&
-				existingIntegration.FirecrawlSettings.EncryptedAPIKey != "" &&
-				!domain.SameFirecrawlServer(*req.FirecrawlSettings, *existingIntegration.FirecrawlSettings) {
-				return domain.NewValidationError("enter the Firecrawl API key again: the base URL changed")
-			}
-
-			// Preserve encrypted API key if not provided in update
-			if req.FirecrawlSettings.APIKey == "" &&
-				req.FirecrawlSettings.EncryptedAPIKey == "" &&
-				existingIntegration.FirecrawlSettings != nil {
-				updatedIntegration.FirecrawlSettings.EncryptedAPIKey =
-					existingIntegration.FirecrawlSettings.EncryptedAPIKey
-			}
-		} else {
-			// If no settings provided, preserve existing
-			updatedIntegration.FirecrawlSettings = existingIntegration.FirecrawlSettings
+		if err := req.CheckSentCiphertexts(existingIntegration); err != nil {
+			return err
 		}
-	case domain.IntegrationTypeTurnstile:
-		if req.TurnstileSettings != nil {
-			settings := *req.TurnstileSettings
-			settings.SecretKey = strings.TrimSpace(settings.SecretKey)
-			// An update that sends no secret key keeps the stored one.
-			if settings.SecretKey == "" && settings.EncryptedSecretKey == "" && existingIntegration.TurnstileSettings != nil {
-				settings.EncryptedSecretKey = existingIntegration.TurnstileSettings.EncryptedSecretKey
-			} else if workspace.Settings.BotProtectionIntegrationID == req.IntegrationID {
-				// A new secret key on the integration that protects sign-ups is checked before
-				// it replaces a working one.
-				if err := s.checkTurnstileSecret(ctx, &settings); err != nil {
-					return err
+		// Snapshot for the audit row: existingIntegration points into the workspace's
+		// slice, and the slot is overwritten below.
+		auditBefore = *existingIntegration
+
+		// Update the integration
+		updatedIntegration = domain.Integration{
+			ID:        req.IntegrationID,
+			Name:      req.Name,
+			Type:      existingIntegration.Type, // Type cannot be changed
+			CreatedAt: existingIntegration.CreatedAt,
+			UpdatedAt: time.Now().UTC(),
+			Sending:   existingIntegration.Sending,
+
+			EncryptedWebhookSecret: existingIntegration.EncryptedWebhookSecret,
+			WebhookSecret:          existingIntegration.WebhookSecret,
+		}
+
+		if req.Sending != nil {
+			if existingIntegration.Type != domain.IntegrationTypeEmail {
+				return domain.NewValidationError("only an email integration has sending settings")
+			}
+			updatedIntegration.Sending = req.Sending.Apply(existingIntegration.Sending)
+		}
+
+		// Update type-specific settings
+		switch existingIntegration.Type {
+		case domain.IntegrationTypeEmail:
+			if !req.ProviderSpecified() {
+				// The same preserve-on-absence the three branches below get for free from
+				// their pointers. Neither helper below can stand in for it: both key off the
+				// incoming provider's own blocks, and a body that sent no provider has none.
+				// The wholesale assignment therefore used to store an empty provider, which
+				// validates clean — an empty Kind reads as "not configured" — and takes the
+				// senders, the rate limit and the encrypted credential with it.
+				updatedIntegration.EmailProvider = existingIntegration.EmailProvider
+				break
+			}
+			// The emails that wait for this integration would leave through a provider that never
+			// knew them, and its reports would come back unread.
+			if stored := existingIntegration.EmailProvider.Kind; stored != "" && req.Provider.Kind != stored {
+				return &domain.InvalidStateError{Entity: "integration", ID: req.IntegrationID, Action: "update", Status: "set up with " + string(stored),
+					Reason: "The provider of an integration cannot change: add another integration, then replace this one"}
+			}
+			updatedIntegration.EmailProvider = req.Provider
+			if err := preserveEmailProviderSecrets(&updatedIntegration, existingIntegration); err != nil {
+				return err
+			}
+			// Derived state belongs to the server, not the client. Without this, any caller whose
+			// payload omits these fields — which is every API client that isn't our console —
+			// silently wipes them: the SES tenant and configuration set stop being sent, and
+			// stop-on-reply breaks because the inbound topic ARN is gone.
+			preserveDerivedSESFields(&updatedIntegration, existingIntegration)
+		case domain.IntegrationTypeSupabase:
+			// Preserve existing encrypted keys if new keys are not provided
+			if req.SupabaseSettings != nil {
+				// Start with the new settings
+				updatedIntegration.SupabaseSettings = req.SupabaseSettings
+
+				// If auth email hook signature key is not provided, preserve the existing one
+				if req.SupabaseSettings.AuthEmailHook.SignatureKey == "" &&
+					req.SupabaseSettings.AuthEmailHook.EncryptedSignatureKey == "" &&
+					existingIntegration.SupabaseSettings != nil {
+					updatedIntegration.SupabaseSettings.AuthEmailHook.EncryptedSignatureKey =
+						existingIntegration.SupabaseSettings.AuthEmailHook.EncryptedSignatureKey
 				}
+
+				// If before user created hook signature key is not provided, preserve the existing one
+				if req.SupabaseSettings.BeforeUserCreatedHook.SignatureKey == "" &&
+					req.SupabaseSettings.BeforeUserCreatedHook.EncryptedSignatureKey == "" &&
+					existingIntegration.SupabaseSettings != nil {
+					updatedIntegration.SupabaseSettings.BeforeUserCreatedHook.EncryptedSignatureKey =
+						existingIntegration.SupabaseSettings.BeforeUserCreatedHook.EncryptedSignatureKey
+				}
+			} else {
+				// If no settings provided, preserve existing
+				updatedIntegration.SupabaseSettings = existingIntegration.SupabaseSettings
 			}
-			updatedIntegration.TurnstileSettings = &settings
-		} else {
-			updatedIntegration.TurnstileSettings = existingIntegration.TurnstileSettings
+		case domain.IntegrationTypeLLM:
+			// Preserve existing encrypted API key if new key is not provided
+			if req.LLMProvider != nil {
+				updatedIntegration.LLMProvider = req.LLMProvider
+
+				// Preserve Anthropic encrypted API key if not provided in update
+				if req.LLMProvider.Anthropic != nil &&
+					req.LLMProvider.Anthropic.APIKey == "" &&
+					req.LLMProvider.Anthropic.EncryptedAPIKey == "" &&
+					existingIntegration.LLMProvider != nil &&
+					existingIntegration.LLMProvider.Anthropic != nil {
+					updatedIntegration.LLMProvider.Anthropic.EncryptedAPIKey =
+						existingIntegration.LLMProvider.Anthropic.EncryptedAPIKey
+				}
+
+				// The stored OpenAI key only goes to the server it was entered for.
+				if req.LLMProvider.OpenAI != nil && req.LLMProvider.OpenAI.APIKey == "" &&
+					existingIntegration.LLMProvider != nil && existingIntegration.LLMProvider.OpenAI != nil &&
+					existingIntegration.LLMProvider.OpenAI.EncryptedAPIKey != "" &&
+					!domain.SameOpenAIServer(*req.LLMProvider.OpenAI, *existingIntegration.LLMProvider.OpenAI) {
+					return domain.NewValidationError("enter the API key again: the base URL changed")
+				}
+
+				// Preserve OpenAI encrypted API key if not provided in update.
+				// NOTE: only the secret (API key) is preserved here. Non-secret fields like
+				// model/base_url/reasoning_effort are taken verbatim from req (the whole
+				// OpenAI struct above is overwritten), so the frontend must always resend
+				// them or they reset to their zero value. Any future SECRET field needs its
+				// own preserve-on-blank branch like this one.
+				if req.LLMProvider.OpenAI != nil &&
+					req.LLMProvider.OpenAI.APIKey == "" &&
+					req.LLMProvider.OpenAI.EncryptedAPIKey == "" &&
+					existingIntegration.LLMProvider != nil &&
+					existingIntegration.LLMProvider.OpenAI != nil {
+					updatedIntegration.LLMProvider.OpenAI.EncryptedAPIKey =
+						existingIntegration.LLMProvider.OpenAI.EncryptedAPIKey
+				}
+
+				// Preserve Gemini encrypted API key if not provided in update
+				if req.LLMProvider.Gemini != nil &&
+					req.LLMProvider.Gemini.APIKey == "" &&
+					req.LLMProvider.Gemini.EncryptedAPIKey == "" &&
+					existingIntegration.LLMProvider != nil &&
+					existingIntegration.LLMProvider.Gemini != nil {
+					updatedIntegration.LLMProvider.Gemini.EncryptedAPIKey =
+						existingIntegration.LLMProvider.Gemini.EncryptedAPIKey
+				}
+			} else {
+				// If no settings provided, preserve existing
+				updatedIntegration.LLMProvider = existingIntegration.LLMProvider
+			}
+		case domain.IntegrationTypeFirecrawl:
+			// Preserve existing encrypted API key if new key is not provided
+			if req.FirecrawlSettings != nil {
+				updatedIntegration.FirecrawlSettings = req.FirecrawlSettings
+
+				// The stored key only goes to the server it was entered for.
+				if req.FirecrawlSettings.APIKey == "" && existingIntegration.FirecrawlSettings != nil &&
+					existingIntegration.FirecrawlSettings.EncryptedAPIKey != "" &&
+					!domain.SameFirecrawlServer(*req.FirecrawlSettings, *existingIntegration.FirecrawlSettings) {
+					return domain.NewValidationError("enter the Firecrawl API key again: the base URL changed")
+				}
+
+				// Preserve encrypted API key if not provided in update
+				if req.FirecrawlSettings.APIKey == "" &&
+					req.FirecrawlSettings.EncryptedAPIKey == "" &&
+					existingIntegration.FirecrawlSettings != nil {
+					updatedIntegration.FirecrawlSettings.EncryptedAPIKey =
+						existingIntegration.FirecrawlSettings.EncryptedAPIKey
+				}
+			} else {
+				// If no settings provided, preserve existing
+				updatedIntegration.FirecrawlSettings = existingIntegration.FirecrawlSettings
+			}
+		case domain.IntegrationTypeTurnstile:
+			if req.TurnstileSettings != nil {
+				settings := *req.TurnstileSettings
+				settings.SecretKey = strings.TrimSpace(settings.SecretKey)
+				// An update that sends no secret key keeps the stored one.
+				if settings.SecretKey == "" && settings.EncryptedSecretKey == "" && existingIntegration.TurnstileSettings != nil {
+					settings.EncryptedSecretKey = existingIntegration.TurnstileSettings.EncryptedSecretKey
+				} else if workspace.Settings.BotProtectionIntegrationID == req.IntegrationID {
+					if !secretChecked {
+						return &domain.InvalidStateError{Entity: "integration", ID: req.IntegrationID, Action: "update", Status: "changed meanwhile",
+							Reason: "The captcha was switched on at the same time, try again"}
+					}
+				}
+				updatedIntegration.TurnstileSettings = &settings
+			} else {
+				updatedIntegration.TurnstileSettings = existingIntegration.TurnstileSettings
+			}
+		case domain.IntegrationTypeZapier:
+			// Server-owned, the same category as preserveDerivedSESFields above: the address was
+			// minted by ConnectZapier and UpdateIntegrationRequest has no field that could carry
+			// it, so the stored value is the only source there is. Without this line every rename
+			// would leave the record settings-less and Validate would reject it.
+			//
+			// A rename therefore changes the label alone: the address is immutable, so a card
+			// renamed to "Marketing" may keep zapier-support-3f9a1c02@host, which is why the
+			// console shows both.
+			updatedIntegration.ZapierSettings = existingIntegration.ZapierSettings
 		}
-	case domain.IntegrationTypeZapier:
-		// Server-owned, the same category as preserveDerivedSESFields above: the address was
-		// minted by ConnectZapier and UpdateIntegrationRequest has no field that could carry
-		// it, so the stored value is the only source there is. Without this line every rename
-		// would leave the record settings-less and Validate would reject it.
-		//
-		// A rename therefore changes the label alone: the address is immutable, so a card
-		// renamed to "Marketing" may keep zapier-support-3f9a1c02@host, which is why the
-		// console shows both.
-		updatedIntegration.ZapierSettings = existingIntegration.ZapierSettings
+
+		if err := updatedIntegration.SetWebhookSecret(req.WebhookSecret); err != nil {
+			return err
+		}
+		secretChanged = updatedIntegration.WebhookSecret != existingIntegration.WebhookSecret
+		if existingIntegration.EmailProvider.Kind == "" { // its provider is set up for the first time
+			if err := updatedIntegration.RequireWebhookSecret(); err != nil {
+				return err
+			}
+		}
+
+		// Validate the updated integration
+		if err := updatedIntegration.Validate(s.secretKey); err != nil {
+			s.logger.WithField("workspace_id", req.WorkspaceID).WithField("integration_id", req.IntegrationID).WithField("error", err.Error()).Error("Failed to validate updated integration")
+			return domain.NewValidationError(err.Error())
+		}
+
+		// Update the integration in the workspace
+		workspace.AddIntegration(updatedIntegration) // This will replace the existing one
+		return nil
+	})
+	if err != nil {
+		s.logger.WithField("workspace_id", req.WorkspaceID).WithField("integration_id", req.IntegrationID).WithField("error", err.Error()).Error("Failed to update workspace with updated integration")
+		return err
 	}
 
-	// Validate the updated integration
-	if err := updatedIntegration.Validate(s.secretKey); err != nil {
-		s.logger.WithField("workspace_id", req.WorkspaceID).WithField("integration_id", req.IntegrationID).WithField("error", err.Error()).Error("Failed to validate updated integration")
-		return domain.NewValidationError(err.Error())
-	}
-
-	// Update the integration in the workspace
-	workspace.AddIntegration(updatedIntegration) // This will replace the existing one
-
-	// Save the updated workspace
 	if audit := domain.AuditFromContext(ctx); audit != nil {
 		audit.SetTarget(domain.AuditTargetIntegration, req.IntegrationID, req.Name)
-		audit.AddMetadata("type", string(existingIntegration.Type))
+		audit.AddMetadata("type", string(auditBefore.Type))
 		// Credentials inside the provider block are redacted by AuditDiff; the
 		// fact that they changed is kept.
 		audit.SetChanges(domain.AuditDiff(auditBefore, updatedIntegration))
-	}
-
-	if err := s.repo.Update(ctx, workspace); err != nil {
-		s.logger.WithField("workspace_id", req.WorkspaceID).WithField("integration_id", req.IntegrationID).WithField("error", err.Error()).Error("Failed to update workspace with updated integration")
-		return err
+		if secretChanged { // never written out, so the changes do not show it
+			audit.AddMetadata("webhook_secret_changed", true)
+		}
 	}
 
 	// The cached blog pages carry the site key of the integration that protects sign-ups.
@@ -3243,6 +3260,41 @@ func (s *WorkspaceService) UpdateIntegration(ctx context.Context, req domain.Upd
 
 // DeleteIntegration deletes an integration from a workspace
 func (s *WorkspaceService) DeleteIntegration(ctx context.Context, workspaceID, integrationID string) error {
+	return s.deleteIntegration(ctx, workspaceID, integrationID, false)
+}
+
+// integrationInUse refuses the deletion of an integration that the workspace relies on.
+func integrationInUse(workspace *domain.Workspace, integrationID string, withWorkspace bool) error {
+	// Refused rather than clearing the reference, which would switch the protection off
+	// without anyone deciding it.
+	if workspace.Settings.BotProtectionIntegrationID == integrationID {
+		return &domain.InvalidStateError{
+			Entity: "integration",
+			ID:     integrationID,
+			Action: "delete",
+			Status: "in use",
+			Reason: "Turn the captcha off first",
+		}
+	}
+	// The emails that wait would move to an integration nobody chose.
+	if !withWorkspace && workspace.SendChainUses(integrationID) {
+		return &domain.InvalidStateError{
+			Entity: "integration",
+			ID:     integrationID,
+			Action: "delete",
+			Status: "in use",
+			Reason: "Replace it in the sending chain first",
+		}
+	}
+	return nil
+}
+
+// providerCleanupTimeout covers the several calls that remove what an integration has at its provider.
+const providerCleanupTimeout = 30 * time.Second
+
+// deleteIntegration deletes an integration. withWorkspace tells that the whole workspace goes:
+// a chain left broken then matters to nobody.
+func (s *WorkspaceService) deleteIntegration(ctx context.Context, workspaceID, integrationID string, withWorkspace bool) error {
 	// Authenticate user and verify they are an owner of the workspace
 	// (platform admins are synthesized as owners).
 	ctx, user, userWorkspace, err := s.authService.AuthenticateUserForWorkspace(ctx, workspaceID)
@@ -3269,16 +3321,8 @@ func (s *WorkspaceService) DeleteIntegration(ctx context.Context, workspaceID, i
 		return fmt.Errorf("integration not found")
 	}
 
-	// Refused rather than clearing the reference, which would switch the protection off
-	// without anyone deciding it.
-	if workspace.Settings.BotProtectionIntegrationID == integrationID {
-		return &domain.InvalidStateError{
-			Entity: "integration",
-			ID:     integrationID,
-			Action: "delete",
-			Status: "in use",
-			Reason: "Turn the captcha off first",
-		}
+	if err := integrationInUse(workspace, integrationID, withWorkspace); err != nil {
+		return err
 	}
 
 	// Handle type-specific cleanup before removing the integration
@@ -3288,26 +3332,6 @@ func (s *WorkspaceService) DeleteIntegration(ctx context.Context, workspaceID, i
 	}
 
 	switch integration.Type {
-	case domain.IntegrationTypeEmail:
-		// Tear down the provider-side resources this integration owns (except SMTP, which has
-		// none). This is deliberately unconditional: it used to run only when webhooks were
-		// registered, but SES resources now outlive webhook registration on purpose — an
-		// integration whose webhooks were unregistered still owns a configuration set and,
-		// when isolation is enabled, a tenant that AWS bills monthly. Gating on registration
-		// would strand both with no way to remove them.
-		if s.webhookRegService != nil && integration.EmailProvider.Kind != domain.EmailProviderKindSMTP {
-			s.logger.WithField("workspace_id", workspaceID).
-				WithField("integration_id", integrationID).
-				Info("Removing provider resources for integration that is being deleted")
-
-			if err := s.webhookRegService.DeleteIntegrationResources(ctx, workspaceID, integrationID); err != nil {
-				s.logger.WithField("workspace_id", workspaceID).
-					WithField("integration_id", integrationID).
-					WithField("error", err.Error()).
-					Warn("Failed to remove provider resources during integration deletion, continuing with deletion anyway")
-			}
-		}
-
 	case domain.IntegrationTypeSupabase:
 		// Delete all templates and transactional notifications associated with this integration
 		err := s.deleteSupabaseIntegrationResources(ctx, workspaceID, integrationID)
@@ -3339,24 +3363,51 @@ func (s *WorkspaceService) DeleteIntegration(ctx context.Context, workspaceID, i
 		}
 	}
 
-	// Attempt to remove the integration
-	if !workspace.RemoveIntegration(integrationID) {
-		s.logger.WithField("workspace_id", workspaceID).WithField("integration_id", integrationID).Error("Integration not found")
-		return fmt.Errorf("integration not found")
-	}
+	var removed domain.Integration
+	_, err = s.repo.Change(ctx, workspaceID, func(workspace *domain.Workspace) error {
+		// The settings may have taken it meanwhile.
+		if err := integrationInUse(workspace, integrationID, withWorkspace); err != nil {
+			return err
+		}
+		if integration := workspace.GetIntegrationByID(integrationID); integration != nil {
+			removed = *integration
+		}
+		// Attempt to remove the integration
+		if !workspace.RemoveIntegration(integrationID) {
+			s.logger.WithField("workspace_id", workspaceID).WithField("integration_id", integrationID).Error("Integration not found")
+			return fmt.Errorf("integration not found")
+		}
 
-	// Check if the integration is referenced in workspace settings
-	if workspace.Settings.TransactionalEmailProviderID == integrationID {
-		workspace.Settings.TransactionalEmailProviderID = ""
-	}
-	if workspace.Settings.MarketingEmailProviderID == integrationID {
-		workspace.Settings.MarketingEmailProviderID = ""
-	}
-
-	// Save the updated workspace
-	if err := s.repo.Update(ctx, workspace); err != nil {
+		// Check if the integration is referenced in workspace settings
+		if workspace.Settings.TransactionalEmailProviderID == integrationID {
+			workspace.Settings.TransactionalEmailProviderID = ""
+		}
+		if workspace.Settings.MarketingEmailProviderID == integrationID {
+			workspace.Settings.MarketingEmailProviderID = ""
+		}
+		return nil
+	})
+	if err != nil {
 		s.logger.WithField("workspace_id", workspaceID).WithField("integration_id", integrationID).WithField("error", err.Error()).Error("Failed to update workspace after integration deletion")
 		return err
+	}
+
+	// Tear down the provider-side resources this integration owned (except SMTP, which has
+	// none), once it is gone: a deletion refused because a role took the integration meanwhile
+	// leaves them in place. This is deliberately unconditional: SES resources outlive webhook
+	// registration on purpose, so an integration whose webhooks were unregistered still owns a
+	// configuration set and, when isolation is enabled, a tenant that AWS bills monthly. Gating
+	// on registration would strand both with no way to remove them.
+	if removed.Type == domain.IntegrationTypeEmail && s.webhookRegService != nil && removed.EmailProvider.Kind != domain.EmailProviderKindSMTP {
+		// Nothing can ask for it again: a caller who leaves does not stop it.
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), providerCleanupTimeout)
+		defer cancel()
+		if err := s.webhookRegService.DeleteIntegrationResources(cleanupCtx, workspaceID, &removed); err != nil {
+			s.logger.WithField("workspace_id", workspaceID).
+				WithField("integration_id", integrationID).
+				WithField("error", err.Error()).
+				Warn("Failed to remove the provider resources of a deleted integration")
+		}
 	}
 
 	return nil

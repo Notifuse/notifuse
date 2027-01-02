@@ -2,7 +2,7 @@ publiccodeYmlVersion: "0.5"
 name: Notifuse
 url: "https://github.com/Notifuse/notifuse.git"
 landingURL: "https://www.notifuse.com"
-softwareVersion: "46.1"
+softwareVersion: "47.0"
 releaseDate: "2027-01-01"
 logo: console/public/logo.png
 platforms:
@@ -24,8 +24,8 @@ description:
       Notifuse is a modern, self-hosted email platform built with Go, React, and
       PostgreSQL. It lets teams send newsletters, marketing campaigns,
       multi-step automations, and transactional emails at scale using their own
-      SMTP or email providers (Amazon SES, Mailgun, Postmark, Mailjet,
-      SparkPost, SendGrid). It also includes cookieless, GDPR-friendly web
+      SMTP or email providers (Amazon SES, Mailgun, Postmark,
+      SendGrid). It also includes cookieless, GDPR-friendly web
       analytics.
     documentation: "https://docs.notifuse.com"
     features:
@@ -33,7 +33,7 @@ description:
       - Campaign management and A/B testing
       - Visual multi-step automation flow builder
       - Transactional email REST API and webhooks
-      - Multi-provider support (Amazon SES, Mailgun, Postmark, Mailjet, SparkPost, SendGrid, SMTP)
+      - Multi-provider support (Amazon SES, Mailgun, Postmark, SendGrid, SMTP)
       - Built-in cookieless, GDPR-friendly web analytics
       - Multi-tenant workspaces and S3 file manager
     screenshots:
@@ -47,7 +47,7 @@ description:
       Notifuse est une plateforme auto-hébergée développée en Go, React et
       PostgreSQL. Elle permet d'envoyer des newsletters, campagnes marketing,
       scénarios d'automatisation et emails transactionnels via vos propres
-      fournisseurs (Amazon SES, Mailgun, Postmark, Mailjet, SparkPost, SendGrid,
+      fournisseurs (Amazon SES, Mailgun, Postmark, SendGrid,
       SMTP), et intègre une mesure d'audience web respectueuse du RGPD et sans
       cookies.
     documentation: "https://docs.notifuse.com"
@@ -56,7 +56,7 @@ description:
       - Gestion de campagnes et tests A/B
       - Constructeur visuel d'automatisations multi-étapes
       - API REST transactionnelle et webhooks
-      - Support multi-fournisseurs (Amazon SES, Mailgun, Postmark, Mailjet, SparkPost, SendGrid, SMTP)
+      - Support multi-fournisseurs (Amazon SES, Mailgun, Postmark, SendGrid, SMTP)
       - Web analytics intégré sans cookies et conforme RGPD
       - Gestion multi-espaces de travail et gestionnaire de fichiers S3
 legal:

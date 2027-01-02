@@ -283,7 +283,7 @@ SegmentContactListCondition:
       example: newsletter
     status:
       type: string
-      enum: [active, pending, unsubscribed, bounced, complained]
+      enum: [active, pending, unsubscribed]
       description: Only memberships in this status. Without it, any status.
   required:
     - operator

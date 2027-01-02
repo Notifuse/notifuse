@@ -39,12 +39,11 @@ func newRequeueHarness(t *testing.T, processErr error) *requeueHarness {
 	logger.EXPECT().Error(gomock.Any()).Times(0)
 
 	svc := NewTaskService(repo, mocks.NewMockSettingRepository(ctrl), logger, nil, "http://localhost:8080")
-	svc.SetAutoExecuteImmediate(false)
 
 	task := &domain.Task{
 		ID:          "task-1",
 		WorkspaceID: "ws-1",
-		Type:        "send_broadcast",
+		Type:        "build_segment",
 		Status:      domain.TaskStatusPending,
 		MaxRuntime:  60,
 		RetryCount:  2,
@@ -52,7 +51,7 @@ func newRequeueHarness(t *testing.T, processErr error) *requeueHarness {
 	}
 	processor := mocks.NewMockTaskProcessor(ctrl)
 	for _, taskType := range getTaskTypes() {
-		processor.EXPECT().CanProcess(taskType).Return(taskType == "send_broadcast").AnyTimes()
+		processor.EXPECT().CanProcess(taskType).Return(taskType == "build_segment").AnyTimes()
 	}
 	svc.RegisterProcessor(processor)
 
@@ -63,7 +62,7 @@ func newRequeueHarness(t *testing.T, processErr error) *requeueHarness {
 	processor.EXPECT().Process(gomock.Any(), task, gomock.Any()).DoAndReturn(
 		func(_ context.Context, task *domain.Task, _ time.Time) (bool, error) {
 			task.Progress = 40
-			task.State = &domain.TaskState{SendBroadcast: &domain.SendBroadcastState{LastProcessedEmail: "cursor@example.com"}}
+			task.State = &domain.TaskState{BuildSegment: &domain.BuildSegmentState{MatchedCount: 7}}
 			return false, processErr
 		})
 	return &requeueHarness{svc: svc, repo: repo, task: task}
@@ -103,7 +102,7 @@ func TestTaskService_ExecuteTask_Requeue(t *testing.T) {
 			// RequeueTask keeps the retry count: no MarkAsPending (which resets it), no MarkAsFailed.
 			h.repo.EXPECT().RequeueTask(gomock.Any(), "ws-1", "task-1", tc.status, nextRunAbout(tc.after), 40.0, gomock.Any()).
 				DoAndReturn(func(_ context.Context, _, _ string, _ domain.TaskStatus, _ time.Time, _ float64, state *domain.TaskState) error {
-					assert.Equal(t, "cursor@example.com", state.SendBroadcast.LastProcessedEmail, "the run's state is kept")
+					assert.Equal(t, 7, state.BuildSegment.MatchedCount, "the run's state is kept")
 					return nil
 				})
 
@@ -169,11 +168,10 @@ func TestTaskService_ExecuteTask_Lease(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		repo := mocks.NewMockTaskRepository(ctrl)
 		svc := NewTaskService(repo, mocks.NewMockSettingRepository(ctrl), loggerAllowingErrors(t), nil, "http://localhost:8080")
-		svc.SetAutoExecuteImmediate(false)
-		task := &domain.Task{ID: "task-1", WorkspaceID: "ws-1", Type: "send_broadcast", MaxRuntime: 60}
+		task := &domain.Task{ID: "task-1", WorkspaceID: "ws-1", Type: "build_segment", MaxRuntime: 60}
 		processor := mocks.NewMockTaskProcessor(ctrl)
 		for _, taskType := range getTaskTypes() {
-			processor.EXPECT().CanProcess(taskType).Return(taskType == "send_broadcast").AnyTimes()
+			processor.EXPECT().CanProcess(taskType).Return(taskType == "build_segment").AnyTimes()
 		}
 		svc.RegisterProcessor(processor)
 

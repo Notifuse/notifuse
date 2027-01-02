@@ -16,10 +16,10 @@ import {
   activeGroup as groupOf,
   buildMenuItems,
   firstPageOfGroup,
-  homePage,
   selectedMenuKey
 } from './app-shell/menuItems'
 import { useSidebarPinned } from './app-shell/useSidebarPinned'
+import { rememberWorkspace } from '../components/workspace/recentWorkspaces'
 import { useAuditLogAccess } from '../hooks/useAuditLogAccess'
 import { canEditStorageSettings, canWriteFiles } from '../components/file_manager/fileRights'
 import { savedFileManagerSettings } from '../components/file_manager/settingsPayload'
@@ -110,6 +110,12 @@ export function WorkspaceLayout() {
     const page = firstPageOfGroup(opened, hasAccess, workspaceId)
     if (page) navigate(page)
   }
+
+  // Every way into a workspace counts, a link from an email included; not an ID the user has no access to.
+  const opened = workspaces.some((workspace) => workspace.id === workspaceId)
+  useEffect(() => {
+    if (opened) rememberWorkspace(workspaceId)
+  }, [opened, workspaceId])
 
   const handleWorkspaceChange = (nextWorkspaceId: string) => {
     navigate({ to: '/console/workspace/$workspaceId', params: { workspaceId: nextWorkspaceId } })
@@ -220,7 +226,6 @@ export function WorkspaceLayout() {
           onOpenAccountSecurity={() => setSecurityOpen(true)}
           // On a phone that chose the full console, the way back to the mobile view.
           onMobileView={consoleMode.phone ? consoleMode.preferAuto : undefined}
-          home={homePage(userPermissions, loadingPermissions, workspaceId, i18n)}
         />
         <main
           data-page-layout={pageLayout}

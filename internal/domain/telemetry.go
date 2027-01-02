@@ -50,7 +50,7 @@ type TelemetryRepository interface {
 	// CountBlogPosts counts the total number of blog posts in a workspace
 	CountBlogPosts(ctx context.Context, db *sql.DB) (int, error)
 
-	// GetLastMessageAt gets the timestamp of the last message sent from the workspace
+	// GetLastMessageAt returns when the last message of the workspace was created
 	GetLastMessageAt(ctx context.Context, db *sql.DB) (string, error)
 
 	// GetLastWebSessionAt gets the date of the most recent web analytics session

@@ -3,7 +3,6 @@ import { Link } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
 import {
   ChartLine,
-  Check,
   ChevronDown,
   ChevronRight,
   Ellipsis,
@@ -22,13 +21,15 @@ import {
 import type { UserPermissions } from '../services/api/types'
 import type { Workspace } from '../services/api/workspace'
 import { withBannerOffset } from '../components/license/bannerOffset'
-import { WorkspaceBadge } from '../layouts/app-shell/WorkspaceSwitcher'
+import { WorkspaceBadge } from '../layouts/app-shell/WorkspaceBadge'
 import { initialsFor } from '../layouts/app-shell/gravatar'
 import { useLocale } from '../contexts/LocaleContext'
 import { LANGUAGES, changeLanguage } from '../i18n/languages'
 import type { Locale } from '../i18n'
 import { currentNavKey, mobileNav, type MobileMoreKey, type MobileNavKey } from './mobileNav'
 import { MobileSheet, MobileSheetHeader } from './MobileSheet'
+import { WorkspaceSheetContent } from './WorkspaceSheetContent'
+import { WORKSPACE_SEARCH_FROM } from '../components/workspace/workspaceSearch'
 import { MobileSelect } from './ui'
 
 /** The bottom bar's height above the safe area, which the page leaves free at its end. */
@@ -287,30 +288,17 @@ export function MobileShell({
       ) : null}
 
       {sheet === 'workspaces' ? (
-        <MobileSheet labelledBy="mobile-workspaces-title" onClose={close}>
-          <MobileSheetHeader id="mobile-workspaces-title" title={t`Workspaces`} onClose={close} />
-          {workspaces.map((workspace) => {
-            const selected = workspace.id === workspaceId
-            return (
-              <button
-                data-unreset
-                key={workspace.id}
-                type="button"
-                aria-current={selected ? 'page' : undefined}
-                onClick={() => {
-                  close()
-                  if (!selected) onSelectWorkspace(workspace.id)
-                }}
-                className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border-0 px-2 text-left text-ink ${
-                  selected ? 'bg-primary-50' : 'bg-transparent'
-                } ${FOCUS_RING}`}
-              >
-                <WorkspaceBadge workspace={workspace} medium />
-                <span className="flex-1 truncate text-subtitle font-medium">{workspace.name}</span>
-                {selected ? <Check size={18} aria-label={t`Current workspace`} className="text-primary-600" /> : null}
-              </button>
-            )
-          })}
+        <MobileSheet
+          labelledBy="mobile-workspaces-title"
+          onClose={close}
+          tall={workspaces.length >= WORKSPACE_SEARCH_FROM}
+        >
+          <WorkspaceSheetContent
+            workspaces={workspaces}
+            workspaceId={workspaceId}
+            onClose={close}
+            onSelect={onSelectWorkspace}
+          />
           <p data-unreset className="mx-2 mt-2 mb-0 text-xs text-ink-3">{t`New workspaces are created from a computer.`}</p>
         </MobileSheet>
       ) : null}

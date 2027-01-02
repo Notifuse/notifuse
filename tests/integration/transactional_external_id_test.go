@@ -5,7 +5,6 @@ package integration
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -23,7 +22,9 @@ import (
 )
 
 // transactional.send deduplicates on external_id: calls arriving together with one key send
-// once, a send that failed at the provider keeps its key, and an empty key is no key.
+// once, an email that the provider refused frees its key, and an empty key is no key.
+//
+// Requirements: SEND-045.
 func TestTransactionalSendExternalID(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -31,6 +32,7 @@ func TestTransactionalSendExternalID(t *testing.T) {
 
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	client := suite.APIClient
 	factory := suite.DataFactory
@@ -96,6 +98,14 @@ func TestTransactionalSendExternalID(t *testing.T) {
 		return total, keyed
 	}
 
+	// nothingWaits waits until no email of the workspace can leave any more: one sent twice was
+	// then received twice.
+	nothingWaits := func(t *testing.T) {
+		t.Helper()
+		require.Eventually(t, func() bool { return queryInt(t, workspaceDB, `SELECT count(*) FROM send_requests`) == 0 },
+			15*time.Second, 50*time.Millisecond, "every email ends")
+	}
+
 	t.Run("calls arriving together with one external_id send once", func(t *testing.T) {
 		recipient := fmt.Sprintf("extid-concurrent-%s@example.com", run)
 		externalID := "order-concurrent-" + run
@@ -132,8 +142,7 @@ func TestTransactionalSendExternalID(t *testing.T) {
 
 		_, err = testutil.WaitForMailpitMessageByRecipient(t, recipient, 15*time.Second)
 		require.NoError(t, err)
-		// Give a duplicate the time to arrive before counting.
-		time.Sleep(2 * time.Second)
+		nothingWaits(t)
 		count, err := testutil.CountMailpitMessagesBySubject(t, "extid-"+run+" "+tag)
 		require.NoError(t, err)
 		assert.Equal(t, 1, count, "one email delivered")
@@ -144,14 +153,21 @@ func TestTransactionalSendExternalID(t *testing.T) {
 		assert.Equal(t, ids[0], id)
 	})
 
-	// A key is never released: the failed message keeps it, and a replay answers that message
-	// without sending. A client retries a failed send under a new key.
-	t.Run("a send that failed at the provider keeps its external_id", func(t *testing.T) {
+	// The provider answers after the call did: a client that learns the refusal sends again with the
+	// key it already has.
+	t.Run("an email that the provider refused frees its external_id", func(t *testing.T) {
 		recipient := fmt.Sprintf("extid-failed-%s@example.com", run)
 		externalID := "order-failed-" + run
 		tag := "failed"
 
-		failing, err := factory.CreateFailingSMTPIntegration(workspace.ID)
+		relay := newSendingRelay(t)
+		relay.onMessage(answers("554 5.7.1 no"))
+		refusing, err := factory.CreateFailingSMTPIntegration(workspace.ID, testutil.WithIntegrationEmailProvider(domain.EmailProvider{
+			Kind:               domain.EmailProviderKindSMTP,
+			Senders:            []domain.EmailSender{domain.NewEmailSender("noreply@notifuse.test", "Notifuse Test")},
+			SMTP:               &domain.SMTPSettings{Host: "127.0.0.1", Port: relay.port},
+			RateLimitPerMinute: 6000,
+		}))
 		require.NoError(t, err)
 		setTransactionalProvider := func(integrationID string) {
 			ws, err := factory.GetWorkspace(workspace.ID)
@@ -159,38 +175,37 @@ func TestTransactionalSendExternalID(t *testing.T) {
 			ws.Settings.TransactionalEmailProviderID = integrationID
 			require.NoError(t, factory.SaveWorkspace(ws))
 		}
+		statusOf := func(messageID string) string {
+			return queryString(t, workspaceDB, `SELECT status || COALESCE(':' || cause, '') FROM message_history WHERE id = $1`, messageID)
+		}
 
-		setTransactionalProvider(failing.ID)
-		status, _ := send(t, recipient, externalID, tag)
-		require.Equal(t, http.StatusInternalServerError, status, "the provider refused the send")
-
-		var failedID string
-		var failedAt sql.NullTime
-		require.NoError(t, workspaceDB.QueryRowContext(ctx,
-			`SELECT id, failed_at FROM message_history WHERE external_id = $1`, externalID).Scan(&failedID, &failedAt))
-		assert.True(t, failedAt.Valid, "the failure is recorded on the message")
+		setTransactionalProvider(refusing.ID)
+		status, failedID := send(t, recipient, externalID, tag)
+		require.Equal(t, http.StatusOK, status, "the call does not wait for the provider")
+		require.Eventually(t, func() bool { return statusOf(failedID) == "failed:provider_refused" }, 15*time.Second, 50*time.Millisecond,
+			"the failure is recorded on the message")
+		require.Len(t, relay.received(), 1, "the provider refused the email itself")
 
 		setTransactionalProvider(mailpit.ID)
 		status, id := send(t, recipient, externalID, tag)
 		require.Equal(t, http.StatusOK, status)
-		assert.Equal(t, failedID, id, "the replay answers the failed message")
+		assert.NotEqual(t, failedID, id, "the same key makes another email")
+		_, err = testutil.WaitForMailpitMessageByRecipient(t, recipient, 15*time.Second)
+		require.NoError(t, err, "the second email goes out")
+		require.Eventually(t, func() bool { return statusOf(id) == "sent" }, 15*time.Second, 50*time.Millisecond)
 
-		total, keyed := historyRows(t, recipient)
-		assert.Equal(t, 1, total, "the replay writes no message")
-		assert.Equal(t, 1, keyed, "the failed message keeps its external_id")
+		// The email that left holds the key.
+		status, replayed := send(t, recipient, externalID, tag)
+		require.Equal(t, http.StatusOK, status)
+		assert.Equal(t, id, replayed)
 
-		// Give a send the time to arrive before counting.
-		time.Sleep(2 * time.Second)
+		nothingWaits(t)
 		count, err := testutil.CountMailpitMessagesBySubject(t, "extid-"+run+" "+tag)
 		require.NoError(t, err)
-		assert.Equal(t, 0, count, "the replay sends nothing")
-
-		// A new key sends.
-		status, retryID := send(t, recipient, externalID+"-2", tag)
-		require.Equal(t, http.StatusOK, status)
-		assert.NotEqual(t, failedID, retryID)
-		_, err = testutil.WaitForMailpitMessageByRecipient(t, recipient, 15*time.Second)
-		require.NoError(t, err, "the send under a new key goes out")
+		assert.Equal(t, 1, count, "one email delivered")
+		assert.Equal(t, "failed:provider_refused", statusOf(failedID), "the history keeps the refusal")
+		total, _ := historyRows(t, recipient)
+		assert.Equal(t, 2, total)
 	})
 
 	// "" is no key: two sends with it are two messages, both sent, stored without a key.
@@ -208,16 +223,9 @@ func TestTransactionalSendExternalID(t *testing.T) {
 		assert.Equal(t, 2, total, "two messages written")
 		assert.Equal(t, 0, keyed, "neither carries a key")
 
-		deadline := time.Now().Add(15 * time.Second)
-		count := 0
-		for time.Now().Before(deadline) {
-			count, err = testutil.CountMailpitMessagesBySubject(t, "extid-"+run+" "+tag)
-			require.NoError(t, err)
-			if count >= 2 {
-				break
-			}
-			time.Sleep(500 * time.Millisecond)
-		}
+		nothingWaits(t)
+		count, err := testutil.CountMailpitMessagesBySubject(t, "extid-"+run+" "+tag)
+		require.NoError(t, err)
 		assert.Equal(t, 2, count, "both emails delivered")
 	})
 }

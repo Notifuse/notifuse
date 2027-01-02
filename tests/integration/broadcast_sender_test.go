@@ -91,7 +91,7 @@ func TestSendTimeSender(t *testing.T) {
 		resp, err := client.CreateBroadcast(map[string]interface{}{
 			"workspace_id":  workspace.ID,
 			"name":          "Sender broadcast " + uuid.NewString()[:8],
-			"audience":      map[string]interface{}{"list": list.ID, "exclude_unsubscribed": true},
+			"audience":      map[string]interface{}{"list": list.ID},
 			"test_settings": testSettings,
 		})
 		require.NoError(t, err)
@@ -136,7 +136,7 @@ func TestSendTimeSender(t *testing.T) {
 		resp = sendNow(t, broadcastID)
 		resp.Body.Close()
 		require.Equal(t, http.StatusOK, resp.StatusCode)
-		_, err := testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID, []string{"processed", "completed"}, 60*time.Second)
+		_, err := testutil.WaitForBroadcastStatus(t, client, broadcastID, []string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		msg, err := testutil.WaitForMailpitMessageByRecipient(t, emails[0], 15*time.Second)
@@ -168,8 +168,8 @@ func TestSendTimeSender(t *testing.T) {
 		resp = sendNow(t, broadcastID)
 		resp.Body.Close()
 		require.Equal(t, http.StatusOK, resp.StatusCode)
-		_, err := testutil.WaitForBroadcastStatusWithExecution(t, client, broadcastID,
-			[]string{"test_completed", "winner_selected", "processed", "completed"}, 90*time.Second)
+		// The whole list is in the test: there is no winner to wait for.
+		_, err := testutil.WaitForBroadcastStatus(t, client, broadcastID, []string{"completed"}, 60*time.Second)
 		require.NoError(t, err)
 
 		fromByVariation := map[string]map[string]bool{}
@@ -211,7 +211,7 @@ func TestSendTimeSender(t *testing.T) {
 		list, emails := newAudience(t, 1)
 		// Stored directly, as it would be after the sender was removed from the integration.
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
-			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}),
+			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}),
 			func(b *domain.Broadcast) {
 				b.TestSettings = domain.BroadcastTestSettings{Variations: []domain.BroadcastVariation{
 					{VariationName: "A", TemplateID: tpl.ID, SenderID: "sender-since-removed"},

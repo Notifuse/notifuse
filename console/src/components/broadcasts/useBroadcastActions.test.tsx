@@ -46,6 +46,11 @@ describe('useBroadcastActions resume', () => {
     )
   })
 
+  it('says what the server finds missing when it refuses', async () => {
+    const refusal = 'cannot resume broadcast b1: it has no date to leave at'
+    expect(await resumeFailingWith(new ApiError(refusal, 409, { error: refusal }))).toBe(refusal)
+  })
+
   it('shows the generic sentence for any other failure', async () => {
     expect(await resumeFailingWith(new ApiError('Failed to resume broadcast', 500))).toBe('Failed to resume broadcast')
     expect(await resumeFailingWith(new ApiError('validation error: id is required', 400))).toBe(
@@ -82,7 +87,10 @@ describe('useBroadcastActions back to draft', () => {
 
   it('says in a sentence of its own that the sending has started, and reads the broadcast again', async () => {
     vi.mocked(broadcastApi.unschedule).mockRejectedValueOnce(
-      new ApiError('the broadcast has started sending: cancel it instead', 400)
+      new ApiError('cannot unschedule broadcast b1: its status is sending', 409, {
+        error: 'cannot unschedule broadcast b1: its status is sending',
+        invalid_state: { entity: 'broadcast', id: 'b1', action: 'unschedule', status: 'sending' }
+      })
     )
     const keys = await runUnschedule()
     expect(toasts.error).toHaveBeenCalledWith(
@@ -203,7 +211,7 @@ describe('useBroadcastActions delete', () => {
   })
 
   it('says emails are still going out when the server refused for the queue alone', async () => {
-    for (const status of ['draft', 'cancelled', 'failed', 'processed']) {
+    for (const status of ['draft', 'cancelled', 'failed', 'completed']) {
       vi.mocked(broadcastApi.delete).mockRejectedValueOnce(refusedWith(status))
       const { deleted } = await runRemove()
       expect(deleted).toBe(false)
@@ -214,7 +222,7 @@ describe('useBroadcastActions delete', () => {
   })
 
   it('says a broadcast that can still send must be cancelled first', async () => {
-    for (const status of ['processing', 'paused', 'testing', 'test_completed', 'winner_selected']) {
+    for (const status of ['sending', 'paused']) {
       vi.mocked(broadcastApi.delete).mockRejectedValueOnce(refusedWith(status))
       await runRemove()
       expect(toasts.error).toHaveBeenLastCalledWith('This broadcast can still send. Cancel it, then delete it.')

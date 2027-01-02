@@ -597,7 +597,7 @@ func (c *v46ContactIdentity) checkAgain(shape v46ContactIdentityShape) error {
 	if err != nil {
 		return err
 	}
-	inFlight, err := v46BroadcastsInFlight(c.ctx, c.db, shape, c.workspaceID, nil, nil)
+	inFlight, err := v46BroadcastsInFlight(c.ctx, c.db, shape, c.workspaceID, v46PreviousVersion, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -852,6 +852,7 @@ func (c *v46ContactIdentity) convertAddressTables() error {
 	}
 
 	indexes := append(schema.ContactIDIndexesV46(), schema.WebAnalyticsContactIDIndexesV46()...)
+	indexes = append(indexes, schema.EmailQueueContactIDIndexV46)
 	indexes = append(indexes, schema.ErasureQueueIndexesV46()...)
 	return c.execAll("build the indexes", indexes...)
 }

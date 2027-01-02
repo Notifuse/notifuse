@@ -32,8 +32,10 @@ func (s *Server) searchMessagesTool() *Tool {
 		Name:  searchMessagesName,
 		Title: "Search messages",
 		Description: "Finds the emails a workspace sent, newest first. " +
-			"You can filter by recipient, message ID or external ID, origin (broadcast, automation, transactional, other), broadcast, automation, transactional notification, template, list, clicked link, an event the message reached, and send time. " +
-			"Each message has its recipient, origin, template, the time of each event (delivered, failed, opened, clicked, bounced, complained, unsubscribed) and the provider's status message. " +
+			"You can filter by recipient, message ID or external ID, origin (broadcast, automation, transactional, other), broadcast, automation, transactional notification, template, list, clicked link, an event the message reached, what became of it, and send time. " +
+			"Each message has its recipient, origin, template, integration, the time of each event (delivered, failed, opened, clicked, bounced, complained, unsubscribed) and the provider's status message. " +
+			"send_status is pending, sent, failed, expired, skipped or cancelled, and cause says why a message was not sent. Both are null for a message sent before version 47.0. " +
+			"A failed one can be sent again with relaunch_message, unless a broadcast sent it. " +
 			"subject is set only when the send replaced the template's subject, as a transactional send or a template test can. Otherwise it is null and the email used its template's subject. " +
 			"list_id is the list the email was sent for: a broadcast's list, the list of an automation that has one, or the list a template test was sent for. " +
 			"It is null for transactional emails, for automations without a list and for double opt-in confirmations. " +
@@ -60,6 +62,16 @@ func (s *Server) searchMessagesTool() *Tool {
 					"enum":        messageStatuses,
 					"description": "Only messages that reached this event.",
 				},
+				"send_status": map[string]any{
+					"type":        "string",
+					"enum":        domain.MessageStatuses,
+					"description": "Only messages with this status. Messages sent before version 47.0 have none. Leave the send times out for messages that were not sent.",
+				},
+				"cause": map[string]any{
+					"type":        "string",
+					"enum":        domain.NotSentCauses,
+					"description": "Only messages not sent for this reason.",
+				},
 				"sent_after":  map[string]any{"type": "string", "description": "RFC 3339 time. Only messages sent at or after it."},
 				"sent_before": map[string]any{"type": "string", "description": "RFC 3339 time. Only messages sent at or before it."},
 				"limit":       map[string]any{"type": "integer", "description": "1 to 50, default 20."},
@@ -85,6 +97,8 @@ type searchMessagesArgs struct {
 	ListID                      string `json:"list_id"`
 	ClickedURL                  string `json:"clicked_url"`
 	Status                      string `json:"status"`
+	SendStatus                  string `json:"send_status"`
+	Cause                       string `json:"cause"`
 	SentAfter                   string `json:"sent_after"`
 	SentBefore                  string `json:"sent_before"`
 	Limit                       *int   `json:"limit"`
@@ -110,8 +124,11 @@ type messageSummary struct {
 	Subject                     *string    `json:"subject"`
 	CC                          []string   `json:"cc"`
 	BCC                         []string   `json:"bcc"`
+	SendStatus                  *string    `json:"send_status"`
+	Cause                       *string    `json:"cause"`
+	IntegrationID               *string    `json:"integration_id"`
 	StatusInfo                  *string    `json:"status_info"`
-	SentAt                      time.Time  `json:"sent_at"`
+	SentAt                      time.Time  `json:"sent_at,omitzero"`
 	DeliveredAt                 *time.Time `json:"delivered_at"`
 	FailedAt                    *time.Time `json:"failed_at"`
 	OpenedAt                    *time.Time `json:"opened_at"`
@@ -158,6 +175,8 @@ func (s *Server) searchMessages(ctx context.Context, call *Call) (any, error) {
 		"template_id":                   args.TemplateID,
 		"list_id":                       args.ListID,
 		"clicked_url":                   args.ClickedURL,
+		"status":                        args.SendStatus,
+		"cause":                         args.Cause,
 	} {
 		if value != "" {
 			request[key] = value
@@ -272,6 +291,9 @@ func summarizeMessage(message *domain.MessageHistory) messageSummary {
 		TemplateID:                  message.TemplateID,
 		TemplateVersion:             message.TemplateVersion,
 		Channel:                     message.Channel,
+		SendStatus:                  textOrNull(string(message.Status)),
+		Cause:                       textOrNull(string(message.Cause)),
+		IntegrationID:               textOrNull(message.IntegrationID),
 		CC:                          []string{},
 		BCC:                         []string{},
 		SentAt:                      message.SentAt,
@@ -310,4 +332,59 @@ func summarizeMessage(message *domain.MessageHistory) messageSummary {
 		}
 	}
 	return out
+}
+
+func textOrNull(text string) *string {
+	if text == "" {
+		return nil
+	}
+	return &text
+}
+
+func (s *Server) relaunchMessageTool() *Tool {
+	return &Tool{
+		Name:  "relaunch_message",
+		Title: "Send a failed email again",
+		Description: "Puts an email that failed back in the sending queue, for the same recipient and with the same data. " +
+			"This emails a real person, so confirm with the user first. " +
+			"It works for 7 days after the failure. search_messages finds the failed emails, and says what became of this one later. " +
+			"invalid_state means that it cannot be sent again, and the message says why. " +
+			"possible_duplicate warns that the first try may have arrived. " +
+			"To send the failed emails of a whole broadcast again, use the console.",
+		Class:       ClassSend,
+		Pairs:       []Pair{transactionalWrite},
+		AuditAction: "messages.relaunch",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"workspace_id": map[string]any{"type": "string", "description": "Workspace ID from list_workspaces."},
+				"message_id":   map[string]any{"type": "string", "description": "Message ID from search_messages."},
+			},
+			"required":             []string{"workspace_id", "message_id"},
+			"additionalProperties": false,
+		},
+		Handler: s.relaunchMessage,
+	}
+}
+
+type relaunchMessageOutput struct {
+	Workspace         WorkspaceRef `json:"workspace"`
+	MessageID         string       `json:"message_id"`
+	SendStatus        string       `json:"send_status"`
+	PossibleDuplicate bool         `json:"possible_duplicate,omitempty"`
+}
+
+func (s *Server) relaunchMessage(ctx context.Context, call *Call) (any, error) {
+	id, _ := call.Args["message_id"].(string)
+	if id == "" {
+		return nil, validationError("message_id is required")
+	}
+	call.Audit.SetTarget(domain.AuditTargetMessage, id, "")
+	result, err := s.deps.Messages.RelaunchMessage(ctx, call.WorkspaceID, id)
+	if err != nil {
+		return nil, err
+	}
+	return relaunchMessageOutput{
+		Workspace: call.WorkspaceRef(), MessageID: result.MessageID, SendStatus: string(result.Status), PossibleDuplicate: result.PossibleDuplicate,
+	}, nil
 }

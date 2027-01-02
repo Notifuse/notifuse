@@ -117,7 +117,7 @@ func (s *DKIMKeyStore) SigningKey(ctx context.Context, workspaceID string, snaps
 	} else {
 		read, err := s.Keys(ctx, workspaceID)
 		if err != nil {
-			return nil, fmt.Errorf("%w: failed to read the DKIM keys: %v", dkim.ErrSign, err)
+			return nil, fmt.Errorf("%w: failed to read the DKIM keys: %w", dkim.ErrSign, &emailReadError{err})
 		}
 		keys = read
 	}

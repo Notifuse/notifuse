@@ -31,6 +31,9 @@ type SMTPSettings struct {
 	EncryptedPassword string `json:"encrypted_password,omitempty"`
 	UseTLS            bool   `json:"use_tls"`
 	EHLOHostname      string `json:"ehlo_hostname,omitempty"`
+	// MaxConnections is how many emails each Notifuse server sends to this one at the same time,
+	// each over its own connection. 0 is one.
+	MaxConnections int `json:"max_connections,omitempty"`
 
 	// decoded username, not stored in the database
 	// decoded password , not stored in the database
@@ -147,6 +150,17 @@ func (s *SMTPSettings) EncryptOAuth2RefreshToken(passphrase string) error {
 	return nil
 }
 
+// MaxSMTPConnections is the most connections that an integration can open at the same time.
+const MaxSMTPConnections = 25
+
+// Connections returns how many emails leave through this server at the same time.
+func (s *SMTPSettings) Connections() int {
+	if s == nil {
+		return 1
+	}
+	return min(max(s.MaxConnections, 1), MaxSMTPConnections)
+}
+
 func (s *SMTPSettings) Validate(passphrase string) error {
 	if s.Host == "" {
 		return fmt.Errorf("host is required for SMTP configuration")
@@ -154,6 +168,10 @@ func (s *SMTPSettings) Validate(passphrase string) error {
 
 	if s.Port <= 0 || s.Port > 65535 {
 		return fmt.Errorf("invalid port number for SMTP configuration: %d", s.Port)
+	}
+
+	if s.MaxConnections < 0 || s.MaxConnections > MaxSMTPConnections {
+		return fmt.Errorf("max_connections must be between 1 and %d for SMTP configuration (got %d)", MaxSMTPConnections, s.MaxConnections)
 	}
 
 	// Handle OAuth2 authentication

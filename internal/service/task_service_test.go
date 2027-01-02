@@ -40,7 +40,6 @@ func TestTaskService_ExecuteTask(t *testing.T) {
 	mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
 
 	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-	taskService.SetAutoExecuteImmediate(false) // Disable for testing
 
 	// Setup transaction mocking for all tests
 	mockRepo.EXPECT().
@@ -114,7 +113,7 @@ func TestTaskService_ExecuteTask(t *testing.T) {
 		task := &domain.Task{
 			ID:          taskID,
 			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 			Status:      domain.TaskStatusPending,
 			MaxRuntime:  60,
 		}
@@ -125,7 +124,7 @@ func TestTaskService_ExecuteTask(t *testing.T) {
 		for _, supportedType := range getTaskTypes() {
 			mockProcessor.EXPECT().
 				CanProcess(supportedType).
-				Return(supportedType == "send_broadcast").
+				Return(supportedType == "build_segment").
 				AnyTimes()
 		}
 		taskService.RegisterProcessor(mockProcessor)
@@ -167,14 +166,13 @@ func TestTaskService_ExecuteTask(t *testing.T) {
 		task := &domain.Task{
 			ID:          taskID,
 			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 			Status:      domain.TaskStatusPending,
 			MaxRuntime:  60,
 		}
 
 		// Create a new task service instance for this test
 		procTaskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-		procTaskService.SetAutoExecuteImmediate(false) // Disable for testing
 
 		// Register a processor for the task type
 		mockProcessor := mocks.NewMockTaskProcessor(procCtrl)
@@ -182,7 +180,7 @@ func TestTaskService_ExecuteTask(t *testing.T) {
 		for _, supportedType := range getTaskTypes() {
 			mockProcessor.EXPECT().
 				CanProcess(supportedType).
-				Return(supportedType == "send_broadcast").
+				Return(supportedType == "build_segment").
 				AnyTimes()
 		}
 		procTaskService.RegisterProcessor(mockProcessor)
@@ -237,7 +235,7 @@ func TestTaskService_ExecuteTask(t *testing.T) {
 		task := &domain.Task{
 			ID:          taskID,
 			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 			Status:      domain.TaskStatusPending,
 			MaxRuntime:  60,
 			MaxRetries:  1,
@@ -246,7 +244,7 @@ func TestTaskService_ExecuteTask(t *testing.T) {
 
 		// Register a processor for the task type
 		mockProcessor := mocks.NewMockTaskProcessor(ctrl)
-		mockProcessor.EXPECT().CanProcess("send_broadcast").Return(true)
+		mockProcessor.EXPECT().CanProcess("build_segment").Return(true)
 		taskService.RegisterProcessor(mockProcessor)
 
 		// Configure mock repository
@@ -289,14 +287,13 @@ func TestTaskService_ExecuteTask(t *testing.T) {
 		task := &domain.Task{
 			ID:          taskID,
 			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 			Status:      domain.TaskStatusPending,
 			MaxRuntime:  60,
 		}
 
 		// Create a new task service instance for this test
 		procTaskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-		procTaskService.SetAutoExecuteImmediate(false) // Disable for testing
 
 		// Register a processor for the task type
 		mockProcessor := mocks.NewMockTaskProcessor(procCtrl)
@@ -304,7 +301,7 @@ func TestTaskService_ExecuteTask(t *testing.T) {
 		for _, supportedType := range getTaskTypes() {
 			mockProcessor.EXPECT().
 				CanProcess(supportedType).
-				Return(supportedType == "send_broadcast").
+				Return(supportedType == "build_segment").
 				AnyTimes()
 		}
 		procTaskService.RegisterProcessor(mockProcessor)
@@ -350,7 +347,7 @@ func TestTaskService_ExecuteTask(t *testing.T) {
 		task := &domain.Task{
 			ID:          taskID,
 			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 			Status:      domain.TaskStatusRunning,
 			MaxRuntime:  60,
 			Progress:    50.0,
@@ -359,7 +356,6 @@ func TestTaskService_ExecuteTask(t *testing.T) {
 
 		// Create a new task service instance for this test
 		procTaskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-		procTaskService.SetAutoExecuteImmediate(false) // Disable for testing
 
 		// Register a processor for the task type
 		mockProcessor := mocks.NewMockTaskProcessor(procCtrl)
@@ -367,7 +363,7 @@ func TestTaskService_ExecuteTask(t *testing.T) {
 		for _, supportedType := range getTaskTypes() {
 			mockProcessor.EXPECT().
 				CanProcess(supportedType).
-				Return(supportedType == "send_broadcast").
+				Return(supportedType == "build_segment").
 				AnyTimes()
 		}
 		procTaskService.RegisterProcessor(mockProcessor)
@@ -424,7 +420,6 @@ func TestTaskService_CreateTask(t *testing.T) {
 	mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
 
 	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-	taskService.SetAutoExecuteImmediate(false) // Disable for testing
 
 	t.Run("Sets default values when not provided", func(t *testing.T) {
 		// Setup
@@ -434,7 +429,7 @@ func TestTaskService_CreateTask(t *testing.T) {
 		task := &domain.Task{
 			ID:          "task123",
 			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 			Status:      domain.TaskStatusPending,
 			// No MaxRuntime, MaxRetries, or RetryInterval set
 		}
@@ -465,7 +460,7 @@ func TestTaskService_CreateTask(t *testing.T) {
 		task := &domain.Task{
 			ID:            "task123",
 			WorkspaceID:   workspaceID,
-			Type:          "send_broadcast",
+			Type:          "build_segment",
 			Status:        domain.TaskStatusPending,
 			MaxRuntime:    120, // Custom value
 			MaxRetries:    5,   // Custom value
@@ -499,7 +494,7 @@ func TestTaskService_CreateTask(t *testing.T) {
 		task := &domain.Task{
 			ID:          "task123",
 			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 		}
 
 		// Configure mock to return an error
@@ -532,7 +527,6 @@ func TestTaskService_ListTasks(t *testing.T) {
 	mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
 
 	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-	taskService.SetAutoExecuteImmediate(false) // Disable for testing
 
 	t.Run("Returns tasks with pagination info", func(t *testing.T) {
 		// Setup
@@ -545,7 +539,7 @@ func TestTaskService_ListTasks(t *testing.T) {
 
 		// Mock data
 		tasks := []*domain.Task{
-			{ID: "task1", WorkspaceID: workspaceID, Type: "send_broadcast"},
+			{ID: "task1", WorkspaceID: workspaceID, Type: "build_segment"},
 			{ID: "task2", WorkspaceID: workspaceID, Type: "import_contacts"},
 		}
 		totalCount := 25 // More tasks than returned in this page
@@ -579,7 +573,7 @@ func TestTaskService_ListTasks(t *testing.T) {
 
 		// Mock data for last page
 		tasks := []*domain.Task{
-			{ID: "task21", WorkspaceID: workspaceID, Type: "send_broadcast"},
+			{ID: "task21", WorkspaceID: workspaceID, Type: "build_segment"},
 			{ID: "task22", WorkspaceID: workspaceID, Type: "import_contacts"},
 		}
 		totalCount := 22 // No more tasks after this page
@@ -643,7 +637,6 @@ func TestTaskService_GetTask(t *testing.T) {
 	mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
 
 	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-	taskService.SetAutoExecuteImmediate(false) // Disable for testing
 
 	t.Run("Returns task when found", func(t *testing.T) {
 		// Setup
@@ -654,7 +647,7 @@ func TestTaskService_GetTask(t *testing.T) {
 		task := &domain.Task{
 			ID:          taskID,
 			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 			Status:      domain.TaskStatusPending,
 		}
 
@@ -709,7 +702,6 @@ func TestTaskService_DeleteTask(t *testing.T) {
 	mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
 
 	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-	taskService.SetAutoExecuteImmediate(false) // Disable for testing
 
 	t.Run("Deletes task successfully", func(t *testing.T) {
 		// Setup
@@ -719,7 +711,7 @@ func TestTaskService_DeleteTask(t *testing.T) {
 
 		// Configure mock
 		mockRepo.EXPECT().Get(gomock.Any(), workspaceID, taskID).
-			Return(&domain.Task{ID: taskID, WorkspaceID: workspaceID, Type: "send_broadcast"}, nil)
+			Return(&domain.Task{ID: taskID, WorkspaceID: workspaceID, Type: "build_segment"}, nil)
 		mockRepo.EXPECT().
 			Delete(gomock.Any(), workspaceID, taskID).
 			Return(nil)
@@ -740,7 +732,7 @@ func TestTaskService_DeleteTask(t *testing.T) {
 
 		// Configure mock
 		mockRepo.EXPECT().Get(gomock.Any(), workspaceID, taskID).
-			Return(&domain.Task{ID: taskID, WorkspaceID: workspaceID, Type: "send_broadcast"}, nil)
+			Return(&domain.Task{ID: taskID, WorkspaceID: workspaceID, Type: "build_segment"}, nil)
 		mockRepo.EXPECT().
 			Delete(gomock.Any(), workspaceID, taskID).
 			Return(expectedErr)
@@ -813,7 +805,6 @@ func TestTaskService_RegisterProcessor(t *testing.T) {
 	mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
 
 	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-	taskService.SetAutoExecuteImmediate(false) // Disable for testing
 
 	t.Run("Registers processor for supported task types", func(t *testing.T) {
 		// Create a processor that only supports certain task types
@@ -831,17 +822,12 @@ func TestTaskService_RegisterProcessor(t *testing.T) {
 			Times(1)
 
 		mockProcessor.EXPECT().
-			CanProcess("send_broadcast").
+			CanProcess("build_segment").
 			Return(true).
 			Times(1)
 
 		mockProcessor.EXPECT().
 			CanProcess("generate_report").
-			Return(false).
-			Times(1)
-
-		mockProcessor.EXPECT().
-			CanProcess("build_segment").
 			Return(false).
 			Times(1)
 
@@ -881,8 +867,8 @@ func TestTaskService_RegisterProcessor(t *testing.T) {
 		assert.NoError(t, err1)
 		assert.Equal(t, mockProcessor, proc1)
 
-		// Should return processor for send_broadcast
-		proc2, err2 := taskService.GetProcessor("send_broadcast")
+		// Should return processor for build_segment
+		proc2, err2 := taskService.GetProcessor("build_segment")
 		assert.NoError(t, err2)
 		assert.Equal(t, mockProcessor, proc2)
 
@@ -895,176 +881,6 @@ func TestTaskService_RegisterProcessor(t *testing.T) {
 		proc4, err4 := taskService.GetProcessor("generate_report")
 		assert.Error(t, err4)
 		assert.Nil(t, proc4)
-	})
-}
-
-func TestTaskService_BroadcastEventHandlers(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
-	mockRepo := mocks.NewMockTaskRepository(ctrl)
-	mockSettingRepo := mocks.NewMockSettingRepository(ctrl)
-	mockLogger := pkgmocks.NewMockLogger(ctrl)
-	mockEventBus := mocks.NewMockEventBus(ctrl)
-	var mockAuthService *AuthService = nil
-	apiEndpoint := "http://localhost:8080"
-
-	// Configure logger
-	mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
-	mockLogger.EXPECT().WithFields(gomock.Any()).Return(mockLogger).AnyTimes()
-	mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Debug(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
-
-	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-
-	// Setup subscription to events
-	// The schedule request writes the broadcast's task itself: the scheduled event has no subscriber.
-	mockEventBus.EXPECT().Subscribe(domain.EventBroadcastScheduled, gomock.Any()).Times(0)
-	mockEventBus.EXPECT().Subscribe(domain.EventBroadcastPaused, gomock.Any()).Times(1)
-	mockEventBus.EXPECT().Subscribe(domain.EventBroadcastResumed, gomock.Any()).Times(1)
-	mockEventBus.EXPECT().Subscribe(domain.EventBroadcastSent, gomock.Any()).Times(1)
-	mockEventBus.EXPECT().Subscribe(domain.EventBroadcastFailed, gomock.Any()).Times(1)
-	mockEventBus.EXPECT().Subscribe(domain.EventBroadcastCancelled, gomock.Any()).Times(1)
-
-	// Disable auto-execution for testing to avoid goroutine issues
-	taskService.SetAutoExecuteImmediate(false)
-
-	// Subscribe to events
-	taskService.SubscribeToBroadcastEvents(mockEventBus)
-
-	t.Run("handleBroadcastPaused pauses the related task", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "broadcast123"
-
-		// Create event payload
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastPaused,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-			},
-		}
-
-		// Create task to be returned by mock
-		task := &domain.Task{
-			ID:          "task456",
-			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
-			Status:      domain.TaskStatusRunning,
-			BroadcastID: &broadcastID,
-		}
-
-		// Configure mock repository to return the task
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(task, nil)
-
-		// Expect task to be paused
-		mockRepo.EXPECT().
-			MarkAsPaused(gomock.Any(), workspaceID, task.ID, gomock.Any()).
-			DoAndReturn(func(_ context.Context, _, _ string, nextRun time.Time) error {
-				// Just verify next run is in the future, with more lenient timing check
-				future := time.Now().Add(23 * time.Hour) // Just under 24 hours
-				assert.True(t, nextRun.After(future), "Next run time should be at least 23 hours in the future")
-				return nil
-			})
-
-		// Call the event handler
-		taskService.handleBroadcastPaused(ctx, payload)
-	})
-
-	t.Run("handleBroadcastPaused skips when task already completed (Phase 2)", func(t *testing.T) {
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "phase2-paused"
-
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastPaused,
-			WorkspaceID: workspaceID,
-			Data:        map[string]interface{}{"broadcast_id": broadcastID},
-		}
-
-		task := &domain.Task{
-			ID:          "task-done",
-			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
-			Status:      domain.TaskStatusCompleted,
-			BroadcastID: &broadcastID,
-		}
-
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(task, nil)
-		// CRITICAL: MarkAsPaused must NOT be called for a completed task.
-
-		taskService.handleBroadcastPaused(ctx, payload)
-	})
-
-	t.Run("handleBroadcastResumed skips when task already completed (Phase 2)", func(t *testing.T) {
-		// This is the critical re-run protection: without the guard, the handler
-		// would flip the task to Pending + NextRunAfter=now, and the next
-		// ExecutePendingTasks tick would re-run the orchestrator.
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "phase2-resumed"
-
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastResumed,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-				"start_now":    false,
-			},
-		}
-
-		task := &domain.Task{
-			ID:          "task-done",
-			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
-			Status:      domain.TaskStatusCompleted,
-			BroadcastID: &broadcastID,
-		}
-
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(task, nil)
-		// CRITICAL: the task must not be woken, otherwise it would be put back
-		// to Pending and the orchestrator would re-enqueue every recipient.
-		mockRepo.EXPECT().WakeTask(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-		mockRepo.EXPECT().ResetRetryBudget(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-
-		taskService.handleBroadcastResumed(ctx, payload)
-	})
-
-	t.Run("handleBroadcastCancelled skips when task already completed (Phase 2)", func(t *testing.T) {
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "phase2-cancelled"
-
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastCancelled,
-			WorkspaceID: workspaceID,
-			Data:        map[string]interface{}{"broadcast_id": broadcastID},
-		}
-
-		task := &domain.Task{
-			ID:          "task-done",
-			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
-			Status:      domain.TaskStatusCompleted,
-			BroadcastID: &broadcastID,
-		}
-
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(task, nil)
-		// The enqueue task genuinely succeeded — don't falsify it to Failed.
-		// MarkAsFailed must NOT be called.
-
-		taskService.handleBroadcastCancelled(ctx, payload)
 	})
 }
 
@@ -1089,7 +905,6 @@ func TestTaskService_ExecutePendingTasks(t *testing.T) {
 	t.Run("Uses HTTP execution when API endpoint is configured", func(t *testing.T) {
 		// Create TaskService with API endpoint
 		taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-		taskService.SetAutoExecuteImmediate(false) // Disable for testing
 
 		// Setup
 		ctx := context.Background()
@@ -1100,7 +915,7 @@ func TestTaskService_ExecutePendingTasks(t *testing.T) {
 			{
 				ID:          "task1",
 				WorkspaceID: "workspace1",
-				Type:        "send_broadcast",
+				Type:        "build_segment",
 				Status:      domain.TaskStatusPending,
 			},
 			{
@@ -1156,7 +971,6 @@ func TestTaskService_ExecutePendingTasks(t *testing.T) {
 		// Create TaskService without API endpoint
 		localSettingRepo := mocks.NewMockSettingRepository(localCtrl)
 		taskService := NewTaskService(localRepo, localSettingRepo, localLogger, mockAuthService, "")
-		taskService.SetAutoExecuteImmediate(false) // Disable for testing
 
 		// Setup
 		ctx := context.Background()
@@ -1167,7 +981,7 @@ func TestTaskService_ExecutePendingTasks(t *testing.T) {
 			{
 				ID:          "task1",
 				WorkspaceID: "workspace1",
-				Type:        "send_broadcast",
+				Type:        "build_segment",
 				Status:      domain.TaskStatusPending,
 				MaxRuntime:  60,
 			},
@@ -1216,7 +1030,6 @@ func TestTaskService_ExecutePendingTasks(t *testing.T) {
 	t.Run("Handles GetNextBatch error", func(t *testing.T) {
 		// Create TaskService
 		taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-		taskService.SetAutoExecuteImmediate(false) // Disable for testing
 
 		// Setup
 		ctx := context.Background()
@@ -1244,7 +1057,6 @@ func TestTaskService_ExecutePendingTasks(t *testing.T) {
 	t.Run("Uses default maxTasks when 0 is provided", func(t *testing.T) {
 		// Create TaskService
 		taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-		taskService.SetAutoExecuteImmediate(false) // Disable for testing
 
 		// Setup
 		ctx := context.Background()
@@ -1277,7 +1089,7 @@ func TestTaskService_ExecutePendingTasks_ExecutionMode(t *testing.T) {
 		return &domain.Task{
 			ID:          "task1",
 			WorkspaceID: "workspace1",
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 			Status:      domain.TaskStatusPending,
 			MaxRuntime:  60,
 		}
@@ -1310,7 +1122,6 @@ func TestTaskService_ExecutePendingTasks_ExecutionMode(t *testing.T) {
 
 		// API endpoint IS set, but direct execution must take precedence.
 		svc := NewTaskService(repo, settingRepo, newLogger(ctrl), nil, server.URL)
-		svc.SetAutoExecuteImmediate(false)
 		svc.SetDirectExecution(true)
 		assert.True(t, svc.IsDirectExecution())
 
@@ -1351,7 +1162,6 @@ func TestTaskService_ExecutePendingTasks_ExecutionMode(t *testing.T) {
 
 		// directExecution defaults to false; API endpoint set → HTTP dispatch.
 		svc := NewTaskService(repo, settingRepo, newLogger(ctrl), nil, server.URL)
-		svc.SetAutoExecuteImmediate(false)
 		assert.False(t, svc.IsDirectExecution())
 
 		settingRepo.EXPECT().SetLastCronRun(gomock.Any()).Return(nil)
@@ -1378,7 +1188,6 @@ func TestTaskService_ExecutePendingTasks_ExecutionMode(t *testing.T) {
 		settingRepo := mocks.NewMockSettingRepository(ctrl)
 
 		svc := NewTaskService(repo, settingRepo, newLogger(ctrl), nil, "") // empty endpoint
-		svc.SetAutoExecuteImmediate(false)
 		assert.False(t, svc.IsDirectExecution(), "flag itself is false; fallback is driven by empty endpoint")
 
 		settingRepo.EXPECT().SetLastCronRun(gomock.Any()).Return(nil)
@@ -1391,671 +1200,6 @@ func TestTaskService_ExecutePendingTasks_ExecutionMode(t *testing.T) {
 
 		err := svc.ExecutePendingTasks(context.Background(), 5)
 		assert.NoError(t, err)
-	})
-}
-
-func TestTaskService_HandleBroadcastResumed(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
-	mockRepo := mocks.NewMockTaskRepository(ctrl)
-	mockSettingRepo := mocks.NewMockSettingRepository(ctrl)
-	mockLogger := pkgmocks.NewMockLogger(ctrl)
-	var mockAuthService *AuthService = nil
-	apiEndpoint := "http://localhost:8080"
-
-	// Configure logger expectations
-	mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
-	mockLogger.EXPECT().WithFields(gomock.Any()).Return(mockLogger).AnyTimes()
-	mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Debug(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
-
-	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-	taskService.SetAutoExecuteImmediate(false) // Disable for testing
-
-	t.Run("Successfully resumes a task for resumed broadcast", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "broadcast123"
-
-		// Create event payload
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastResumed,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-			},
-		}
-
-		// Create task to be returned by mock
-		task := &domain.Task{
-			ID:          "task456",
-			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
-			Status:      domain.TaskStatusPaused,
-			BroadcastID: &broadcastID,
-		}
-
-		// Configure mock repository to return the task
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(task, nil)
-
-		// Expect a fresh retry budget, then the task to be woken, due now.
-		// Never Update: writing back the task it read would hand a running
-		// task to a second execution.
-		gomock.InOrder(
-			mockRepo.EXPECT().ResetRetryBudget(gomock.Any(), workspaceID, task.ID).Return(nil),
-			mockRepo.EXPECT().
-				WakeTask(gomock.Any(), workspaceID, task.ID, gomock.Any()).
-				DoAndReturn(func(_ context.Context, _, _ string, nextRunAfter time.Time) (bool, error) {
-					assert.True(t, nextRunAfter.Before(time.Now().Add(1*time.Second)),
-						"a resumed task is due straight away")
-					return true, nil
-				}),
-		)
-
-		// Call the event handler
-		taskService.handleBroadcastResumed(ctx, payload)
-	})
-
-	t.Run("Handles missing broadcast ID", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-
-		// Create event payload with missing broadcast ID
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastResumed,
-			WorkspaceID: workspaceID,
-			Data:        map[string]interface{}{},
-		}
-
-		// No repository calls expected - should just log an error
-
-		// Call the event handler
-		taskService.handleBroadcastResumed(ctx, payload)
-		// No assertions needed - if no panic, the test passes
-	})
-
-	t.Run("Handles task not found", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "broadcast123"
-
-		// Create event payload
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastResumed,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-			},
-		}
-
-		// Configure mock repository to return no task (error)
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(nil, errors.New("task not found"))
-
-		// No other repository calls expected
-
-		// Call the event handler
-		taskService.handleBroadcastResumed(ctx, payload)
-		// No assertions needed - if no panic, the test passes
-	})
-
-	t.Run("Handles update error", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "broadcast123"
-
-		// Create event payload
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastResumed,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-			},
-		}
-
-		// Create task to be returned by mock
-		task := &domain.Task{
-			ID:          "task456",
-			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
-			Status:      domain.TaskStatusPaused,
-			BroadcastID: &broadcastID,
-		}
-
-		// Configure mock repository to return the task
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(task, nil)
-
-		// Expect the wake to fail
-		mockRepo.EXPECT().ResetRetryBudget(gomock.Any(), workspaceID, task.ID).Return(nil)
-		mockRepo.EXPECT().
-			WakeTask(gomock.Any(), workspaceID, task.ID, gomock.Any()).
-			Return(false, errors.New("update failed"))
-
-		// Call the event handler
-		taskService.handleBroadcastResumed(ctx, payload)
-		// No assertions needed - if no panic, the test passes
-	})
-
-	t.Run("Still wakes the task when the retry budget reset fails", func(t *testing.T) {
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "broadcast123"
-
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastResumed,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-			},
-		}
-
-		task := &domain.Task{
-			ID:          "task456",
-			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
-			Status:      domain.TaskStatusPaused,
-			BroadcastID: &broadcastID,
-		}
-
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(task, nil)
-		// The wake gives a waiting task a fresh retry budget of its own.
-		gomock.InOrder(
-			mockRepo.EXPECT().
-				ResetRetryBudget(gomock.Any(), workspaceID, task.ID).
-				Return(errors.New("update failed")),
-			mockRepo.EXPECT().
-				WakeTask(gomock.Any(), workspaceID, task.ID, gomock.Any()).
-				Return(true, nil),
-		)
-
-		taskService.handleBroadcastResumed(ctx, payload)
-	})
-}
-
-func TestTaskService_HandleBroadcastSent(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
-	mockRepo := mocks.NewMockTaskRepository(ctrl)
-	mockSettingRepo := mocks.NewMockSettingRepository(ctrl)
-	mockLogger := pkgmocks.NewMockLogger(ctrl)
-	var mockAuthService *AuthService = nil
-	apiEndpoint := "http://localhost:8080"
-
-	// Configure logger expectations
-	mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
-	mockLogger.EXPECT().WithFields(gomock.Any()).Return(mockLogger).AnyTimes()
-	mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Debug(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
-
-	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-	taskService.SetAutoExecuteImmediate(false) // Disable for testing
-
-	t.Run("Successfully completes a task for sent broadcast", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "broadcast123"
-
-		// Create event payload
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastSent,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-			},
-		}
-
-		// Create task to be returned by mock
-		task := &domain.Task{
-			ID:          "task456",
-			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
-			Status:      domain.TaskStatusRunning,
-			BroadcastID: &broadcastID,
-		}
-
-		// Configure mock repository to return the task
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(task, nil)
-
-		// Expect task to be marked as completed
-		mockRepo.EXPECT().
-			MarkAsCompleted(gomock.Any(), workspaceID, task.ID, gomock.Any()).
-			Return(nil)
-
-		// Call the event handler
-		taskService.handleBroadcastSent(ctx, payload)
-	})
-
-	t.Run("Handles missing broadcast ID", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-
-		// Create event payload with missing broadcast ID
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastSent,
-			WorkspaceID: workspaceID,
-			Data:        map[string]interface{}{},
-		}
-
-		// No repository calls expected - should just log an error
-
-		// Call the event handler
-		taskService.handleBroadcastSent(ctx, payload)
-		// No assertions needed - if no panic, the test passes
-	})
-
-	t.Run("Handles task not found", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "broadcast123"
-
-		// Create event payload
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastSent,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-			},
-		}
-
-		// Configure mock repository to return no task (error)
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(nil, errors.New("task not found"))
-
-		// No other repository calls expected
-
-		// Call the event handler
-		taskService.handleBroadcastSent(ctx, payload)
-		// No assertions needed - if no panic, the test passes
-	})
-
-	t.Run("Handles mark as completed error", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "broadcast123"
-
-		// Create event payload
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastSent,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-			},
-		}
-
-		// Create task to be returned by mock
-		task := &domain.Task{
-			ID:          "task456",
-			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
-			Status:      domain.TaskStatusRunning,
-			BroadcastID: &broadcastID,
-		}
-
-		// Configure mock repository to return the task
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(task, nil)
-
-		// Expect mark as completed to fail
-		mockRepo.EXPECT().
-			MarkAsCompleted(gomock.Any(), workspaceID, task.ID, gomock.Any()).
-			Return(errors.New("operation failed"))
-
-		// Call the event handler
-		taskService.handleBroadcastSent(ctx, payload)
-		// No assertions needed - if no panic, the test passes
-	})
-}
-
-func TestTaskService_HandleBroadcastFailed(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
-	mockRepo := mocks.NewMockTaskRepository(ctrl)
-	mockSettingRepo := mocks.NewMockSettingRepository(ctrl)
-	mockLogger := pkgmocks.NewMockLogger(ctrl)
-	var mockAuthService *AuthService = nil
-	apiEndpoint := "http://localhost:8080"
-
-	// Configure logger expectations
-	mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
-	mockLogger.EXPECT().WithFields(gomock.Any()).Return(mockLogger).AnyTimes()
-	mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Debug(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
-
-	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-	taskService.SetAutoExecuteImmediate(false) // Disable for testing
-
-	t.Run("Successfully marks task as failed for failed broadcast", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "broadcast123"
-		failureReason := "API error"
-
-		// Create event payload
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastFailed,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-				"reason":       failureReason,
-			},
-		}
-
-		// Create task to be returned by mock
-		task := &domain.Task{
-			ID:          "task456",
-			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
-			Status:      domain.TaskStatusRunning,
-			BroadcastID: &broadcastID,
-		}
-
-		// Configure mock repository to return the task
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(task, nil)
-
-		// Expect task to be marked as failed with the reason
-		mockRepo.EXPECT().
-			MarkAsFailed(gomock.Any(), workspaceID, task.ID, failureReason).
-			Return(nil)
-
-		// Call the event handler
-		taskService.handleBroadcastFailed(ctx, payload)
-	})
-
-	t.Run("Uses default reason when reason is missing", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "broadcast123"
-		defaultReason := "Broadcast failed" // Default reason in the code
-
-		// Create event payload without a reason
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastFailed,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-			},
-		}
-
-		// Create task to be returned by mock
-		task := &domain.Task{
-			ID:          "task456",
-			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
-			Status:      domain.TaskStatusRunning,
-			BroadcastID: &broadcastID,
-		}
-
-		// Configure mock repository to return the task
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(task, nil)
-
-		// Expect task to be marked as failed with the default reason
-		mockRepo.EXPECT().
-			MarkAsFailed(gomock.Any(), workspaceID, task.ID, defaultReason).
-			Return(nil)
-
-		// Call the event handler
-		taskService.handleBroadcastFailed(ctx, payload)
-	})
-
-	t.Run("Handles missing broadcast ID", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-
-		// Create event payload with missing broadcast ID
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastFailed,
-			WorkspaceID: workspaceID,
-			Data:        map[string]interface{}{},
-		}
-
-		// No repository calls expected - should just log an error
-
-		// Call the event handler
-		taskService.handleBroadcastFailed(ctx, payload)
-		// No assertions needed - if no panic, the test passes
-	})
-
-	t.Run("Handles task not found", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "broadcast123"
-
-		// Create event payload
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastFailed,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-			},
-		}
-
-		// Configure mock repository to return no task (error)
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(nil, errors.New("task not found"))
-
-		// No other repository calls expected
-
-		// Call the event handler
-		taskService.handleBroadcastFailed(ctx, payload)
-		// No assertions needed - if no panic, the test passes
-	})
-
-	t.Run("Handles mark as failed error", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "broadcast123"
-
-		// Create event payload
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastFailed,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-			},
-		}
-
-		// Create task to be returned by mock
-		task := &domain.Task{
-			ID:          "task456",
-			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
-			Status:      domain.TaskStatusRunning,
-			BroadcastID: &broadcastID,
-		}
-
-		// Configure mock repository to return the task
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(task, nil)
-
-		// Expect mark as failed to error
-		mockRepo.EXPECT().
-			MarkAsFailed(gomock.Any(), workspaceID, task.ID, gomock.Any()).
-			Return(errors.New("operation failed"))
-
-		// Call the event handler
-		taskService.handleBroadcastFailed(ctx, payload)
-		// No assertions needed - if no panic, the test passes
-	})
-}
-
-func TestTaskService_HandleBroadcastCancelled(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
-	mockRepo := mocks.NewMockTaskRepository(ctrl)
-	mockSettingRepo := mocks.NewMockSettingRepository(ctrl)
-	mockLogger := pkgmocks.NewMockLogger(ctrl)
-	var mockAuthService *AuthService = nil
-	apiEndpoint := "http://localhost:8080"
-
-	// Configure logger expectations
-	mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
-	mockLogger.EXPECT().WithFields(gomock.Any()).Return(mockLogger).AnyTimes()
-	mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Debug(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
-
-	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-	taskService.SetAutoExecuteImmediate(false) // Disable for testing
-
-	t.Run("Successfully marks task as failed for cancelled broadcast", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "broadcast123"
-		cancelReason := "Broadcast was cancelled" // The expected reason in the code
-
-		// Create event payload
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastCancelled,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-			},
-		}
-
-		// Create task to be returned by mock
-		task := &domain.Task{
-			ID:          "task456",
-			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
-			Status:      domain.TaskStatusRunning,
-			BroadcastID: &broadcastID,
-		}
-
-		// Configure mock repository to return the task
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(task, nil)
-
-		// Expect task to be marked as failed with the cancellation reason
-		mockRepo.EXPECT().
-			MarkAsFailed(gomock.Any(), workspaceID, task.ID, cancelReason).
-			Return(nil)
-
-		// Call the event handler
-		taskService.handleBroadcastCancelled(ctx, payload)
-	})
-
-	t.Run("Handles missing broadcast ID", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-
-		// Create event payload with missing broadcast ID
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastCancelled,
-			WorkspaceID: workspaceID,
-			Data:        map[string]interface{}{},
-		}
-
-		// No repository calls expected - should just log an error
-
-		// Call the event handler
-		taskService.handleBroadcastCancelled(ctx, payload)
-		// No assertions needed - if no panic, the test passes
-	})
-
-	t.Run("Handles task not found", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "broadcast123"
-
-		// Create event payload
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastCancelled,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-			},
-		}
-
-		// Configure mock repository to return no task (error)
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(nil, errors.New("task not found"))
-
-		// No other repository calls expected
-
-		// Call the event handler
-		taskService.handleBroadcastCancelled(ctx, payload)
-		// No assertions needed - if no panic, the test passes
-	})
-
-	t.Run("Handles mark as failed error", func(t *testing.T) {
-		// Setup
-		ctx := context.Background()
-		workspaceID := "workspace1"
-		broadcastID := "broadcast123"
-
-		// Create event payload
-		payload := domain.EventPayload{
-			Type:        domain.EventBroadcastCancelled,
-			WorkspaceID: workspaceID,
-			Data: map[string]interface{}{
-				"broadcast_id": broadcastID,
-			},
-		}
-
-		// Create task to be returned by mock
-		task := &domain.Task{
-			ID:          "task456",
-			WorkspaceID: workspaceID,
-			Type:        "send_broadcast",
-			Status:      domain.TaskStatusRunning,
-			BroadcastID: &broadcastID,
-		}
-
-		// Configure mock repository to return the task
-		mockRepo.EXPECT().
-			GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).
-			Return(task, nil)
-
-		// Expect mark as failed to error
-		mockRepo.EXPECT().
-			MarkAsFailed(gomock.Any(), workspaceID, task.ID, gomock.Any()).
-			Return(errors.New("operation failed"))
-
-		// Call the event handler
-		taskService.handleBroadcastCancelled(ctx, payload)
-		// No assertions needed - if no panic, the test passes
 	})
 }
 
@@ -2128,7 +1272,6 @@ func TestTaskService_ExecutePendingTasks_SetLastCronRun(t *testing.T) {
 	mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
 
 	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-	taskService.SetAutoExecuteImmediate(false) // Disable for testing
 
 	t.Run("Successfully sets last cron run before processing tasks", func(t *testing.T) {
 		// Setup
@@ -2175,35 +1318,6 @@ func TestTaskService_ExecutePendingTasks_SetLastCronRun(t *testing.T) {
 
 		// Assert no error - should continue processing even if setting update fails
 		assert.NoError(t, err)
-	})
-}
-
-func TestTaskService_IsAutoExecuteEnabled(t *testing.T) {
-	// Test TaskService.IsAutoExecuteEnabled - this was at 0% coverage
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
-	mockRepo := mocks.NewMockTaskRepository(ctrl)
-	mockSettingRepo := mocks.NewMockSettingRepository(ctrl)
-	mockLogger := pkgmocks.NewMockLogger(ctrl)
-	var mockAuthService *AuthService = nil
-	apiEndpoint := "http://localhost:8080"
-
-	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-
-	t.Run("Default is enabled", func(t *testing.T) {
-		// NewTaskService creates service with autoExecuteImmediate = true by default
-		assert.True(t, taskService.IsAutoExecuteEnabled())
-	})
-
-	t.Run("Returns false when disabled", func(t *testing.T) {
-		taskService.SetAutoExecuteImmediate(false)
-		assert.False(t, taskService.IsAutoExecuteEnabled())
-	})
-
-	t.Run("Returns true when enabled", func(t *testing.T) {
-		taskService.SetAutoExecuteImmediate(true)
-		assert.True(t, taskService.IsAutoExecuteEnabled())
 	})
 }
 
@@ -2492,7 +1606,6 @@ func TestTaskService_ExecuteTask_RecurringReschedules(t *testing.T) {
 	mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
 
 	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, apiEndpoint)
-	taskService.SetAutoExecuteImmediate(false)
 
 	// Create a mock processor that handles sync_integration tasks
 	mockProcessor := mocks.NewMockTaskProcessor(ctrl)
@@ -2606,11 +1719,10 @@ func TestTaskService_ExecutePendingTasks_DoesNotFollowRedirect(t *testing.T) {
 	defer dispatchServer.Close()
 
 	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, dispatchServer.URL)
-	taskService.SetAutoExecuteImmediate(false)
 
 	mockSettingRepo.EXPECT().SetLastCronRun(gomock.Any()).Return(nil)
 	mockRepo.EXPECT().GetNextBatch(gomock.Any(), gomock.Any()).Return([]*domain.Task{
-		{ID: "t1", WorkspaceID: "ws1", Type: "send_broadcast", Status: domain.TaskStatusPending},
+		{ID: "t1", WorkspaceID: "ws1", Type: "build_segment", Status: domain.TaskStatusPending},
 	}, nil)
 
 	err := taskService.ExecutePendingTasks(context.Background(), 1)
@@ -2650,7 +1762,6 @@ func TestTaskService_ExecuteTask_GraceDeadline(t *testing.T) {
 		mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
 
 		svc := NewTaskService(mockRepo, mockSettingRepo, mockLogger, nil, "http://localhost:8080")
-		svc.SetAutoExecuteImmediate(false)
 
 		mockRepo.EXPECT().
 			WithTransaction(gomock.Any(), gomock.Any()).
@@ -2666,7 +1777,7 @@ func TestTaskService_ExecuteTask_GraceDeadline(t *testing.T) {
 		for _, supportedType := range getTaskTypes() {
 			mockProcessor.EXPECT().
 				CanProcess(supportedType).
-				Return(supportedType == "send_broadcast").
+				Return(supportedType == "build_segment").
 				AnyTimes()
 		}
 		svc.RegisterProcessor(mockProcessor)
@@ -2677,7 +1788,7 @@ func TestTaskService_ExecuteTask_GraceDeadline(t *testing.T) {
 		return &domain.Task{
 			ID:          "task123",
 			WorkspaceID: "workspace1",
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 			Status:      domain.TaskStatusPending,
 			MaxRuntime:  60,
 		}
@@ -2877,7 +1988,6 @@ func TestTaskService_ExecuteTask_InterruptionDoesNotConsumeRetryBudget(t *testin
 		mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
 
 		svc := NewTaskService(mockRepo, mockSettingRepo, mockLogger, nil, "http://localhost:8080")
-		svc.SetAutoExecuteImmediate(false)
 
 		proc := &interruptingProcessor{taskType: "generate_report", started: make(chan struct{}, 1), wrap: wrap}
 		svc.RegisterProcessor(proc)
@@ -3002,7 +2112,6 @@ func TestTaskService_ExecuteTask_InterruptionDoesNotConsumeRetryBudget(t *testin
 		mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
 
 		svc := NewTaskService(mockRepo, mockSettingRepo, mockLogger, nil, "http://localhost:8080")
-		svc.SetAutoExecuteImmediate(false)
 		svc.RegisterProcessor(&failingProcessor{})
 
 		task := &domain.Task{
@@ -3124,7 +2233,6 @@ func TestTaskService_ExecuteTask_InterruptionMaskedByTxDone(t *testing.T) {
 	mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
 
 	svc := NewTaskService(mockRepo, mockSettingRepo, mockLogger, nil, "http://localhost:8080")
-	svc.SetAutoExecuteImmediate(false)
 
 	// The processor waits for the cancellation, then reports it the way a rolled
 	// back transaction does — with the cancellation nowhere in the chain.
@@ -3178,6 +2286,8 @@ func TestTaskService_ExecuteTask_InterruptionMaskedByTxDone(t *testing.T) {
 // /api/tasks.execute has no session to authenticate — the caller is this process
 // talking to itself through the ingress — so an unsigned dispatch is
 // indistinguishable from anyone else's and the handler rejects it.
+//
+// Requirements: SEND-184.
 func TestNewDispatchRequest_IsSigned(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
@@ -3226,108 +2336,5 @@ func TestNewDispatchRequest_IsSigned(t *testing.T) {
 
 		assert.Empty(t, req.Header.Get(domain.TaskExecuteTimestampHeader))
 		assert.Empty(t, req.Header.Get(domain.TaskExecuteSignatureHeader))
-	})
-}
-
-// TestTaskService_BroadcastPauseResume_LeaveAHeldTaskToItsRun covers a pause or a
-// resume that lands while the broadcast's run holds its task. The run reads the
-// broadcast's status before each batch, so it pauses or carries on by itself;
-// taking the task from it let a resume start a second execution that enqueued
-// everyone past the old cursor a second time.
-func TestTaskService_BroadcastPauseResume_LeaveAHeldTaskToItsRun(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
-	mockRepo := mocks.NewMockTaskRepository(ctrl)
-	mockSettingRepo := mocks.NewMockSettingRepository(ctrl)
-	mockLogger := pkgmocks.NewMockLogger(ctrl)
-	var mockAuthService *AuthService = nil
-
-	mockLogger.EXPECT().WithField(gomock.Any(), gomock.Any()).Return(mockLogger).AnyTimes()
-	mockLogger.EXPECT().WithFields(gomock.Any()).Return(mockLogger).AnyTimes()
-	mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
-	mockLogger.EXPECT().Debug(gomock.Any()).AnyTimes()
-	// Leaving the task to its run is the expected outcome, not a failure.
-	mockLogger.EXPECT().Error(gomock.Any()).Times(0)
-
-	mockSettingRepo.EXPECT().SetLastCronRun(gomock.Any()).Return(nil).AnyTimes()
-
-	taskService := NewTaskService(mockRepo, mockSettingRepo, mockLogger, mockAuthService, "http://localhost:8080")
-	taskService.SetAutoExecuteImmediate(true)
-
-	ctx := context.Background()
-	workspaceID := "workspace1"
-	broadcastID := "broadcast123"
-	task := &domain.Task{
-		ID:          "task456",
-		WorkspaceID: workspaceID,
-		Type:        "send_broadcast",
-		Status:      domain.TaskStatusRunning,
-		BroadcastID: &broadcastID,
-	}
-
-	t.Run("pause", func(t *testing.T) {
-		mockRepo.EXPECT().GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).Return(task, nil)
-		mockRepo.EXPECT().
-			MarkAsPaused(gomock.Any(), workspaceID, task.ID, gomock.Any()).
-			Return(&domain.ErrTaskAlreadyRunning{TaskID: task.ID})
-
-		taskService.handleBroadcastPaused(ctx, domain.EventPayload{
-			Type:        domain.EventBroadcastPaused,
-			WorkspaceID: workspaceID,
-			Data:        map[string]interface{}{"broadcast_id": broadcastID},
-		})
-	})
-
-	t.Run("resume", func(t *testing.T) {
-		mockRepo.EXPECT().GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).Return(task, nil)
-		// The run keeps the task, but a failure after the resume must still get
-		// the fresh retry budget the resume promises. The reset comes first: a
-		// run that fails for good between a refused wake and a later reset
-		// would leave the resumed broadcast with a failed task nothing wakes.
-		gomock.InOrder(
-			mockRepo.EXPECT().ResetRetryBudget(gomock.Any(), workspaceID, task.ID).Return(nil),
-			mockRepo.EXPECT().WakeTask(gomock.Any(), workspaceID, task.ID, gomock.Any()).Return(false, nil),
-		)
-		// No immediate execution: the run that holds the task carries on.
-		mockRepo.EXPECT().Get(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-
-		taskService.handleBroadcastResumed(ctx, domain.EventPayload{
-			Type:        domain.EventBroadcastResumed,
-			WorkspaceID: workspaceID,
-			Data:        map[string]interface{}{"broadcast_id": broadcastID, "start_now": true},
-		})
-		// Leave room for the delayed execution a woken task would get.
-		time.Sleep(300 * time.Millisecond)
-	})
-
-	t.Run("resume of a waiting task starts it", func(t *testing.T) {
-		waiting := *task
-		waiting.Status = domain.TaskStatusPaused
-		executed := make(chan struct{})
-		mockRepo.EXPECT().GetTaskByBroadcastID(gomock.Any(), workspaceID, broadcastID).Return(&waiting, nil)
-		gomock.InOrder(
-			mockRepo.EXPECT().ResetRetryBudget(gomock.Any(), workspaceID, task.ID).Return(nil),
-			mockRepo.EXPECT().WakeTask(gomock.Any(), workspaceID, task.ID, gomock.Any()).Return(true, nil),
-		)
-		// Its own task runs, read by its ID; the scheduler took it first here, which ends
-		// the execution quietly.
-		mockRepo.EXPECT().Get(gomock.Any(), workspaceID, task.ID).Return(&waiting, nil)
-		mockRepo.EXPECT().WithTransaction(gomock.Any(), gomock.Any()).DoAndReturn(
-			func(context.Context, func(*sql.Tx) error) error {
-				close(executed)
-				return &domain.ErrTaskAlreadyRunning{TaskID: task.ID}
-			})
-
-		taskService.handleBroadcastResumed(ctx, domain.EventPayload{
-			Type:        domain.EventBroadcastResumed,
-			WorkspaceID: workspaceID,
-			Data:        map[string]interface{}{"broadcast_id": broadcastID, "start_now": true},
-		})
-		select {
-		case <-executed:
-		case <-time.After(2 * time.Second):
-			t.Fatal("a woken task must be executed straight away")
-		}
 	})
 }

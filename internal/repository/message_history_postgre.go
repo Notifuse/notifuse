@@ -95,61 +95,16 @@ func decryptMessageData(data domain.MessageData, secretKey string) (domain.Messa
 	}, nil
 }
 
-// scanMessage scans a message history row including attachments and channel options
-func scanMessage(scanner interface {
-	Scan(dest ...interface{}) error
-}, message *domain.MessageHistory) error {
-	var attachmentsJSON []byte
-	err := scanner.Scan(
-		&message.ID,
-		&message.ExternalID,
-		&message.ContactEmail,
-		&message.BroadcastID,
-		&message.AutomationID,
-		&message.TransactionalNotificationID,
-		&message.ListID,
-		&message.TemplateID,
-		&message.TemplateVersion,
-		&message.Channel,
-		&message.StatusInfo,
-		&message.MessageData,
-		&message.ChannelOptions,
-		&attachmentsJSON,
-		&message.SentAt,
-		&message.DeliveredAt,
-		&message.FailedAt,
-		&message.OpenedAt,
-		&message.ClickedAt,
-		&message.BouncedAt,
-		&message.ComplainedAt,
-		&message.UnsubscribedAt,
-		&message.CreatedAt,
-		&message.UpdatedAt,
-		&message.OpensTracked,
-		&message.ClicksTracked,
-		&message.ContactID,
-	)
+// orZero reads a column that a message may leave empty into dest, which is then the zero value.
+type orZero[T any] struct{ dest *T }
 
-	if err != nil {
+func (o orZero[T]) Scan(value any) error {
+	var read sql.Null[T]
+	if err := read.Scan(value); err != nil {
 		return err
 	}
-
-	// Unmarshal attachments if present
-	if len(attachmentsJSON) > 0 {
-		if err := json.Unmarshal(attachmentsJSON, &message.Attachments); err != nil {
-			return fmt.Errorf("failed to unmarshal attachments: %w", err)
-		}
-	}
-
+	*o.dest = read.V
 	return nil
-}
-
-// messageHistorySelectFields returns the common SELECT fields for message history queries
-func messageHistorySelectFields() string {
-	return `id, external_id, contact_email, broadcast_id, automation_id, transactional_notification_id, list_id, template_id, template_version,
-			channel, status_info, message_data, channel_options, attachments, sent_at, delivered_at,
-			failed_at, opened_at, clicked_at, bounced_at, complained_at,
-			unsubscribed_at, created_at, updated_at, opens_tracked, clicks_tracked, contact_id`
 }
 
 // An open or a click is recorded only when the email carried the pixel or the
@@ -210,17 +165,43 @@ const insertMessageHistorySQL = `
 		)
 	`
 
-// upsertMessageHistorySQL is insertMessageHistorySQL for a message that may already have its
-// row: the outcome of the attempt replaces the one the row held.
-const upsertMessageHistorySQL = insertMessageHistorySQL + `
-		ON CONFLICT (id) DO UPDATE SET
-			failed_at = EXCLUDED.failed_at,
-			status_info = EXCLUDED.status_info,
-			updated_at = EXCLUDED.updated_at,
-			smtp_message_id = COALESCE(EXCLUDED.smtp_message_id, message_history.smtp_message_id),
-			opens_tracked = COALESCE(EXCLUDED.opens_tracked, message_history.opens_tracked),
-			clicks_tracked = COALESCE(EXCLUDED.clicks_tracked, message_history.clicks_tracked)
-	`
+// messageHistoryArgs are the arguments of insertMessageHistorySQL. data is the encrypted data of the message.
+func messageHistoryArgs(message *domain.MessageHistory, data domain.MessageData) []interface{} {
+	var attachments interface{}
+	if len(message.Attachments) > 0 {
+		attachments = message.Attachments
+	}
+	return []interface{}{
+		message.ID,
+		storedExternalID(message.ExternalID),
+		message.ContactEmail,
+		message.BroadcastID,
+		message.AutomationID,
+		message.TransactionalNotificationID,
+		message.ListID,
+		message.TemplateID,
+		message.TemplateVersion,
+		message.Channel,
+		message.StatusInfo,
+		data,
+		message.ChannelOptions,
+		attachments,
+		sql.NullTime{Time: message.SentAt, Valid: !message.SentAt.IsZero()},
+		message.DeliveredAt,
+		message.FailedAt,
+		message.OpenedAt,
+		message.ClickedAt,
+		message.BouncedAt,
+		message.ComplainedAt,
+		message.UnsubscribedAt,
+		message.CreatedAt,
+		message.UpdatedAt,
+		message.SMTPMessageID,
+		message.OpensTracked,
+		message.ClicksTracked,
+		message.ContactID,
+	}
+}
 
 func (r *MessageHistoryRepository) Create(ctx context.Context, workspaceID string, secretKey string, message *domain.MessageHistory) error {
 	// Get the workspace database connection
@@ -235,46 +216,9 @@ func (r *MessageHistoryRepository) Create(ctx context.Context, workspaceID strin
 		return fmt.Errorf("failed to encrypt message data: %w", err)
 	}
 
-	// Serialize attachments to JSON for storage
-	var attachmentsJSON interface{}
-	if len(message.Attachments) > 0 {
-		attachmentsJSON = message.Attachments
-	}
-
 	externalID := storedExternalID(message.ExternalID)
 
-	_, err = workspaceDB.ExecContext(
-		ctx,
-		insertMessageHistorySQL,
-		message.ID,
-		externalID,
-		message.ContactEmail,
-		message.BroadcastID,
-		message.AutomationID,
-		message.TransactionalNotificationID,
-		message.ListID,
-		message.TemplateID,
-		message.TemplateVersion,
-		message.Channel,
-		message.StatusInfo,
-		encryptedMessageData,
-		message.ChannelOptions,
-		attachmentsJSON,
-		message.SentAt,
-		message.DeliveredAt,
-		message.FailedAt,
-		message.OpenedAt,
-		message.ClickedAt,
-		message.BouncedAt,
-		message.ComplainedAt,
-		message.UnsubscribedAt,
-		message.CreatedAt,
-		message.UpdatedAt,
-		message.SMTPMessageID,
-		message.OpensTracked,
-		message.ClicksTracked,
-		message.ContactID,
-	)
+	_, err = workspaceDB.ExecContext(ctx, insertMessageHistorySQL, messageHistoryArgs(message, encryptedMessageData)...)
 
 	if err != nil {
 		// Match the SQLSTATE and the index, never the message: PostgreSQL translates error
@@ -287,97 +231,6 @@ func (r *MessageHistoryRepository) Create(ctx context.Context, workspaceID strin
 	}
 
 	return nil
-}
-
-// Upsert creates or updates a message history record (for retry handling)
-// On conflict, updates failed_at, status_info, and updated_at fields
-func (r *MessageHistoryRepository) Upsert(ctx context.Context, workspaceID string, secretKey string, message *domain.MessageHistory) error {
-	// Get the workspace database connection
-	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	// Encrypt message data before storage
-	encryptedMessageData, err := encryptMessageData(message.MessageData, secretKey)
-	if err != nil {
-		return fmt.Errorf("failed to encrypt message data: %w", err)
-	}
-
-	// Serialize attachments to JSON for storage
-	var attachmentsJSON interface{}
-	if len(message.Attachments) > 0 {
-		attachmentsJSON = message.Attachments
-	}
-
-	_, err = workspaceDB.ExecContext(
-		ctx,
-		upsertMessageHistorySQL,
-		message.ID,
-		storedExternalID(message.ExternalID),
-		message.ContactEmail,
-		message.BroadcastID,
-		message.AutomationID,
-		message.TransactionalNotificationID,
-		message.ListID,
-		message.TemplateID,
-		message.TemplateVersion,
-		message.Channel,
-		message.StatusInfo,
-		encryptedMessageData,
-		message.ChannelOptions,
-		attachmentsJSON,
-		message.SentAt,
-		message.DeliveredAt,
-		message.FailedAt,
-		message.OpenedAt,
-		message.ClickedAt,
-		message.BouncedAt,
-		message.ComplainedAt,
-		message.UnsubscribedAt,
-		message.CreatedAt,
-		message.UpdatedAt,
-		message.SMTPMessageID,
-		message.OpensTracked,
-		message.ClicksTracked,
-		message.ContactID,
-	)
-
-	if err != nil {
-		return fmt.Errorf("failed to upsert message history: %w", err)
-	}
-
-	return nil
-}
-
-// GetByExternalID retrieves a message history by external ID for idempotency checks
-func (r *MessageHistoryRepository) GetByExternalID(ctx context.Context, workspaceID string, secretKey string, externalID string) (*domain.MessageHistory, error) {
-	// Get the workspace database connection
-	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	query := fmt.Sprintf(`SELECT %s FROM message_history WHERE external_id = $1`, messageHistorySelectFields())
-
-	var message domain.MessageHistory
-	err = scanMessage(workspaceDB.QueryRowContext(ctx, query, externalID), &message)
-
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("external_id %s: %w", externalID, domain.ErrMessageHistoryNotFound)
-		}
-		return nil, fmt.Errorf("failed to get message history by external_id: %w", err)
-	}
-
-	// Decrypt message data after reading from database
-	decryptedMessageData, err := decryptMessageData(message.MessageData, secretKey)
-	if err != nil {
-		return nil, fmt.Errorf("failed to decrypt message data: %w", err)
-	}
-	message.MessageData = decryptedMessageData
-
-	return &message, nil
 }
 
 // GetBySMTPMessageID looks up a send by its recipient-visible RFC Message-ID, used
@@ -403,37 +256,6 @@ func (r *MessageHistoryRepository) GetBySMTPMessageID(ctx context.Context, works
 		return nil, fmt.Errorf("failed to get message history by smtp_message_id: %w", err)
 	}
 	return message, nil
-}
-
-// sentForList is the list a message mh was sent for, read with sentForListJoin as
-// WasSentForList describes.
-const (
-	sentForList     = `COALESCE(mh.list_id, a.list_id)`
-	sentForListJoin = `LEFT JOIN automations a ON a.id = mh.automation_id AND mh.list_id IS NULL`
-)
-
-// WasSentForList reports whether a message was sent to email for listID. Broadcast and
-// automation sends record their list on the message, and that list decides, so an
-// automation later moved to another list keeps its earlier emails tied to the old one.
-// Automation messages stored before automations recorded their list have a NULL
-// list_id; for those only, the automation's current list is read instead.
-func (r *MessageHistoryRepository) WasSentForList(ctx context.Context, workspaceID, messageID, email, listID string) (bool, error) {
-	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return false, fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	query := `SELECT EXISTS (
-		SELECT 1 FROM message_history mh
-		` + sentForListJoin + `
-		WHERE mh.id = $1 AND mh.contact_email = $2 AND ` + sentForList + ` = $3
-	)`
-
-	var sent bool
-	if err := workspaceDB.QueryRowContext(ctx, query, messageID, email, listID).Scan(&sent); err != nil {
-		return false, fmt.Errorf("failed to check the list of message %s: %w", messageID, err)
-	}
-	return sent, nil
 }
 
 // GetRenamedRecipient returns the contact message id was sent to, and the list written on
@@ -464,8 +286,8 @@ func (r *MessageHistoryRepository) GetRenamedRecipient(ctx context.Context, work
 }
 
 // HasRecentForTemplate reports whether an email built from templateID was sent to email at
-// or after since. The row is written before the provider call and marked failed after it,
-// so a failed send is left out: it must not hold back the next attempt.
+// or after since, or still waits to be. One that failed, expired, was skipped or was cancelled is
+// left out: it must not hold back the next attempt. A message of a previous version has no status.
 func (r *MessageHistoryRepository) HasRecentForTemplate(ctx context.Context, workspaceID, email, templateID string, since time.Time) (bool, error) {
 	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
 	if err != nil {
@@ -475,6 +297,7 @@ func (r *MessageHistoryRepository) HasRecentForTemplate(ctx context.Context, wor
 	query := `SELECT EXISTS (
 		SELECT 1 FROM message_history
 		WHERE contact_email = $1 AND template_id = $2 AND created_at >= $3 AND failed_at IS NULL
+		AND COALESCE(status, 'sent') IN ('pending', 'sent')
 	)`
 
 	var recent bool
@@ -482,33 +305,6 @@ func (r *MessageHistoryRepository) HasRecentForTemplate(ctx context.Context, wor
 		return false, fmt.Errorf("failed to check recent sends of template %s: %w", templateID, err)
 	}
 	return recent, nil
-}
-
-// GetRecipientAndList returns who message id was sent to and the list it was sent for, read
-// as WasSentForList reads it: for an automation message stored without its list, the
-// automation's current list, which is not the email's when the automation was moved to
-// another list since. The list is NULL for a transactional email. Only id, contact_email
-// and list_id are populated. Returns (nil, nil) when there is no such message.
-func (r *MessageHistoryRepository) GetRecipientAndList(ctx context.Context, workspaceID, id string) (*domain.MessageHistory, error) {
-	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	query := `SELECT mh.contact_email, ` + sentForList + `
-		FROM message_history mh
-		` + sentForListJoin + `
-		WHERE mh.id = $1`
-
-	message := &domain.MessageHistory{ID: id}
-	err = workspaceDB.QueryRowContext(ctx, query, id).Scan(&message.ContactEmail, &message.ListID)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("failed to get the recipient and list of message %s: %w", id, err)
-	}
-	return message, nil
 }
 
 // GetForWebVersion reads what the web version of a message is rendered from. It reads
@@ -524,7 +320,7 @@ func (r *MessageHistoryRepository) GetForWebVersion(ctx context.Context, workspa
 	message := &domain.MessageHistory{}
 	err = workspaceDB.QueryRowContext(ctx, query, id).Scan(
 		&message.ID, &message.BroadcastID, &message.AutomationID,
-		&message.TemplateID, &message.TemplateVersion, &message.MessageData,
+		orZero[string]{&message.TemplateID}, orZero[int64]{&message.TemplateVersion}, &message.MessageData,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -538,41 +334,6 @@ func (r *MessageHistoryRepository) GetForWebVersion(ctx context.Context, workspa
 		return nil, fmt.Errorf("failed to decrypt the data of message %s: %w", id, err)
 	}
 	return message, nil
-}
-
-// GetRecipients returns, for each of ids that names a message, the address it was sent to,
-// in one query. Ids that name no message are absent from the map, as are the messages
-// whose address an erasure redacted: they name no one.
-func (r *MessageHistoryRepository) GetRecipients(ctx context.Context, workspaceID string, ids []string) (map[string]string, error) {
-	recipients := map[string]string{}
-	if len(ids) == 0 {
-		return recipients, nil
-	}
-
-	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	rows, err := workspaceDB.QueryContext(ctx,
-		`SELECT id, contact_email FROM message_history WHERE id = ANY($1) AND contact_email <> $2`,
-		pq.Array(ids), redactedContactEmail)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get the recipients of messages: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	for rows.Next() {
-		var id, email string
-		if err := rows.Scan(&id, &email); err != nil {
-			return nil, fmt.Errorf("failed to scan the recipient of a message: %w", err)
-		}
-		recipients[id] = email
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to read the recipients of messages: %w", err)
-	}
-	return recipients, nil
 }
 
 // SetStatusesIfNotSet updates multiple message statuses in a single batch operation
@@ -678,6 +439,35 @@ func (r *MessageHistoryRepository) SetStatusesIfNotSet(ctx context.Context, work
 	return nil
 }
 
+// clickedLinksSQL is clicked_links once the link $3 was clicked at $1, $4 telling whether the click was
+// verified. A link that is not known yet is left out once an email has fifty of them.
+const clickedLinksSQL = `CASE
+			        -- known URL: bump count, refresh last_at
+			        WHEN (CASE WHEN jsonb_typeof(clicked_links) = 'object' THEN clicked_links ELSE '{}'::jsonb END) ? $3 THEN
+			            (CASE WHEN $4::boolean THEN
+			                jsonb_set(
+			                    jsonb_set(
+			                        jsonb_set(clicked_links, ARRAY[$3, 'count'],
+			                            to_jsonb(COALESCE((clicked_links #>> ARRAY[$3, 'count'])::int, 0) + 1)),
+			                        ARRAY[$3, 'last_at'], to_jsonb($1::timestamptz)),
+			                    ARRAY[$3, 'verified'], 'true'::jsonb)
+			            ELSE
+			                jsonb_set(
+			                    jsonb_set(clicked_links, ARRAY[$3, 'count'],
+			                        to_jsonb(COALESCE((clicked_links #>> ARRAY[$3, 'count'])::int, 0) + 1)),
+			                    ARRAY[$3, 'last_at'], to_jsonb($1::timestamptz))
+			            END)
+			        -- new URL under the per-message cap (also self-heals malformed non-object values)
+			        WHEN (SELECT COUNT(*) FROM jsonb_object_keys(CASE WHEN jsonb_typeof(clicked_links) = 'object' THEN clicked_links ELSE '{}'::jsonb END)) < 50 THEN
+			            (CASE WHEN jsonb_typeof(clicked_links) = 'object' THEN clicked_links ELSE '{}'::jsonb END) || jsonb_build_object($3,
+			                jsonb_build_object('count', 1,
+			                    'first_at', to_jsonb($1::timestamptz),
+			                    'last_at',  to_jsonb($1::timestamptz),
+			                    'verified', $4::boolean))
+			        -- at cap: leave map unchanged (bounds tuple width; repeat clicks rewrite ~1.4KB rows)
+			        ELSE clicked_links
+			    END`
+
 // SetClicked records a click. verified says the link came from a token signed by the
 // workspace, so the email really carried it: a link's first verified click marks its
 // clicked_links entry verified, which makes the timeline trigger write email.link_clicked.
@@ -719,32 +509,7 @@ func (r *MessageHistoryRepository) SetClicked(ctx context.Context, workspaceID, 
 			SET
 			    clicked_at = COALESCE(clicked_at, $1),
 			    updated_at = NOW(),
-			    clicked_links = CASE
-			        -- known URL: bump count, refresh last_at
-			        WHEN (CASE WHEN jsonb_typeof(clicked_links) = 'object' THEN clicked_links ELSE '{}'::jsonb END) ? $3 THEN
-			            (CASE WHEN $4::boolean THEN
-			                jsonb_set(
-			                    jsonb_set(
-			                        jsonb_set(clicked_links, ARRAY[$3, 'count'],
-			                            to_jsonb(COALESCE((clicked_links #>> ARRAY[$3, 'count'])::int, 0) + 1)),
-			                        ARRAY[$3, 'last_at'], to_jsonb($1::timestamptz)),
-			                    ARRAY[$3, 'verified'], 'true'::jsonb)
-			            ELSE
-			                jsonb_set(
-			                    jsonb_set(clicked_links, ARRAY[$3, 'count'],
-			                        to_jsonb(COALESCE((clicked_links #>> ARRAY[$3, 'count'])::int, 0) + 1)),
-			                    ARRAY[$3, 'last_at'], to_jsonb($1::timestamptz))
-			            END)
-			        -- new URL under the per-message cap (also self-heals malformed non-object values)
-			        WHEN (SELECT COUNT(*) FROM jsonb_object_keys(CASE WHEN jsonb_typeof(clicked_links) = 'object' THEN clicked_links ELSE '{}'::jsonb END)) < 50 THEN
-			            (CASE WHEN jsonb_typeof(clicked_links) = 'object' THEN clicked_links ELSE '{}'::jsonb END) || jsonb_build_object($3,
-			                jsonb_build_object('count', 1,
-			                    'first_at', to_jsonb($1::timestamptz),
-			                    'last_at',  to_jsonb($1::timestamptz),
-			                    'verified', $4::boolean))
-			        -- at cap: leave map unchanged (bounds tuple width; repeat clicks rewrite ~1.4KB rows)
-			        ELSE clicked_links
-			    END
+			    clicked_links = ` + clickedLinksSQL + `
 			WHERE id = $2
 			AND ` + clicksRecordableCondition + `
 		`
@@ -949,6 +714,25 @@ func applyMessageFilters(queryBuilder sq.SelectBuilder, params domain.MessageFil
 		queryBuilder = queryBuilder.Where(sq.Eq{"broadcast_id": nil, "automation_id": nil, "transactional_notification_id": nil})
 	}
 
+	// A message of before the statuses has none: its dates tell whether it was sent or failed.
+	switch domain.MessageStatus(params.Status) {
+	case "":
+	case domain.MessageStatusSent:
+		queryBuilder = queryBuilder.Where("(status = 'sent' OR status IS NULL AND sent_at IS NOT NULL AND failed_at IS NULL)")
+	case domain.MessageStatusFailed:
+		// failed_at is always set with the status, and has a partial index. A failure of before has no cause.
+		queryBuilder = queryBuilder.Where("failed_at IS NOT NULL AND (status = 'failed' OR status IS NULL)")
+	case domain.MessageStatusExpired, domain.MessageStatusSkipped, domain.MessageStatusCancelled:
+		// So has the cause.
+		queryBuilder = queryBuilder.Where(sq.Eq{"status": params.Status}).Where(sq.NotEq{"cause": nil})
+	default:
+		queryBuilder = queryBuilder.Where(sq.Eq{"status": params.Status})
+	}
+
+	if params.Cause != "" {
+		queryBuilder = queryBuilder.Where(sq.Eq{"cause": params.Cause})
+	}
+
 	if params.CreatedAfter != nil {
 		queryBuilder = queryBuilder.Where(sq.GtOrEq{"created_at": params.CreatedAfter})
 	}
@@ -960,8 +744,7 @@ func applyMessageFilters(queryBuilder sq.SelectBuilder, params domain.MessageFil
 	return queryBuilder
 }
 
-// CountMessages counts the messages matching the filter, in total and by status. Each
-// status count follows the is_*=true filter of the same name.
+// CountMessages counts the messages matching the filter, in total, by event and by status.
 func (r *MessageHistoryRepository) CountMessages(ctx context.Context, workspaceID string, filter domain.MessageFilter) (*domain.MessageCounts, error) {
 	// codecov:ignore:start
 	ctx, span := tracing.StartServiceSpan(ctx, "MessageHistoryRepository", "CountMessages")
@@ -986,6 +769,10 @@ func (r *MessageHistoryRepository) CountMessages(ctx context.Context, workspaceI
 		"COUNT(*) FILTER (WHERE bounced_at IS NOT NULL)",
 		"COUNT(*) FILTER (WHERE failed_at IS NOT NULL)",
 		"COUNT(*) FILTER (WHERE complained_at IS NOT NULL)",
+		"COUNT(*) FILTER (WHERE status = 'pending')",
+		"COUNT(*) FILTER (WHERE status = 'expired')",
+		"COUNT(*) FILTER (WHERE status = 'skipped')",
+		"COUNT(*) FILTER (WHERE status = 'cancelled')",
 	).From("message_history"), filter)
 
 	query, args, err := queryBuilder.ToSql()
@@ -1000,6 +787,7 @@ func (r *MessageHistoryRepository) CountMessages(ctx context.Context, workspaceI
 	if err := workspaceDB.QueryRowContext(ctx, query, args...).Scan(
 		&counts.Total, &counts.Delivered, &counts.Opened, &counts.Clicked,
 		&counts.Bounced, &counts.Failed, &counts.Complained,
+		&counts.Pending, &counts.Expired, &counts.Skipped, &counts.Cancelled,
 	); err != nil {
 		// codecov:ignore:start
 		tracing.MarkSpanError(ctx, err)
@@ -1039,6 +827,7 @@ func (r *MessageHistoryRepository) ListMessages(ctx context.Context, workspaceID
 		"channel", "status_info", "message_data", "channel_options", "attachments", "sent_at", "delivered_at",
 		"failed_at", "opened_at", "clicked_at", "bounced_at", "complained_at",
 		"unsubscribed_at", "created_at", "updated_at", "opens_tracked", "clicks_tracked", "contact_id",
+		"status", "cause", "integration_id",
 	).From("message_history")
 
 	queryBuilder = applyMessageFilters(queryBuilder, params.Filter())
@@ -1142,12 +931,13 @@ func (r *MessageHistoryRepository) ListMessages(ctx context.Context, workspaceID
 		var deliveredAt, failedAt, openedAt, clickedAt, bouncedAt, complainedAt, unsubscribedAt sql.NullTime
 
 		err := rows.Scan(
-			&message.ID, &externalID, &message.ContactEmail, &broadcastID, &automationID, &transactionalNotificationID, &message.ListID, &message.TemplateID, &message.TemplateVersion,
+			&message.ID, &externalID, &message.ContactEmail, &broadcastID, &automationID, &transactionalNotificationID, &message.ListID, orZero[string]{&message.TemplateID}, orZero[int64]{&message.TemplateVersion},
 			&message.Channel, &statusInfo, &message.MessageData, &message.ChannelOptions, &attachmentsJSON,
-			&message.SentAt, &deliveredAt, &failedAt, &openedAt,
+			orZero[time.Time]{&message.SentAt}, &deliveredAt, &failedAt, &openedAt,
 			&clickedAt, &bouncedAt, &complainedAt, &unsubscribedAt,
 			&message.CreatedAt, &message.UpdatedAt,
 			&message.OpensTracked, &message.ClicksTracked, &message.ContactID,
+			orZero[domain.MessageStatus]{&message.Status}, orZero[domain.NotSentCause]{&message.Cause}, orZero[string]{&message.IntegrationID},
 		)
 
 		if err != nil {
@@ -1362,17 +1152,20 @@ func (r *MessageHistoryRepository) GetBroadcastStats(ctx context.Context, worksp
 		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	// MessageEventSent         MessageEvent = "sent"
-	// MessageEventDelivered    MessageEvent = "delivered"
-	// MessageEventFailed       MessageEvent = "failed"
-	// MessageEventOpened       MessageEvent = "opened"
-	// MessageEventClicked      MessageEvent = "clicked"
-	// MessageEventBounced      MessageEvent = "bounced"
-	// MessageEventComplained   MessageEvent = "complained"
-	// MessageEventUnsubscribed MessageEvent = "unsubscribed"
+	stats, err := readMessageStatusSum(ctx, workspaceDB, "broadcast_id = $1", id)
+	if err != nil {
+		// codecov:ignore:start
+		tracing.MarkSpanError(ctx, err)
+		// codecov:ignore:end
+		return nil, fmt.Errorf("failed to get broadcast stats: %w", err)
+	}
+	return stats, nil
+}
 
+// readMessageStatusSum counts what became of the messages that a condition selects.
+func readMessageStatusSum(ctx context.Context, db *sql.DB, condition string, args ...any) (*domain.MessageHistoryStatusSum, error) {
 	query := `
-		SELECT 
+		SELECT
 			SUM(CASE WHEN sent_at IS NOT NULL AND failed_at IS NULL THEN 1 ELSE 0 END) as total_sent,
 			SUM(CASE WHEN delivered_at IS NOT NULL THEN 1 ELSE 0 END) as total_delivered,
 			SUM(CASE WHEN failed_at IS NOT NULL THEN 1 ELSE 0 END) as total_failed,
@@ -1382,70 +1175,26 @@ func (r *MessageHistoryRepository) GetBroadcastStats(ctx context.Context, worksp
 			SUM(CASE WHEN complained_at IS NOT NULL THEN 1 ELSE 0 END) as total_complained,
 			SUM(CASE WHEN unsubscribed_at IS NOT NULL THEN 1 ELSE 0 END) as total_unsubscribed,
 			SUM(CASE WHEN sent_at IS NOT NULL AND failed_at IS NULL AND opens_tracked IS NOT FALSE THEN 1 ELSE 0 END) as total_opens_tracked,
-			SUM(CASE WHEN sent_at IS NOT NULL AND failed_at IS NULL AND clicks_tracked IS NOT FALSE THEN 1 ELSE 0 END) as total_clicks_tracked
+			SUM(CASE WHEN sent_at IS NOT NULL AND failed_at IS NULL AND clicks_tracked IS NOT FALSE THEN 1 ELSE 0 END) as total_clicks_tracked,
+			SUM(CASE WHEN status = 'expired' THEN 1 ELSE 0 END) as total_expired,
+			SUM(CASE WHEN status = 'skipped' THEN 1 ELSE 0 END) as total_skipped,
+			SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) as total_cancelled
 		FROM message_history
-		WHERE broadcast_id = $1
-	`
+		WHERE ` + condition
 
-	row := workspaceDB.QueryRowContext(ctx, query, id)
+	// Every sum is NULL when no message matches.
 	stats := &domain.MessageHistoryStatusSum{}
-
-	// Use NullInt64 to handle NULL values from database
-	var totalSent, totalDelivered, totalFailed, totalOpened sql.NullInt64
-	var totalClicked, totalBounced, totalComplained, totalUnsubscribed sql.NullInt64
-	var totalOpensTracked, totalClicksTracked sql.NullInt64
-
-	err = row.Scan(
-		&totalSent,
-		&totalDelivered,
-		&totalFailed,
-		&totalOpened,
-		&totalClicked,
-		&totalBounced,
-		&totalComplained,
-		&totalUnsubscribed,
-		&totalOpensTracked,
-		&totalClicksTracked,
-	)
-
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return stats, nil // Return empty stats (all zeros)
-		}
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		return nil, fmt.Errorf("failed to get broadcast stats: %w", err)
+	var fields []any
+	for _, total := range []*int{
+		&stats.TotalSent, &stats.TotalDelivered, &stats.TotalFailed, &stats.TotalOpened, &stats.TotalClicked,
+		&stats.TotalBounced, &stats.TotalComplained, &stats.TotalUnsubscribed, &stats.TotalOpensTracked, &stats.TotalClicksTracked,
+		&stats.TotalExpired, &stats.TotalSkipped, &stats.TotalCancelled,
+	} {
+		fields = append(fields, orZero[int]{total})
 	}
-
-	// Convert nullable values to integers (use 0 for NULL values)
-	if totalSent.Valid {
-		stats.TotalSent = int(totalSent.Int64)
+	if err := db.QueryRowContext(ctx, query, args...).Scan(fields...); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
 	}
-	if totalDelivered.Valid {
-		stats.TotalDelivered = int(totalDelivered.Int64)
-	}
-	if totalFailed.Valid {
-		stats.TotalFailed = int(totalFailed.Int64)
-	}
-	if totalOpened.Valid {
-		stats.TotalOpened = int(totalOpened.Int64)
-	}
-	if totalClicked.Valid {
-		stats.TotalClicked = int(totalClicked.Int64)
-	}
-	if totalBounced.Valid {
-		stats.TotalBounced = int(totalBounced.Int64)
-	}
-	if totalComplained.Valid {
-		stats.TotalComplained = int(totalComplained.Int64)
-	}
-	if totalUnsubscribed.Valid {
-		stats.TotalUnsubscribed = int(totalUnsubscribed.Int64)
-	}
-	stats.TotalOpensTracked = int(totalOpensTracked.Int64)
-	stats.TotalClicksTracked = int(totalClicksTracked.Int64)
-
 	return stats, nil
 }
 
@@ -1468,81 +1217,13 @@ func (r *MessageHistoryRepository) GetBroadcastVariationStats(ctx context.Contex
 		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
 
-	query := `
-		SELECT 
-			SUM(CASE WHEN sent_at IS NOT NULL AND failed_at IS NULL THEN 1 ELSE 0 END) as total_sent,
-			SUM(CASE WHEN delivered_at IS NOT NULL THEN 1 ELSE 0 END) as total_delivered,
-			SUM(CASE WHEN failed_at IS NOT NULL THEN 1 ELSE 0 END) as total_failed,
-			SUM(CASE WHEN opened_at IS NOT NULL THEN 1 ELSE 0 END) as total_opened,
-			SUM(CASE WHEN clicked_at IS NOT NULL THEN 1 ELSE 0 END) as total_clicked,
-			SUM(CASE WHEN bounced_at IS NOT NULL THEN 1 ELSE 0 END) as total_bounced,
-			SUM(CASE WHEN complained_at IS NOT NULL THEN 1 ELSE 0 END) as total_complained,
-			SUM(CASE WHEN unsubscribed_at IS NOT NULL THEN 1 ELSE 0 END) as total_unsubscribed,
-			SUM(CASE WHEN sent_at IS NOT NULL AND failed_at IS NULL AND opens_tracked IS NOT FALSE THEN 1 ELSE 0 END) as total_opens_tracked,
-			SUM(CASE WHEN sent_at IS NOT NULL AND failed_at IS NULL AND clicks_tracked IS NOT FALSE THEN 1 ELSE 0 END) as total_clicks_tracked
-		FROM message_history
-		WHERE broadcast_id = $1 AND template_id = $2
-	`
-
-	row := workspaceDB.QueryRowContext(ctx, query, broadcastID, templateID)
-	stats := &domain.MessageHistoryStatusSum{}
-
-	// Use NullInt64 to handle NULL values from database
-	var totalSent, totalDelivered, totalFailed, totalOpened sql.NullInt64
-	var totalClicked, totalBounced, totalComplained, totalUnsubscribed sql.NullInt64
-	var totalOpensTracked, totalClicksTracked sql.NullInt64
-
-	err = row.Scan(
-		&totalSent,
-		&totalDelivered,
-		&totalFailed,
-		&totalOpened,
-		&totalClicked,
-		&totalBounced,
-		&totalComplained,
-		&totalUnsubscribed,
-		&totalOpensTracked,
-		&totalClicksTracked,
-	)
-
+	stats, err := readMessageStatusSum(ctx, workspaceDB, "broadcast_id = $1 AND template_id = $2", broadcastID, templateID)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return stats, nil // Return empty stats (all zeros)
-		}
 		// codecov:ignore:start
 		tracing.MarkSpanError(ctx, err)
 		// codecov:ignore:end
 		return nil, fmt.Errorf("failed to get broadcast variation stats: %w", err)
 	}
-
-	// Convert nullable values to integers (use 0 for NULL values)
-	if totalSent.Valid {
-		stats.TotalSent = int(totalSent.Int64)
-	}
-	if totalDelivered.Valid {
-		stats.TotalDelivered = int(totalDelivered.Int64)
-	}
-	if totalFailed.Valid {
-		stats.TotalFailed = int(totalFailed.Int64)
-	}
-	if totalOpened.Valid {
-		stats.TotalOpened = int(totalOpened.Int64)
-	}
-	if totalClicked.Valid {
-		stats.TotalClicked = int(totalClicked.Int64)
-	}
-	if totalBounced.Valid {
-		stats.TotalBounced = int(totalBounced.Int64)
-	}
-	if totalComplained.Valid {
-		stats.TotalComplained = int(totalComplained.Int64)
-	}
-	if totalUnsubscribed.Valid {
-		stats.TotalUnsubscribed = int(totalUnsubscribed.Int64)
-	}
-	stats.TotalOpensTracked = int(totalOpensTracked.Int64)
-	stats.TotalClicksTracked = int(totalClicksTracked.Int64)
-
 	return stats, nil
 }
 
@@ -1616,42 +1297,11 @@ func (r *MessageHistoryRepository) GetBroadcastLinkStats(ctx context.Context, wo
 // redactedContactEmail replaces the address on the messages of an erased contact
 const redactedContactEmail = "DELETED_EMAIL"
 
-// DeleteForContact redacts the messages an erasure reaches (domain.ErasureScope).
-func (r *MessageHistoryRepository) DeleteForContact(ctx context.Context, workspaceID string, scope domain.ErasureScope) error {
-	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	// Redact the email address by replacing it with a generic redacted identifier;
-	// clicked_links is cleared too since recorded URLs may carry personal data.
-	//
-	// message_data goes with them, and that one is load-bearing: it holds
-	// data.contact.email plus the address embedded in the notification-center and
-	// unsubscribe URLs, and messages.list DECRYPTS it before returning. Redacting
-	// contact_email alone left the real address in the same row, beside the
-	// "DELETED_EMAIL" label — a row that reads as anonymised and is not.
-	//
-	// Emptied rather than deleted: GetBroadcastStats sums the *_at timestamp
-	// columns on these rows, so dropping them would rewrite every broadcast's
-	// history. '{}' rather than NULL because the column is NOT NULL.
-	//
-	// channel_options (cc, bcc, reply-to, subject), status_info (bounce and send
-	// errors quote the recipient) and attachments go too. track_message_history_changes
-	// returns early on a DELETED_EMAIL row, so clearing status_info copies nothing into
-	// the timeline. The contact id goes with the address: it names nobody any more, and a
-	// second pass over the same contact does not read the row again.
-	//
-	// The attachment files only these messages held are deleted in the same statement:
-	// a file is stored once by checksum and can be shared by many messages, so one still
-	// referenced by a message outside those redacted (by their exact ids), or by a queued
-	// email (whose payload names it and which reads it at send time), is kept. The CTEs
-	// see the rows as they were before the update.
-	args := &statementArgs{}
-	redacted := args.add(redactedContactEmail)
-	query := `WITH doomed AS (
-			SELECT mh.id FROM message_history mh
-			WHERE ` + erasureScopeCondition(scope, "mh", "contact_email", args) + `
+// emptyMessagesSQL empties the messages whose ids doomed selects, and deletes the attachment files that
+// only they held. address replaces their address, and contactID their contact.
+func emptyMessagesSQL(doomed, address, contactID string) string {
+	return `WITH doomed AS (
+			` + doomed + `
 		), contact_files AS (
 			SELECT DISTINCT elem->>'checksum' AS checksum
 			FROM message_history mh
@@ -1659,7 +1309,7 @@ func (r *MessageHistoryRepository) DeleteForContact(ctx context.Context, workspa
 				jsonb_array_elements(CASE WHEN jsonb_typeof(mh.attachments) = 'array' THEN mh.attachments ELSE '[]'::jsonb END) elem
 		), redacted AS (
 			UPDATE message_history mh
-			SET contact_email = ` + redacted + `, contact_id = NULL, clicked_links = NULL, message_data = '{}'::jsonb,
+			SET contact_email = ` + address + `, contact_id = ` + contactID + `, clicked_links = NULL, message_data = '{}'::jsonb,
 				channel_options = NULL, status_info = NULL, attachments = NULL
 			FROM doomed d WHERE mh.id = d.id
 		)
@@ -1670,15 +1320,33 @@ func (r *MessageHistoryRepository) DeleteForContact(ctx context.Context, workspa
 			SELECT 1 FROM message_history other
 			WHERE other.id NOT IN (SELECT id FROM doomed)
 			AND other.attachments @> jsonb_build_array(jsonb_build_object('checksum', a.checksum))
-		)
-		AND NOT EXISTS (
-			SELECT 1 FROM email_queue q WHERE strpos(q.payload::text, a.checksum) > 0
 		)`
+}
 
-	if _, err := workspaceDB.ExecContext(ctx, query, args.values...); err != nil {
-		return fmt.Errorf("failed to redact email in message history: %w", err)
+// GetBroadcastQueueCounts counts the emails of a broadcast that wait, and those that can be sent again.
+func (r *MessageHistoryRepository) GetBroadcastQueueCounts(ctx context.Context, workspaceID, broadcastID string) (*domain.BroadcastQueueCounts, error) {
+	db, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
 	}
-
-	// No error when nothing matched: the contact may have no message history.
-	return nil
+	counts := &domain.BroadcastQueueCounts{}
+	// The recipients whose email is still to be created count while the broadcast can create it.
+	err = db.QueryRowContext(ctx, `SELECT
+			waiting.queued + CASE WHEN b.status IN ('sending', 'paused') THEN `+uncreatedCountSQL+` ELSE 0 END,
+			waiting.claimed, waiting.paused, waiting.retry, `+relaunchableCountSQL+`,
+			CASE WHEN b.status = 'failed' AND b.copy_state = 'ready' THEN `+uncreatedCountSQL+` ELSE b.settled_expired_count + b.settled_cancelled_count END,
+			b.copy_state = 'ready'
+		FROM broadcasts b
+		CROSS JOIN LATERAL (
+			SELECT count(*) FILTER (WHERE q.status = 'queued') AS queued, count(*) FILTER (WHERE q.status = 'claimed') AS claimed,
+				count(*) FILTER (WHERE q.status = 'paused') AS paused, count(*) FILTER (WHERE q.status = 'retry') AS retry
+			FROM send_requests q WHERE q.source_kind = 'broadcast' AND q.source_id = b.id
+		) waiting
+		WHERE b.id = $1 AND b.deleted_at IS NULL`, broadcastID).
+		Scan(&counts.Pending, &counts.Processing, &counts.Paused, &counts.FailedRetrying, &counts.FailedTerminal,
+			&counts.NeverWrittenTo, &counts.RecipientsKept)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("failed to count the emails of the broadcast: %w", err)
+	}
+	return counts, nil
 }

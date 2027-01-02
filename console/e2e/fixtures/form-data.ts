@@ -164,13 +164,11 @@ export interface BroadcastFormData {
   // Audience
   list?: string
   segments?: string[]
-  exclude_unsubscribed: boolean
   // Schedule
   is_scheduled: boolean
   scheduled_date?: string
   scheduled_time?: string
   timezone?: string
-  use_recipient_timezone: boolean
   // UTM
   utm_source?: string
   utm_medium?: string
@@ -191,9 +189,7 @@ export interface BroadcastFormData {
 
 export const testBroadcastData: BroadcastFormData = {
   name: 'E2E Test Broadcast Campaign',
-  exclude_unsubscribed: true,
   is_scheduled: false,
-  use_recipient_timezone: false,
   utm_source: 'newsletter',
   utm_medium: 'email',
   utm_campaign: 'e2e-test-campaign',

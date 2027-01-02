@@ -104,13 +104,13 @@ func TestMessageHistoryHandler_handleCount(t *testing.T) {
 				assert.Equal(t, domain.MessageOriginTransactional, f.Origin)
 				require.NotNil(t, f.CreatedAfter)
 				assert.True(t, f.CreatedAfter.Equal(after))
-				return &domain.MessageCounts{Total: 7, Delivered: 6, Opened: 5, Clicked: 4, Bounced: 3, Failed: 2, Complained: 1}, nil
+				return &domain.MessageCounts{Total: 7, Delivered: 6, Opened: 5, Clicked: 4, Bounced: 3, Failed: 2, Complained: 1, Pending: 8, Expired: 9, Skipped: 10, Cancelled: 11}, nil
 			})
 
 		code, body := m.call(http.MethodGet, "workspace_id=ws1&created_after=2026-11-01T00:00:00Z&origin=transactional&cursor=bad&limit=bad")
 		require.Equal(t, http.StatusOK, code)
-		require.Len(t, body, 7)
-		for field, want := range map[string]float64{"total": 7, "delivered": 6, "opened": 5, "clicked": 4, "bounced": 3, "failed": 2, "complained": 1} {
+		require.Len(t, body, 11)
+		for field, want := range map[string]float64{"total": 7, "delivered": 6, "opened": 5, "clicked": 4, "bounced": 3, "failed": 2, "complained": 1, "pending": 8, "expired": 9, "skipped": 10, "cancelled": 11} {
 			assert.Equal(t, want, body[field], field)
 		}
 	})
@@ -121,8 +121,8 @@ func TestMessageHistoryHandler_handleCount(t *testing.T) {
 		m.service.EXPECT().CountMessages(gomock.Any(), "ws1", gomock.Any()).Return(&domain.MessageCounts{}, nil)
 		code, body := m.call(http.MethodGet, "workspace_id=ws1&broadcast_id=b1")
 		require.Equal(t, http.StatusOK, code)
-		require.Len(t, body, 7)
-		for _, field := range []string{"total", "delivered", "opened", "clicked", "bounced", "failed", "complained"} {
+		require.Len(t, body, 11)
+		for _, field := range []string{"total", "delivered", "opened", "clicked", "bounced", "failed", "complained", "pending", "expired", "skipped", "cancelled"} {
 			assert.Equal(t, float64(0), body[field], field)
 		}
 	})

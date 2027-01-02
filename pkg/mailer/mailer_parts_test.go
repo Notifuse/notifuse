@@ -24,12 +24,10 @@ func TestSMTPMailer_SystemEmailsSendTheTextPartFirst(t *testing.T) {
 			return m.invitationMessage("user@example.com", "Acme", "Ada", "tok123", "en")
 		},
 		"magic code": func() (*mail.Msg, error) { return m.magicCodeMessage("user@example.com", "123456", "en") },
-		"circuit breaker alert": func() (*mail.Msg, error) {
-			return m.circuitBreakerAlertMessage("user@example.com", "Acme", "Launch", "bounce rate too high", "en")
-		},
 		"data retention notice": func() (*mail.Msg, error) {
 			return m.dataRetentionPendingMessage("user@example.com", "ws1", "Acme", time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), "en")
 		},
+		"chain down": func() (*mail.Msg, error) { return m.chainDownMessage("user@example.com", "Acme", false, "en") },
 	}
 	for name, newMsg := range build {
 		t.Run(name, func(t *testing.T) {

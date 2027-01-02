@@ -30,8 +30,6 @@ func TestProviderEventIDsAcrossRedeliveries(t *testing.T) {
 	const postmarkBounce = `{"RecordType":"Bounce","ID":%s,"Type":"SoftBounce","TypeCode":4096,"MessageID":"pm-1","Email":"test@example.com","Details":"mailbox full","BouncedAt":"2023-01-01T12:00:00Z","Metadata":{"notifuse_message_id":"msg-1"}}`
 	const postmarkComplaint = `{"RecordType":"SpamComplaint","ID":692560174,"Type":"SpamComplaint","MessageID":"pm-1","Email":"test@example.com","ComplainedAt":"2023-01-01T12:00:00Z","Metadata":{"notifuse_message_id":"msg-1"}}`
 	const postmarkDelivery = `{"RecordType":"Delivery","MessageID":"pm-1","Recipient":"%s","DeliveredAt":"%s","Details":"250 OK","Metadata":{"notifuse_message_id":"msg-1"}}`
-	const sparkPostBounce = `{"msys":{"message_event":{"type":"bounce","event_id":"%s","rcpt_to":"test@example.com","message_id":"sp-1","timestamp":"2023-01-01T12:00:00Z","bounce_class":"21","rcpt_meta":{"notifuse_message_id":"msg-1"}}}}`
-	const mailjetBounce = `{"event":"bounce","time":%d,"MessageID":%d,"email":"test@example.com","hard_bounce":false,"CustomID":"msg-1"}`
 	const smtpBounce = `{"event":"bounce","timestamp":"%s","message_id":"msg-1","recipient":"test@example.com","bounce_category":"soft"}`
 	const sendGridDropped = `{"email":"test@example.com","timestamp":1672574400,"event":"dropped","reason":"Bounced Address","sg_event_id":"%s","sg_message_id":"sg-1","notifuse_message_id":"msg-1"}`
 
@@ -47,8 +45,6 @@ func TestProviderEventIDsAcrossRedeliveries(t *testing.T) {
 		{"Postmark bounce", service.processPostmarkWebhook, sprintf(postmarkBounce, "692560173"), sprintf(postmarkBounce, "692560175")},
 		{"Postmark delivery", service.processPostmarkWebhook, sprintf(postmarkDelivery, "test@example.com", "2023-01-01T12:00:00Z"), sprintf(postmarkDelivery, "test@example.com", "2023-01-02T12:00:00Z")},
 		{"Mailgun", service.processMailgunWebhook, sprintf(mailgunTemporary, "mg-event-1"), sprintf(mailgunTemporary, "mg-event-2")},
-		{"SparkPost", service.processSparkPostWebhook, sprintf("["+sparkPostBounce+"]", "sp-event-1"), sprintf("["+sparkPostBounce+"]", "sp-event-2")},
-		{"Mailjet", service.processMailjetWebhook, sprintf(mailjetBounce, 1672574400, 7), sprintf(mailjetBounce, 1672574460, 7)},
 		{"SMTP", service.processSMTPWebhook, sprintf(smtpBounce, "2023-01-01T12:00:00Z"), sprintf(smtpBounce, "2023-01-01T12:05:00Z")},
 		{"SendGrid", service.processSendGridWebhook, sprintf("["+sendGridDropped+"]", "sg-event-1"), sprintf("["+sendGridDropped+"]", "sg-event-2")},
 	}
@@ -83,14 +79,6 @@ func TestProviderEventIDsAcrossRedeliveries(t *testing.T) {
 		assert.NotEqual(t, first[0].ID, first[1].ID)
 		assert.Equal(t, first[0].ID, again[0].ID)
 		assert.Equal(t, first[1].ID, again[1].ID)
-	})
-
-	t.Run("a Mailjet event of another recipient gets its own ID", func(t *testing.T) {
-		first, err := service.processMailjetWebhook(integrationID, sprintf(mailjetBounce, 1672574400, 7))
-		require.NoError(t, err)
-		other, err := service.processMailjetWebhook(integrationID, []byte(strings.Replace(sprintfString(mailjetBounce, 1672574400, 7), "test@example.com", "copy@example.com", 1)))
-		require.NoError(t, err)
-		assert.NotEqual(t, first[0].ID, other[0].ID)
 	})
 
 	t.Run("an address is the same whatever its case", func(t *testing.T) {
@@ -141,9 +129,7 @@ func TestProviderEventIDsAcrossRedeliveries(t *testing.T) {
 			one     string
 			two     string
 		}{
-			"SendGrid":  {service.processSendGridWebhook, sprintfString(sendGridDropped, "sg-event-1"), sprintfString(sendGridDropped, "sg-event-2")},
-			"SparkPost": {service.processSparkPostWebhook, sprintfString(sparkPostBounce, "sp-event-1"), sprintfString(sparkPostBounce, "sp-event-2")},
-			"Mailjet":   {service.processMailjetWebhook, sprintfString(mailjetBounce, 1672574400, 7), sprintfString(mailjetBounce, 1672574400, 8)},
+			"SendGrid": {service.processSendGridWebhook, sprintfString(sendGridDropped, "sg-event-1"), sprintfString(sendGridDropped, "sg-event-2")},
 		} {
 			t.Run(name, func(t *testing.T) {
 				first, err := c.process(integrationID, []byte("["+c.one+"]"))
@@ -167,9 +153,6 @@ func TestProviderEventIDsAcrossRedeliveries(t *testing.T) {
 			"SES without the SNS MessageId": {service.processSESWebhook, sesNotification("", sesSoftBounce)},
 			"Postmark bounce without ID":    {service.processPostmarkWebhook, sprintf(postmarkBounce, `""`)},
 			"Mailgun without id":            {service.processMailgunWebhook, sprintf(mailgunTemporary, "")},
-			"SparkPost without event_id":    {service.processSparkPostWebhook, sprintf("["+sparkPostBounce+"]", "")},
-			"Mailjet without time":          {service.processMailjetWebhook, sprintf(mailjetBounce, 0, 7)},
-			"Mailjet without MessageID":     {service.processMailjetWebhook, sprintf(mailjetBounce, 1672574400, 0)},
 			"SMTP without timestamp":        {service.processSMTPWebhook, sprintf(smtpBounce, "")},
 			"SendGrid without sg_event_id":  {service.processSendGridWebhook, sprintf("["+sendGridDropped+"]", "")},
 		} {

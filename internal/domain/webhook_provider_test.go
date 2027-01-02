@@ -46,10 +46,10 @@ func TestGenerateWebhookCallbackURL(t *testing.T) {
 		{
 			name:          "Special characters",
 			baseURL:       "https://api.example.com",
-			provider:      domain.EmailProviderKindSparkPost,
+			provider:      domain.EmailProviderKindPostmark,
 			workspaceID:   "workspace 123!",
 			integrationID: "integration&123",
-			expected:      "https://api.example.com/webhooks/email?provider=sparkpost&workspace_id=workspace 123!&integration_id=integration&123",
+			expected:      "https://api.example.com/webhooks/email?provider=postmark&workspace_id=workspace 123!&integration_id=integration&123",
 		},
 	}
 

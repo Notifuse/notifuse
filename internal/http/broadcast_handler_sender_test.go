@@ -48,7 +48,6 @@ func TestBroadcastHandlers_SenderErrors(t *testing.T) {
 				name: "update",
 				body: domain.UpdateBroadcastRequest{ID: "broadcast123", WorkspaceID: "workspace123", Name: "Promo", Audience: domain.AudienceSettings{List: "list123"}},
 				expect: func(m *mocks.MockBroadcastService, err error) {
-					m.EXPECT().GetBroadcast(gomock.Any(), "workspace123", "broadcast123", gomock.Any()).Return(createTestBroadcast(), nil)
 					m.EXPECT().UpdateBroadcast(gomock.Any(), gomock.Any()).Return(nil, err)
 				},
 				call: handler.HandleUpdate,

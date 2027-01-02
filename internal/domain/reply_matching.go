@@ -27,8 +27,8 @@ func BuildRFCMessageID(messageID, fromAddress string) string {
 
 // ProviderSetsOwnMessageID reports whether Notifuse sets the recipient-visible RFC
 // Message-ID itself for this provider (the "set_own" strategy). For these, the
-// stored smtp_message_id is BuildRFCMessageID(...). Capture providers (e.g. Mailjet)
-// and sender-match providers (SendGrid, SparkPost) are handled separately.
+// stored smtp_message_id is BuildRFCMessageID(...). The providers that choose their own, and
+// SendGrid, which is matched by sender, are handled separately.
 //
 // Only providers whose send path actually sets the header are listed here; others
 // are added as their send services are updated.
@@ -70,11 +70,4 @@ func SESReplyCandidate(messageID string) string {
 		return messageID[:at]
 	}
 	return ""
-}
-
-// ProviderCapturesMessageID reports whether the provider OVERWRITES the Message-ID at send
-// time and returns its own (the "capture" strategy): we cannot set our own header, so we
-// capture the provider-returned MessageId and store the reconstructed value. Currently SES.
-func ProviderCapturesMessageID(kind EmailProviderKind) bool {
-	return kind == EmailProviderKindSES
 }

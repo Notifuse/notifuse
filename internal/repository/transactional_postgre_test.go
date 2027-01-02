@@ -41,10 +41,11 @@ func createSampleTransactionalNotification() *domain.TransactionalNotification {
 	now := time.Now().UTC()
 	integrationID := "integration-123"
 	return &domain.TransactionalNotification{
-		ID:            "trans-123",
-		Name:          "Welcome Email",
-		Description:   "Sent when a user signs up",
-		IntegrationID: &integrationID,
+		ID:               "trans-123",
+		Name:             "Welcome Email",
+		Description:      "Sent when a user signs up",
+		IntegrationID:    &integrationID,
+		ValidityDuration: 600,
 		Channels: domain.ChannelTemplates{
 			domain.TransactionalChannelEmail: domain.ChannelTemplate{
 				TemplateID: "template-123",
@@ -92,6 +93,7 @@ func TestTransactionalNotificationRepository_Create(t *testing.T) {
 				notification.IntegrationID,
 				sqlmock.AnyArg(), // created_at
 				sqlmock.AnyArg(), // updated_at
+				notification.ValidityDuration,
 			).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -125,6 +127,7 @@ func TestTransactionalNotificationRepository_Create(t *testing.T) {
 				notification.IntegrationID,
 				sqlmock.AnyArg(), // created_at
 				sqlmock.AnyArg(), // updated_at
+				notification.ValidityDuration,
 			).
 			WillReturnError(errors.New("execution error"))
 
@@ -182,6 +185,7 @@ func TestTransactionalNotificationRepository_Update(t *testing.T) {
 				sqlmock.AnyArg(), // metadata (complex type)
 				notification.IntegrationID,
 				sqlmock.AnyArg(), // updated_at
+				notification.ValidityDuration,
 				notification.ID,
 			).
 			WillReturnResult(sqlmock.NewResult(1, 1))
@@ -214,6 +218,7 @@ func TestTransactionalNotificationRepository_Update(t *testing.T) {
 				sqlmock.AnyArg(), // metadata (complex type)
 				notification.IntegrationID,
 				sqlmock.AnyArg(), // updated_at
+				notification.ValidityDuration,
 				notification.ID,
 			).
 			WillReturnError(errors.New("execution error"))
@@ -237,6 +242,7 @@ func TestTransactionalNotificationRepository_Update(t *testing.T) {
 				sqlmock.AnyArg(), // metadata (complex type)
 				notification.IntegrationID,
 				sqlmock.AnyArg(), // updated_at
+				notification.ValidityDuration,
 				notification.ID,
 			).
 			WillReturnResult(sqlmock.NewResult(0, 0))
@@ -265,6 +271,7 @@ func TestTransactionalNotificationRepository_Update(t *testing.T) {
 				sqlmock.AnyArg(), // metadata (complex type)
 				notification.IntegrationID,
 				sqlmock.AnyArg(), // updated_at
+				notification.ValidityDuration,
 				notification.ID,
 			).
 			WillReturnResult(result)
@@ -299,7 +306,7 @@ func TestTransactionalNotificationRepository_Get(t *testing.T) {
 
 		rows := sqlmock.NewRows([]string{
 			"id", "name", "description", "channels", "tracking_settings",
-			"metadata", "integration_id", "created_at", "updated_at", "deleted_at",
+			"metadata", "integration_id", "created_at", "updated_at", "deleted_at", "validity_duration",
 		}).AddRow(
 			notification.ID,
 			notification.Name,
@@ -311,6 +318,7 @@ func TestTransactionalNotificationRepository_Get(t *testing.T) {
 			notification.CreatedAt,
 			notification.UpdatedAt,
 			nil, // deleted_at is nil
+			notification.ValidityDuration,
 		)
 
 		mock.ExpectQuery(`SELECT .* FROM transactional_notifications WHERE id = \$1 AND deleted_at IS NULL`).
@@ -401,7 +409,7 @@ func TestTransactionalNotificationRepository_List(t *testing.T) {
 		// Set up data query
 		dataRows := sqlmock.NewRows([]string{
 			"id", "name", "description", "channels", "tracking_settings",
-			"metadata", "integration_id", "created_at", "updated_at", "deleted_at",
+			"metadata", "integration_id", "created_at", "updated_at", "deleted_at", "validity_duration",
 		}).AddRow(
 			notification.ID,
 			notification.Name,
@@ -413,6 +421,7 @@ func TestTransactionalNotificationRepository_List(t *testing.T) {
 			notification.CreatedAt,
 			notification.UpdatedAt,
 			nil, // deleted_at is nil
+			notification.ValidityDuration,
 		)
 
 		mock.ExpectQuery(`SELECT .* FROM transactional_notifications WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT \d+ OFFSET \d+`).
@@ -453,7 +462,7 @@ func TestTransactionalNotificationRepository_List(t *testing.T) {
 		// Set up data query with search param
 		dataRows := sqlmock.NewRows([]string{
 			"id", "name", "description", "channels", "tracking_settings",
-			"metadata", "integration_id", "created_at", "updated_at", "deleted_at",
+			"metadata", "integration_id", "created_at", "updated_at", "deleted_at", "validity_duration",
 		}).AddRow(
 			notification.ID,
 			notification.Name,
@@ -465,6 +474,7 @@ func TestTransactionalNotificationRepository_List(t *testing.T) {
 			notification.CreatedAt,
 			notification.UpdatedAt,
 			nil, // deleted_at is nil
+			notification.ValidityDuration,
 		)
 
 		mock.ExpectQuery(`SELECT .* FROM transactional_notifications WHERE deleted_at IS NULL AND \(name ILIKE \$1 OR id ILIKE \$1\) ORDER BY created_at DESC LIMIT \d+ OFFSET \d+`).
@@ -571,7 +581,7 @@ func TestTransactionalNotificationRepository_List(t *testing.T) {
 		// Create rows with an error during iteration
 		dataRows := sqlmock.NewRows([]string{
 			"id", "name", "description", "channels", "tracking_settings",
-			"metadata", "integration_id", "created_at", "updated_at", "deleted_at",
+			"metadata", "integration_id", "created_at", "updated_at", "deleted_at", "validity_duration",
 		}).AddRow(
 			notification.ID,
 			notification.Name,
@@ -583,6 +593,7 @@ func TestTransactionalNotificationRepository_List(t *testing.T) {
 			notification.CreatedAt,
 			notification.UpdatedAt,
 			nil, // deleted_at is nil
+			notification.ValidityDuration,
 		).RowError(0, errors.New("row iteration error"))
 
 		mock.ExpectQuery(`SELECT .* FROM transactional_notifications WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT \d+ OFFSET \d+`).

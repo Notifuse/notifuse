@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -269,8 +270,9 @@ func normalizeIDFilter(ids []string) []string {
 	return ids
 }
 
-// validateEventTypes validates that all event types are valid
-func validateEventTypes(eventTypes []string) error {
+// validateEventTypes validates that all event types are valid. stored are those the subscription
+// already has: an edit that gives them all back is not refused for one that was retired since.
+func validateEventTypes(eventTypes, stored []string) error {
 	if len(eventTypes) == 0 {
 		return fmt.Errorf("at least one event type is required")
 	}
@@ -281,6 +283,12 @@ func validateEventTypes(eventTypes []string) error {
 	}
 
 	for _, t := range eventTypes {
+		if instead, retired := domain.RetiredWebhookEventTypes[t]; retired {
+			if slices.Contains(stored, t) {
+				continue
+			}
+			return fmt.Errorf("event type %s is no longer sent: use %s", t, instead)
+		}
 		if !validTypes[t] {
 			return fmt.Errorf("invalid event type: %s", t)
 		}
@@ -311,7 +319,7 @@ func (s *WebhookSubscriptionService) Create(ctx context.Context, workspaceID str
 		return nil, err
 	}
 
-	if err := validateEventTypes(eventTypes); err != nil {
+	if err := validateEventTypes(eventTypes, nil); err != nil {
 		return nil, err
 	}
 
@@ -451,7 +459,7 @@ func (s *WebhookSubscriptionService) Update(ctx context.Context, workspaceID str
 		return nil, err
 	}
 
-	if err := validateEventTypes(eventTypes); err != nil {
+	if err := validateEventTypes(eventTypes, existing.Settings.EventTypes); err != nil {
 		return nil, err
 	}
 

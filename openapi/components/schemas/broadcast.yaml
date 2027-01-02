@@ -23,20 +23,29 @@ Broadcast:
       enum:
         - draft
         - scheduled
-        - processing
+        - sending
         - paused
-        - processed
+        - completed
         - cancelled
         - failed
-        - testing
-        - test_completed
-        - winner_selected
-      description: Current status of the broadcast
+      description: |
+        Current status of the broadcast. `sending` lasts until every email has an outcome, then the
+        broadcast is `completed`. `ab_phase` says where its A/B test is.
       example: draft
+    commercial:
+      type: boolean
+      description: |
+        `true` leaves out the contacts who unsubscribed from the list. `false` is for a notice that every
+        member must receive, such as a legal one: it goes to them too, without the List-Unsubscribe and
+        List-Unsubscribe-Post headers, and to addresses blocked by a complaint or by repeated soft bounces.
+        A hard bounce always stops the email.
+      example: true
     audience:
       $ref: '#/AudienceSettings'
-    schedule:
-      $ref: '#/ScheduleSettings'
+    scheduled_at:
+      type: string
+      format: date-time
+      description: When the broadcast starts, or was to start. Set it with `broadcasts.schedule`. Absent when it has no date.
     test_settings:
       $ref: '#/BroadcastTestSettings'
     utm_parameters:
@@ -47,11 +56,22 @@ Broadcast:
       type: object
       additionalProperties: true
       description: Custom metadata for the broadcast
+    ab_phase:
+      type: string
+      enum: [none, testing, waiting_winner, sending_winner]
+      description: Where the A/B test is. `none` for a broadcast without a test, and before it starts.
+      example: none
     winning_template:
       type: string
       nullable: true
       description: ID of the winning template variation
       example: template_winner
+    winner_selection_origin:
+      type: string
+      enum: [automatic, automatic_fallback_first, manual]
+      description: |
+        How the winner was chosen. Absent until it is. `automatic_fallback_first` means that the test
+        gave no open or click to compare, so the first variation won.
     test_sent_at:
       type: string
       format: date-time
@@ -62,16 +82,10 @@ Broadcast:
       format: date-time
       nullable: true
       description: When the winning variation was sent
-    enqueued_count:
+    audience_total:
       type: integer
-      description: Number of emails added to the queue by orchestrator
+      description: How many contacts the broadcast is for, counted when it starts. 0 before.
       example: 1000
-    test_phase_recipient_count:
-      type: integer
-      description: Number of recipients in test phase
-    winner_phase_recipient_count:
-      type: integer
-      description: Number of recipients in winner phase
     test_paused_seconds:
       type: integer
       description: Seconds an A/B test waiting for its winner spent paused. The automatic winner is picked once the test duration has passed without them. Omitted when 0.
@@ -104,10 +118,27 @@ Broadcast:
       format: date-time
       nullable: true
       description: When the broadcast was paused
-    pause_reason:
+    pause_cause:
       type: string
-      nullable: true
-      description: Reason for pausing the broadcast
+      enum: [user_manual, data_feed_error, sender_removed, template_deleted, monthly_cap, upgrade, late]
+      description: |
+        Why the broadcast is paused. Absent when it is not.
+
+        - `user_manual`: someone paused it.
+        - `data_feed_error`: a data feed could not be read.
+        - `sender_removed`: a sender it uses is no longer in the integration.
+        - `template_deleted`: a template it uses was deleted.
+        - `monthly_cap`: every provider it can use reached its monthly cap.
+        - `upgrade`: it was paused when Notifuse was upgraded.
+        - `late`: it was too late to start at its date.
+    failed_at:
+      type: string
+      format: date-time
+      description: When the broadcast failed
+    failure_reason:
+      type: string
+      enum: [list_deleted, segment_deleted, execution_max_attempts]
+      description: Why the broadcast failed. Absent when it did not.
     tracking_mode:
       type: string
       enum: [inherit, no_tracking]
@@ -144,8 +175,8 @@ BroadcastTestSettings:
     test_duration_hours:
       type: integer
       minimum: 1
-      maximum: 168
-      description: Duration of the test in hours (max 7 days)
+      maximum: 72
+      description: Duration of the test in hours (max 3 days)
       example: 24
     variations:
       type: array
@@ -174,14 +205,10 @@ BroadcastVariation:
         ID of one of the marketing email integration's senders. This variation leaves from it
         instead of its template's sender. Omitted, the variation uses its template's sender:
         sending test_settings without it clears a sender chosen earlier. An ID that is not one
-        of the integration's senders is refused with a 400. A variation whose chosen sender has
-        since been removed from the integration is queued for no further recipient until another
-        sender is chosen: the broadcast cannot be scheduled, cannot be resumed while that
-        variation still has recipients to queue, and pauses at the next run of its sending task if
-        it is queuing them. Emails already queued keep the sender they were queued with; nothing
-        falls back to another address. Saving test_settings checks every variation's sender, a
-        losing one's included. Two variations using the same template must choose the same
-        sender.
+        of the integration's senders is refused with a 400, when the broadcast is saved and when it is
+        scheduled. If the sender is removed from the integration later, the broadcast pauses with the cause
+        `sender_removed` until another one is chosen: no email leaves from another address. Two
+        variations using the same template must choose the same sender.
       example: 3f1c2a9e-7b4d-4e1a-9c2f-5d8e6a0b1c3d
     metrics:
       $ref: '#/VariationMetrics'
@@ -231,15 +258,6 @@ AudienceSettings:
         type: string
       example:
         - premium_users
-    exclude_unsubscribed:
-      type: boolean
-      default: true
-      description: >-
-        Whether to exclude the list's unsubscribed contacts. Omitting the key excludes
-        them; send false to mail them too, e.g. for a legal notice. With false the emails
-        carry no List-Unsubscribe and List-Unsubscribe-Post headers. Bounced and complained
-        contacts are never mailed, whatever this value.
-      example: true
 
 AudienceSettingsPatch:
   type: object
@@ -261,44 +279,6 @@ AudienceSettingsPatch:
         type: string
       example:
         - premium_users
-    exclude_unsubscribed:
-      type: boolean
-      description: >-
-        Whether to exclude the list's unsubscribed contacts. Omit to keep the stored value;
-        send false to mail them too, in emails without the List-Unsubscribe and
-        List-Unsubscribe-Post headers. Bounced and complained contacts are never mailed,
-        whatever this value.
-      example: true
-
-ScheduleSettings:
-  type: object
-  description: |
-    Schedule settings for a broadcast. Note: When a broadcast is first created,
-    these fields are empty/false. Use the /api/broadcasts.schedule endpoint to
-    configure scheduling.
-  properties:
-    is_scheduled:
-      type: boolean
-      description: Whether the broadcast is scheduled (false after creation, set via broadcasts.schedule)
-      example: false
-    scheduled_date:
-      type: string
-      pattern: '^\d{4}-\d{2}-\d{2}$'
-      description: Scheduled date in YYYY-MM-DD format
-      example: '2024-03-15'
-    scheduled_time:
-      type: string
-      pattern: '^\d{2}:\d{2}$'
-      description: Scheduled time in HH:MM format
-      example: '10:30'
-    timezone:
-      type: string
-      description: IANA timezone
-      example: America/New_York
-    use_recipient_timezone:
-      type: boolean
-      description: Send at scheduled time in each recipient's timezone
-      example: false
 
 UTMParameters:
   type: object
@@ -338,6 +318,10 @@ CreateBroadcastRequest:
       description: Name of the broadcast
       example: Spring Newsletter 2024
       maxLength: 255
+    commercial:
+      type: boolean
+      default: true
+      description: See `Broadcast.commercial`. Replaces `audience.exclude_unsubscribed`, which is refused with a 400.
     audience:
       $ref: '#/AudienceSettings'
     test_settings:
@@ -359,9 +343,11 @@ UpdateBroadcastRequest:
   type: object
   description: >-
     Partial update of a broadcast. workspace_id, id and name are always applied; audience
-    is merged one key at a time, and schedule, test_settings, utm_parameters, metadata,
+    is merged one key at a time, and commercial, test_settings, utm_parameters, metadata,
     data_feed and tracking_mode keep their stored value when the key is left out of the body. Send the key to
-    change it — including an explicitly empty object to clear it.
+    change it, including an explicitly empty object to clear it. Once the broadcast has started, only its
+    name, its templates, its senders and its data feed can change, while it is paused or failed.
+    `schedule` is refused with a 400: use broadcasts.schedule.
   required:
     - workspace_id
     - id
@@ -385,15 +371,10 @@ UpdateBroadcastRequest:
         - $ref: '#/AudienceSettingsPatch'
       description: >-
         Merged into the stored audience one key at a time, so a body naming only list
-        retargets the broadcast without dropping its segments or its exclusion of
-        unsubscribed contacts. Omit the whole object to leave the audience untouched.
-    schedule:
-      allOf:
-        - $ref: '#/ScheduleSettings'
-      description: >-
-        Omit to keep the stored schedule. Sending it replaces the schedule wholesale,
-        so a body carrying an empty or partial object clears is_scheduled — which a
-        later resume reads to decide between restoring the schedule and sending now.
+        retargets the broadcast without dropping its segments. Omit the whole object to leave the audience untouched.
+    commercial:
+      type: boolean
+      description: Omit to keep the stored value. See `Broadcast.commercial`.
     test_settings:
       allOf:
         - $ref: '#/BroadcastTestSettings'
@@ -455,8 +436,8 @@ ScheduleBroadcastRequest:
       example: America/New_York
     use_recipient_timezone:
       type: boolean
-      description: Send at scheduled time in each recipient's timezone
-      example: false
+      deprecated: true
+      description: No longer supported. `true` is refused with a 400. The broadcast starts for everyone at the same time.
 
 PauseBroadcastRequest:
   type: object
@@ -620,7 +601,7 @@ BroadcastListResponse:
         type: integer
       example:
         draft: 3
-        processed: 12
+        completed: 12
         paused: 1
 
 EstimateAudienceRequest:
@@ -633,6 +614,10 @@ EstimateAudienceRequest:
       type: string
       description: The ID of the workspace
       example: ws_1234567890
+    commercial:
+      type: boolean
+      default: true
+      description: Count the audience of a commercial broadcast. `false` counts the unsubscribed contacts too.
     audience:
       $ref: '#/AudienceSettings'
 
@@ -700,7 +685,7 @@ TestResultsResponse:
     status:
       type: string
       description: Current broadcast status
-      example: testing
+      example: sending
     test_started_at:
       type: string
       format: date-time

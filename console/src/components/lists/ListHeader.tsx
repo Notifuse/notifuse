@@ -37,9 +37,7 @@ export function ListHeader({
   const labels: Record<ListStatus, string> = {
     active: t`Active`,
     pending: t`Pending`,
-    unsubscribed: t`Unsubscribed`,
-    bounced: t`Bounced`,
-    complained: t`Complained`
+    unsubscribed: t`Unsubscribed`
   }
 
   const items: KpiItem[] = LIST_STATUSES.map((key) => {
@@ -51,7 +49,6 @@ export function ListHeader({
       label: labels[key],
       value: int(value),
       sub: withShare && stats ? share(value) : undefined,
-      tone: (key === 'bounced' || key === 'complained') && value > 0 ? 'negative' : undefined,
       onClick: () => onStatusChange(key),
       active: status === key
     }

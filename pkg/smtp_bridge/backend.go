@@ -3,6 +3,7 @@ package smtp_bridge
 import (
 	"errors"
 	"io"
+	"sync/atomic"
 
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/emersion/go-sasl"
@@ -18,7 +19,11 @@ type Backend struct {
 	authenticator AuthHandler
 	handler       MessageHandler
 	logger        logger.Logger
+	stopping      atomic.Bool // set when the server shuts down
 }
+
+// errStopping is a temporary refusal: the client keeps the message and sends it again.
+var errStopping = &smtp.SMTPError{Code: 451, EnhancedCode: smtp.EnhancedCode{4, 3, 2}, Message: "The server is restarting, try again in a moment"}
 
 // NewBackend creates a new SMTP backend
 func NewBackend(authenticator AuthHandler, handler MessageHandler, logger logger.Logger) *Backend {
@@ -110,6 +115,10 @@ func (s *Session) Mail(from string, opts *smtp.MailOptions) error {
 		return errors.New("not authenticated")
 	}
 
+	if s.backend.stopping.Load() {
+		return errStopping
+	}
+
 	s.logger.WithFields(map[string]interface{}{
 		"from":    from,
 		"user_id": s.userID,
@@ -153,6 +162,12 @@ func (s *Session) Data(r io.Reader) error {
 			"error": err.Error(),
 		}).Error("SMTP bridge: Failed to read message data")
 		return errors.New("failed to read message")
+	}
+
+	// A shutdown began while the message was read. It waits for the messages whose processing
+	// started before it, and this one would not have the time to finish.
+	if s.backend.stopping.Load() {
+		return errStopping
 	}
 
 	// Process the message using the handler

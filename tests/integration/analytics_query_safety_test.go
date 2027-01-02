@@ -216,8 +216,8 @@ func TestAnalyticsQuerySafety(t *testing.T) {
 	t.Run("queries the types cannot run are refused with a 400", func(t *testing.T) {
 		refused(t, `{"schema":"message_history","measures":["count"],"timeDimensions":[{"dimension":"broadcast_id","granularity":"day"}]}`,
 			`time dimension \"broadcast_id\" is a string dimension`)
-		refused(t, `{"schema":"email_queue","measures":["count"],"filters":[{"member":"priority","operator":"contains","values":["5"]}]}`,
-			`operator \"contains\" does not apply to number dimension \"priority\"`)
+		refused(t, `{"schema":"message_history","measures":["count"],"filters":[{"member":"sent_at","operator":"contains","values":["5"]}]}`,
+			`operator \"contains\" does not apply to time dimension \"sent_at\"`)
 		refused(t, `{"schema":"message_history","measures":["count"],"timezone":"Local"}`,
 			`timezone \"Local\" is not an IANA time zone name`)
 		refused(t, `{"schema":"message_history","measures":["count"],"timeDimensions":[

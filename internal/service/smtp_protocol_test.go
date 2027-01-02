@@ -92,6 +92,8 @@ func TestSMTPReadResponse_ProtocolGuards(t *testing.T) {
 
 // Multiline replies end only on "code SPACE"; "code-" lines are continuations.
 // Getting this wrong hangs or truncates capability parsing (AUTH mechanisms).
+//
+// Requirements: SEND-177.
 func TestSMTPReadMultilineResponse(t *testing.T) {
 	t.Run("dash lines continue, space line terminates", func(t *testing.T) {
 		c, _ := smtpPipe(t, "250-smtp.example.com\r\n250-AUTH PLAIN LOGIN\r\n250 SIZE 35882577\r\n")
@@ -103,14 +105,14 @@ func TestSMTPReadMultilineResponse(t *testing.T) {
 
 	t.Run("single line multiline returns immediately", func(t *testing.T) {
 		c, _ := smtpPipe(t, "220 ready\r\n")
-		code, err := c.readMultilineResponse()
+		code, _, err := c.readMultilineResponseWithLines()
 		require.NoError(t, err)
 		assert.Equal(t, 220, code)
 	})
 
 	t.Run("a short continuation line is an error", func(t *testing.T) {
 		c, _ := smtpPipe(t, "250-ok\r\n2\r\n")
-		_, err := c.readMultilineResponse()
+		_, _, err := c.readMultilineResponseWithLines()
 		require.EqualError(t, err, "short response: 2\r\n")
 	})
 
@@ -124,7 +126,7 @@ func TestSMTPReadMultilineResponse(t *testing.T) {
 		client, server := net.Pipe()
 		go func() { _, _ = server.Write([]byte("250-never ends\r\n")); _ = server.Close() }()
 		c := newSMTPConnection(client)
-		_, err := c.readMultilineResponse()
+		_, _, err := c.readMultilineResponseWithLines()
 		assert.ErrorIs(t, err, io.EOF)
 		_ = client.Close()
 	})

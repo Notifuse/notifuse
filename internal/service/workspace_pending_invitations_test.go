@@ -28,7 +28,7 @@ func newPendingInvitationService(t *testing.T, maxUsers int) (*WorkspaceService,
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	m := &pendingInvitationMocks{
-		repo: mocks.NewMockWorkspaceRepository(ctrl),
+		repo: newWorkspaceRepo(ctrl),
 		auth: mocks.NewMockAuthService(ctrl),
 	}
 	mockLogger := pkgmocks.NewMockLogger(ctrl)

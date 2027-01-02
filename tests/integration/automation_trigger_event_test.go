@@ -10,6 +10,7 @@ import (
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/app"
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/migrations"
 	"github.com/Notifuse/notifuse/tests/testutil"
 	"github.com/google/uuid"
 	shortuuid "github.com/lithammer/shortuuid/v4"
@@ -33,8 +34,8 @@ func TestAutomationTriggerEvent(t *testing.T) {
 	})
 	defer suite.Cleanup()
 
-	// Automation emails are sent by the automation scheduler and the email queue worker,
-	// which the harness only runs on request.
+	// The automation scheduler and the sending engine run in the background workers, which the
+	// harness only starts on request.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(ctx))
@@ -122,7 +123,7 @@ func TestAutomationTriggerEvent(t *testing.T) {
 
 	// A workspace upgraded from before 44 has triggers whose body calls the four-argument
 	// enrolment: they enrol without the event. The upgrade to 46 rebuilds every trigger with
-	// the generator of this version, which passes it.
+	// the generator of this version, which passes it, and the upgrade to 47 keeps it that way.
 	t.Run("a trigger installed before 44 passes the event once the upgrade rebuilds it", func(t *testing.T) {
 		old, db := newV45Workspace(t, suite)
 		require.NoError(t, factory.AddUserToWorkspace(user.ID, old.ID, "owner"))
@@ -161,6 +162,13 @@ func TestAutomationTriggerEvent(t *testing.T) {
 		require.NoError(t, err)
 
 		require.NoError(t, runV46Workspace(t, db, old))
+		sending := &migrations.V47Migration{}
+		require.NoError(t, sending.CheckStart(ctx, suite.Config, suite.DBManager.GetDB()))
+		tx, err := db.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		defer func() { _ = tx.Rollback() }()
+		require.NoError(t, sending.UpdateWorkspace(ctx, suite.Config, old, tx))
+		require.NoError(t, tx.Commit())
 
 		// The upgraded workspace runs this version: its template and its member are written
 		// as this version writes them.

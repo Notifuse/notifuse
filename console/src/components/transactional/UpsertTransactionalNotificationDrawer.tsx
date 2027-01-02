@@ -3,6 +3,7 @@ import { templateLanguages } from '../templates/templateLanguages'
 import { Alert, App, Button, Form, Input, Select, Space } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
+import { plural } from '@lingui/core/macro'
 import { Bell, Copy, Link2, Lock, Mail } from 'lucide-react'
 import {
   transactionalNotificationsApi,
@@ -36,6 +37,7 @@ import {
   sameDraft,
   trackingEffect,
   updateRequest,
+  VALIDITY_CHOICES,
   type NotificationDraft,
   type TrackingEffect
 } from './notificationForm'
@@ -346,6 +348,21 @@ function NotificationEditor({ workspace, notification, canReadTemplates, backLab
         ? undefined
         : t`Transactional templates. Its subject, sender and languages show here once chosen.`
 
+  const validityLabel = (seconds: number) =>
+    seconds % 86400 === 0
+      ? t`${plural(seconds / 86400, { one: '# day', other: '# days' })}`
+      : seconds % 3600 === 0
+        ? t`${plural(seconds / 3600, { one: '# hour', other: '# hours' })}`
+        : t`${plural(Math.round(seconds / 60), { one: '# minute', other: '# minutes' })}`
+  // The sign-in emails of an integration expire sooner than the others. A duration set through the API is kept.
+  const defaultValidity = managed ? validityLabel(900) : validityLabel(86400)
+  const validityOptions = [
+    { value: 0, label: t`Default (${defaultValidity})` },
+    ...[...new Set([...VALIDITY_CHOICES, ...(baseline.validity_duration ? [baseline.validity_duration] : [])])]
+      .sort((a, b) => a - b)
+      .map((seconds) => ({ value: seconds, label: validityLabel(seconds) }))
+  ]
+
   // The API call of a notification not created yet, with the identifier typed and the template's data.
   const apiNotification = {
     id: typedId || 'notification_id',
@@ -518,6 +535,15 @@ function NotificationEditor({ workspace, notification, canReadTemplates, backLab
                   />
                 </Form.Item>
                 {summary}
+                <div className="mt-3">
+                  <Form.Item
+                    name="validity_duration"
+                    label={t`Stop trying after`}
+                    extra={t`An email still waiting then is not sent. Keep it short for a code or a link that expires.`}
+                  >
+                    <Select options={validityOptions} />
+                  </Form.Item>
+                </div>
               </div>
             </Panel>
 

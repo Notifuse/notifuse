@@ -19,14 +19,15 @@ type Mailer interface {
 	SendWorkspaceInvitation(email, workspaceName, inviterName, token, language string) error
 	// SendMagicCode sends a magic code for authentication purposes
 	SendMagicCode(email, code, language string) error
-	// SendCircuitBreakerAlert sends a notification when a broadcast is paused due to circuit breaker
-	SendCircuitBreakerAlert(email, workspaceName, broadcastName, reason, language string) error
 	// SendSecurityNotice tells a person that something changed about the security of their
 	// account (see SecurityNoticeKind)
 	SendSecurityNotice(email string, notice SecurityNotice, language string) error
 	// SendDataRetentionPending tells a workspace owner that a data retention change that
 	// deletes more is scheduled, when it applies, and where to cancel it.
 	SendDataRetentionPending(email, workspaceID, workspaceName string, effectiveAt time.Time, language string) error
+	// SendChainDown tells a workspace owner that no integration can send the marketing emails
+	// of a workspace, or its transactional ones.
+	SendChainDown(email, workspaceName string, marketing bool, language string) error
 }
 
 // Config holds the configuration for the mailer
@@ -278,81 +279,6 @@ func (m *SMTPMailer) magicCodeMessage(email, code, language string) (*mail.Msg, 
 	return m.newSystemMessage(email, subject, plainBody, htmlBody)
 }
 
-// SendCircuitBreakerAlert sends a notification when a broadcast is paused due to circuit breaker
-func (m *SMTPMailer) SendCircuitBreakerAlert(email, workspaceName, broadcastName, reason, language string) error {
-	msg, err := m.circuitBreakerAlertMessage(email, workspaceName, broadcastName, reason, language)
-	if err != nil {
-		return err
-	}
-	subject := fmt.Sprintf(m.texts(language).CircuitBreaker.Subject, broadcastName)
-
-	// Create SMTP client
-	client, err := m.createSMTPClient()
-	if err != nil {
-		return err
-	}
-
-	// For testing - log information if client is nil
-	if client == nil {
-		log.Printf("Sending circuit breaker alert to: %s", email)
-		log.Printf("From: %s <%s>", m.fromName(), m.config.FromEmail)
-		log.Printf("Subject: %s", subject)
-		log.Printf("Broadcast: %s", broadcastName)
-		log.Printf("Workspace: %s", workspaceName)
-		log.Printf("Reason: %s", reason)
-		return nil
-	}
-
-	// Send the email
-	if err := client.DialAndSend(msg); err != nil {
-		return fmt.Errorf("failed to send circuit breaker alert email: %w", err)
-	}
-
-	return nil
-}
-
-// circuitBreakerAlertMessage builds the email sent when a broadcast is paused by the circuit
-// breaker.
-func (m *SMTPMailer) circuitBreakerAlertMessage(email, workspaceName, broadcastName, reason, language string) (*mail.Msg, error) {
-	t := m.texts(language)
-	h := m.htmlTexts(language)
-	subject := fmt.Sprintf(t.CircuitBreaker.Subject, broadcastName)
-
-	// Create HTML content
-	htmlBody := fmt.Sprintf(`
-	<html lang="%s">
-		<body>
-			<h1 style="color: #d32f2f;">%s</h1>
-			<p>%s</p>
-			<p>%s</p>
-
-			<div style="background-color: #fff3cd; border: 1px solid #ffeaa7; padding: 15px; border-radius: 5px; margin: 20px 0;">
-				<h3 style="color: #856404; margin-top: 0;">%s</h3>
-				<p style="margin-bottom: 0; color: #856404;"><strong>%s</strong></p>
-			</div>
-
-			<p>%s<br>%s</p>
-		</body>
-	</html>`,
-		h.Lang,
-		h.CircuitBreaker.Heading,
-		h.Common.Greeting,
-		fmt.Sprintf(h.CircuitBreaker.Body, `<strong>"`+html.EscapeString(broadcastName)+`"</strong>`, "<strong>"+html.EscapeString(workspaceName)+"</strong>"),
-		h.CircuitBreaker.ReasonLabel,
-		html.EscapeString(reason),
-		h.CircuitBreaker.SignOff, h.Common.TeamName)
-
-	// The text version, sent as the main body
-	plainBody := fmt.Sprintf("%s\n\n%s\n\n%s\n\n%s %s\n\n%s\n%s",
-		t.CircuitBreaker.Heading,
-		t.Common.Greeting,
-		fmt.Sprintf(t.CircuitBreaker.Body, `"`+broadcastName+`"`, workspaceName),
-		t.CircuitBreaker.ReasonLabel, reason,
-		t.CircuitBreaker.SignOff, t.Common.TeamName)
-
-	return m.newSystemMessage(email, subject, plainBody, htmlBody)
-}
-
 // implicitTLSPort is the port on which SMTP servers expect a TLS handshake
 // immediately after the TCP connection is opened (SMTPS). Package variable
 // so tests can substitute an ephemeral port.
@@ -489,25 +415,6 @@ func (m *ConsoleMailer) SendMagicCode(email, code, language string) error {
 	fmt.Printf("%s\n\n", t.MagicCode.Expiry)
 	fmt.Printf("%s\n\n", t.MagicCode.IgnoreNotice)
 	fmt.Printf("%s\n%s\n", t.MagicCode.SignOff, t.Common.TeamName)
-	fmt.Println("==============================================================")
-
-	return nil
-}
-
-// SendCircuitBreakerAlert logs the circuit breaker alert details to console
-func (m *ConsoleMailer) SendCircuitBreakerAlert(email, workspaceName, broadcastName, reason, language string) error {
-	t := m.texts(language)
-	fmt.Println("==============================================================")
-	fmt.Println("                 CIRCUIT BREAKER ALERT EMAIL                  ")
-	fmt.Println("==============================================================")
-	fmt.Printf("To: %s\n", email)
-	fmt.Printf("Subject: %s\n\n", fmt.Sprintf(t.CircuitBreaker.Subject, broadcastName))
-	fmt.Println("Email Content:")
-	fmt.Printf("%s\n\n", t.CircuitBreaker.Heading)
-	fmt.Printf("%s\n\n", t.Common.Greeting)
-	fmt.Printf("%s\n\n", fmt.Sprintf(t.CircuitBreaker.Body, `"`+broadcastName+`"`, workspaceName))
-	fmt.Printf("%s %s\n\n", t.CircuitBreaker.ReasonLabel, reason)
-	fmt.Printf("%s\n%s\n", t.CircuitBreaker.SignOff, t.Common.TeamName)
 	fmt.Println("==============================================================")
 
 	return nil

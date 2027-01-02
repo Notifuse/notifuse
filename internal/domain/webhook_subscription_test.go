@@ -24,8 +24,6 @@ func TestWebhookEventTypes_ContainsExpectedEvents(t *testing.T) {
 		"list.unsubscribed",
 		"list.confirmed",
 		"list.resubscribed",
-		"list.bounced",
-		"list.complained",
 		"list.pending",
 		"list.removed",
 		// Segment events
@@ -39,6 +37,11 @@ func TestWebhookEventTypes_ContainsExpectedEvents(t *testing.T) {
 		"email.bounced",
 		"email.complained",
 		"email.unsubscribed",
+		"email.failed",
+		"email.expired",
+		"email.skipped",
+		// Broadcast events
+		"broadcast.finished",
 		// Custom events
 		"custom_event.created",
 		"custom_event.updated",
@@ -353,9 +356,10 @@ func TestWebhookEventTypes_GroupedByCategory(t *testing.T) {
 
 	// Verify expected categories
 	assert.Equal(t, 3, categories["contact"], "Should have 3 contact events")
-	assert.Equal(t, 8, categories["list"], "Should have 8 list events")
+	assert.Equal(t, 6, categories["list"], "Should have 6 list events")
 	assert.Equal(t, 2, categories["segment"], "Should have 2 segment events")
-	assert.Equal(t, 7, categories["email"], "Should have 7 email events")
+	assert.Equal(t, 10, categories["email"], "Should have 10 email events")
+	assert.Equal(t, 1, categories["broadcast"], "Should have 1 broadcast event")
 	assert.Equal(t, 3, categories["custom_event"], "Should have 3 custom_event events")
 	assert.Equal(t, 3, categories["template"], "Should have 3 template events")
 }
@@ -566,4 +570,11 @@ func TestWebhookDelivery_ClaimedAt(t *testing.T) {
 		require.NotNil(t, decoded.ClaimedAt)
 		assert.True(t, claimed.Equal(*decoded.ClaimedAt))
 	})
+}
+
+func TestRetiredWebhookEventTypesNameOneThatIsSent(t *testing.T) {
+	for retired, instead := range RetiredWebhookEventTypes {
+		assert.NotContains(t, WebhookEventTypes, retired)
+		assert.Contains(t, WebhookEventTypes, instead)
+	}
 }

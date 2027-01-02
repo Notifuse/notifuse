@@ -37,7 +37,7 @@ func TestDemoService_ResetDemo_FullGraph(t *testing.T) {
 		assert.Equal(t, "demo", stored.ID)
 		assert.True(t, markerSetBeforeSampleData,
 			"marked before the sample data, so the next seed may replace the half-built workspace")
-		require.Len(t, stored.Integrations, 1, "the SMTP integration was added")
+		require.Len(t, stored.Integrations, 2, "the SMTP integration and its backup were added")
 		assert.Equal(t, stored.Integrations[0].ID, stored.Settings.TransactionalEmailProviderID,
 			"the demo integration sends transactional mail")
 		assert.Equal(t, stored.Integrations[0].ID, stored.Settings.MarketingEmailProviderID,
@@ -71,7 +71,7 @@ func runResetFullGraph(t *testing.T) (*domain.Workspace, bool, error) {
 		Return(ctx, root, owner, nil).AnyTimes()
 
 	// --- workspace repository (stateful: serves back what Create stored) ---
-	workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	workspaceRepo := newWorkspaceRepo(ctrl)
 	var stored *domain.Workspace
 	workspaceRepo.EXPECT().List(gomock.Any()).
 		Return([]*domain.Workspace{{ID: "oldws"}}, nil).Times(1)
@@ -94,6 +94,8 @@ func runResetFullGraph(t *testing.T) (*domain.Workspace, bool, error) {
 			stored = ws
 			return nil
 		}).AnyTimes()
+	// What the demo's email integrations sent cannot be written: the reset goes on without it.
+	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "demo").Return(nil, errors.New("connection refused")).Times(1)
 
 	// --- system settings: the fixtures marker ---
 	settingRepo := mocks.NewMockSettingRepository(ctrl)
@@ -182,7 +184,7 @@ func runResetFullGraph(t *testing.T) (*domain.Workspace, bool, error) {
 		mocks.NewMockContactListRepository(ctrl),
 		mocks.NewMockContactRepository(ctrl),
 		mocks.NewMockMessageHistoryRepository(ctrl),
-		authService, nil, log, "", cache.NewInMemoryCache(time.Hour),
+		authService, log, "", cache.NewInMemoryCache(time.Hour),
 	)
 
 	svc := &DemoService{

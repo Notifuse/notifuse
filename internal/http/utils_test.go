@@ -456,8 +456,8 @@ func TestTransactionalSendRevokedKeyIsAnAuthFailure(t *testing.T) {
 	mockService, _, handler := setupTransactionalHandlerTest(t)
 
 	mockService.EXPECT().
-		SendNotification(gomock.Any(), "ws1", gomock.Any()).
-		Return("", fmt.Errorf("%w: %w", domain.ErrAPIKeyRevoked, errors.New("user not found")))
+		SendNotificationWithResult(gomock.Any(), "ws1", gomock.Any()).
+		Return(domain.TransactionalSendResult{}, fmt.Errorf("%w: %w", domain.ErrAPIKeyRevoked, errors.New("user not found")))
 
 	// Raw JSON rather than a typed literal: this is what an integration puts on
 	// the wire, and the request has to survive Validate to reach the service at all.

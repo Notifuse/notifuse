@@ -57,7 +57,7 @@ func TestListLists_Projection(t *testing.T) {
 		"lists":[{
 			"id":"news","name":"Newsletter","description":"Monthly news","is_public":true,"is_double_optin":true,
 			"double_optin_template":{"id":"doi","version":2},
-			"stats":{"active":1250,"pending":12,"unsubscribed":80,"bounced":4,"complained":1},
+			"stats":{"active":1250,"pending":12,"unsubscribed":80},
 			"created_at":"2026-10-01T09:00:00Z","updated_at":"2026-10-01T10:00:00Z"
 		}]
 	}`, string(result.StructuredContent))
@@ -681,7 +681,7 @@ func TestSetContactListStatus_Definition(t *testing.T) {
 	assertWriteTool(t, tool, "set_contact_list_status", ClassWriteOpenWorld, writeHints{destructive: false, openWorld: true, idempotent: true},
 		[]Pair{{Resource: "lists", Verb: "write"}, {Resource: "contacts", Verb: "write"}}, "contactLists.updateStatus", []string{"workspace_id", "list_id", "status"})
 	properties := tool.InputSchema["properties"].(map[string]any)
-	assert.Equal(t, []string{"active", "pending", "unsubscribed", "bounced", "complained"}, properties["status"].(map[string]any)["enum"])
+	assert.Equal(t, []string{"active", "pending", "unsubscribed"}, properties["status"].(map[string]any)["enum"])
 	assert.Contains(t, properties["resubscribe"].(map[string]any)["description"], "only when the contact has given their consent again")
 }
 

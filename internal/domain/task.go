@@ -67,7 +67,6 @@ type TaskState struct {
 	Message  string  `json:"message,omitempty"`
 
 	// Specialized states for different task types - only one will be used based on task type
-	SendBroadcast         *SendBroadcastState         `json:"send_broadcast,omitempty"`
 	BuildSegment          *BuildSegmentState          `json:"build_segment,omitempty"`
 	IntegrationSync       *IntegrationSyncState       `json:"integration_sync,omitempty"`
 	WebAnalyticsBackfill  *WebAnalyticsBackfillState  `json:"web_analytics_backfill,omitempty"`
@@ -102,34 +101,6 @@ func (s *TaskState) Scan(value interface{}) error {
 
 	cloned := bytes.Clone(b)
 	return json.Unmarshal(cloned, &s)
-}
-
-// SendBroadcastState contains state specific to broadcast enqueueing tasks
-type SendBroadcastState struct {
-	BroadcastID     string `json:"broadcast_id"`
-	TotalRecipients int    `json:"total_recipients"`
-	EnqueuedCount   int    `json:"enqueued_count"` // Emails added to queue (was SentCount)
-	FailedCount     int    `json:"failed_count"`   // Template/build failures during enqueueing
-	ChannelType     string `json:"channel_type"`
-	RecipientOffset int64  `json:"recipient_offset"`
-	// LastProcessedID is the cursor for keyset pagination: the id of the last contact
-	// processed, so that pagination is deterministic across task executions. An id never
-	// changes: a contact whose email changes during the send is served once.
-	LastProcessedID string `json:"last_processed_id,omitempty"`
-	// LastProcessedEmail is the cursor releases before 46.0 saved, the address of the last
-	// recipient. The upgrade to 46.0 refuses to start while a send task holds one, and a
-	// run that finds one stops: it cannot be turned into a place among the ids, and
-	// starting again from the first contact would send the broadcast twice.
-	LastProcessedEmail string `json:"last_processed_email,omitempty"`
-	// New fields for A/B testing phases
-	Phase                     string `json:"phase"` // "test", "winner", or "single"
-	TestPhaseCompleted        bool   `json:"test_phase_completed"`
-	TestPhaseRecipientCount   int    `json:"test_phase_recipient_count"`
-	WinnerPhaseRecipientCount int    `json:"winner_phase_recipient_count"`
-	// WinnerPhaseStartOffset is the recipient offset at which the winner phase began:
-	// the recipients the test phase actually reached, 0 when a winner was picked before
-	// any test email went out. Unset in a state saved before it was recorded.
-	WinnerPhaseStartOffset *int64 `json:"winner_phase_start_offset,omitempty"`
 }
 
 // BuildSegmentState contains state specific to segment building tasks
@@ -304,18 +275,6 @@ type TaskService interface {
 	ExecutePendingTasks(ctx context.Context, maxTasks int) error
 	ExecuteTask(ctx context.Context, workspace, taskID string, timeoutAt time.Time) error
 	GetLastCronRun(ctx context.Context) (*time.Time, error)
-	SubscribeToBroadcastEvents(eventBus EventBus)
-	IsAutoExecuteEnabled() bool
-
-	// ScheduleBroadcastTask creates the task of a broadcast being scheduled, or starts its
-	// existing task over, and returns the task's ID. A send-now task is due shortly after
-	// the call (RunTaskNow starts it at once); a scheduled one at scheduledAt. It fails, and
-	// writes nothing, when an execution holds the broadcast's task.
-	ScheduleBroadcastTask(ctx context.Context, workspaceID, broadcastID string, sendNow bool, scheduledAt *time.Time) (string, error)
-	// RunTaskNow starts an execution of the given task in the background, whatever its next
-	// run, when this instance executes its tasks itself; otherwise the scheduler or the
-	// cron dispatches it.
-	RunTaskNow(workspaceID, taskID string)
 
 	// Recurring task operations
 	ResetTask(ctx context.Context, workspace, taskID string) error
@@ -335,19 +294,12 @@ type TaskRepository interface {
 	Get(ctx context.Context, workspace, id string) (*Task, error)
 	GetTx(ctx context.Context, tx *sql.Tx, workspace, id string) (*Task, error)
 
-	// Get a task by broadcast ID
-	GetTaskByBroadcastID(ctx context.Context, workspace, broadcastID string) (*Task, error)
-	GetTaskByBroadcastIDTx(ctx context.Context, tx *sql.Tx, workspace, broadcastID string) (*Task, error)
-
 	// Update updates an existing task
 	Update(ctx context.Context, workspace string, task *Task) error
 	UpdateTx(ctx context.Context, tx *sql.Tx, workspace string, task *Task) error
 
 	// Delete removes a task
 	Delete(ctx context.Context, workspace, id string) error
-	// DeleteBroadcastTasksTx removes every send_broadcast task of a broadcast, within a
-	// transaction, and reports how many it removed.
-	DeleteBroadcastTasksTx(ctx context.Context, tx *sql.Tx, workspace, broadcastID string) (int64, error)
 	DeleteAll(ctx context.Context, workspace string) error
 
 	// List retrieves tasks with optional filtering
@@ -380,15 +332,6 @@ type TaskRepository interface {
 	MarkAsFailed(ctx context.Context, workspace, id string, errorMsg string) error
 	MarkAsFailedTx(ctx context.Context, tx *sql.Tx, workspace, id string, errorMsg string) error
 
-	// MarkAsPaused marks a task as paused until nextRunAfter. It returns
-	// ErrTaskAlreadyRunning, and changes nothing, for a task an execution holds
-	// (running, or waiting with a live lease, unless the lease has expired) and
-	// for a completed one, and ErrTaskNotFound for a missing one. It writes
-	// neither the state nor the progress: they belong to the execution that
-	// saves them.
-	MarkAsPaused(ctx context.Context, workspace, id string, nextRunAfter time.Time) error
-	MarkAsPausedTx(ctx context.Context, tx *sql.Tx, workspace, id string, nextRunAfter time.Time) error
-
 	// MarkAsPending marks a task as pending (e.g., for recurring tasks)
 	MarkAsPending(ctx context.Context, workspace, id string, nextRunAfter time.Time, progress float64, state *TaskState) error
 	MarkAsPendingTx(ctx context.Context, tx *sql.Tx, workspace, id string, nextRunAfter time.Time, progress float64, state *TaskState) error
@@ -407,25 +350,12 @@ type TaskRepository interface {
 	// meanwhile, and that decision stands.
 	RequeueTask(ctx context.Context, workspace, id string, status TaskStatus, nextRunAfter time.Time, progress float64, state *TaskState) error
 
-	// ResetBroadcastTaskTx starts a broadcast's task over for a new schedule: pending, due at
-	// nextRunAfter, with the given state, no progress, a fresh retry budget, no error and
-	// a creation date of now (the age the orchestrator reads to tell a task waiting for its
-	// schedule's commit from an orphan). It returns ErrTaskAlreadyRunning, and changes
-	// nothing, for a task an execution holds.
-	ResetBroadcastTaskTx(ctx context.Context, tx *sql.Tx, workspace, id string, state *TaskState, nextRunAfter time.Time) error
-
 	// WakeTask puts a waiting task back in the queue: pending, due at nextRunAfter,
 	// with a fresh retry budget and no error message. It returns false, and changes
 	// nothing, for a task an execution holds (running, or waiting with a live
 	// lease, unless the lease has expired) and for a completed one. It writes neither the state nor the
 	// progress: they belong to the execution that saves them.
 	WakeTask(ctx context.Context, workspace, id string, nextRunAfter time.Time) (bool, error)
-
-	// ResetRetryBudget gives a task a fresh retry budget and changes nothing else:
-	// not its status, schedule, lease, state or progress, so it leaves a task an
-	// execution holds to that execution. It leaves a completed task alone, and
-	// does nothing for a missing one.
-	ResetRetryBudget(ctx context.Context, workspace, id string) error
 
 	// GetTaskByIntegrationID retrieves the active task for a specific integration
 	GetTaskByIntegrationID(ctx context.Context, workspace, integrationID string) (*Task, error)

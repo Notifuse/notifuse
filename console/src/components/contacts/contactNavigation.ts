@@ -60,9 +60,7 @@ export interface ExactViewTotalInput {
 const STATUS_KEYS: Record<string, keyof ListStats> = {
   active: 'total_active',
   pending: 'total_pending',
-  unsubscribed: 'total_unsubscribed',
-  bounced: 'total_bounced',
-  complained: 'total_complained'
+  unsubscribed: 'total_unsubscribed'
 }
 
 /** The real number of contacts in the view, known only while no search or filter applies. */

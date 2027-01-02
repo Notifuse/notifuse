@@ -223,7 +223,7 @@ func TestMCPAPIKey(t *testing.T) {
 	// with two messages: one opened, one only sent.
 	feedFetchedAt := time.Now().UTC()
 	broadcast, err := factory.CreateBroadcast(workspace.ID, testutil.WithBroadcastName("November newsletter"),
-		testutil.WithBroadcastStatus(domain.BroadcastStatusProcessed), testutil.WithBroadcastTemplateID(codeTemplate.ID),
+		testutil.WithBroadcastStatus(domain.BroadcastStatusCompleted), testutil.WithBroadcastTemplateID(codeTemplate.ID),
 		testutil.WithBroadcastGlobalFeed(&domain.GlobalFeedSettings{Enabled: true, URL: "https://feed.example.com/products",
 			Headers: []domain.DataFeedHeader{{Name: "Authorization", Value: "Bearer feed-secret"}}}),
 		testutil.WithBroadcastGlobalFeedData(map[string]interface{}{"product": "fetched-payload"}, &feedFetchedAt))
@@ -323,7 +323,7 @@ func TestMCPAPIKey(t *testing.T) {
 		assert.Equal(t, []string{"create_list", "delete_list", "list_analytics_schemas", "list_lists", "list_workspaces", "query_analytics", "update_list"},
 			listsOnly.toolNames())
 		assert.Equal(t, []string{
-			"count_contacts", "get_company", "get_contact", "get_contact_timeline", "list_analytics_schemas", "list_companies",
+			"count_contacts", "get_address_blocks", "get_company", "get_contact", "get_contact_timeline", "list_analytics_schemas", "list_companies",
 			"list_workspaces", "query_analytics", "search_contacts",
 		}, contactsOnly.toolNames())
 		// preview_segment also needs contacts:read.
@@ -538,7 +538,7 @@ func TestMCPAPIKey(t *testing.T) {
 		assert.Equal(t, workspace.ID, out.Workspace.ID)
 		require.Len(t, out.Lists, 1)
 		assert.Equal(t, newsletter.ID, out.Lists[0].ID)
-		assert.Equal(t, map[string]int{"active": 1, "pending": 0, "unsubscribed": 0, "bounced": 0, "complained": 0}, out.Lists[0].Stats)
+		assert.Equal(t, map[string]int{"active": 1, "pending": 0, "unsubscribed": 0}, out.Lists[0].Stats)
 
 		result = listsOnly.call("list_lists", fmt.Sprintf(`{"workspace_id":%q}`, workspace.ID))
 		require.False(t, result.IsError, string(result.StructuredContent))
@@ -684,7 +684,7 @@ func TestMCPAPIKey(t *testing.T) {
 	})
 
 	t.Run("list_broadcasts, get_broadcast and get_broadcast_report read a broadcast", func(t *testing.T) {
-		result := full.call("list_broadcasts", fmt.Sprintf(`{"workspace_id":%q,"statuses":["processed"],"search":"november"}`, workspace.ID))
+		result := full.call("list_broadcasts", fmt.Sprintf(`{"workspace_id":%q,"statuses":["completed"],"search":"november"}`, workspace.ID))
 		require.False(t, result.IsError, string(result.StructuredContent))
 		var list struct {
 			Workspace struct {
@@ -1175,11 +1175,11 @@ var allTools = []string{
 	"activate_automation", "cancel_broadcast", "count_contacts", "create_blog_post", "create_broadcast", "create_list",
 	"create_segment", "create_template", "create_transactional_notification", "delete_automation", "delete_blog_post",
 	"delete_broadcast", "delete_contact", "delete_list", "delete_segment", "delete_template", "delete_transactional_notification",
-	"get_automation", "get_automation_journey", "get_automation_stats", "get_blog_post", "get_broadcast", "get_broadcast_report",
+	"get_address_blocks", "get_automation", "get_automation_journey", "get_automation_stats", "get_blog_post", "get_broadcast", "get_broadcast_report",
 	"get_company", "get_contact", "get_contact_timeline", "get_segment", "get_template", "get_transactional_notification",
-	"get_workspace_overview", "link_contact_to_company", "list_analytics_schemas", "list_automations", "list_blog_categories",
+	"get_workspace_overview", "lift_address_block", "link_contact_to_company", "list_analytics_schemas", "list_automations", "list_blog_categories",
 	"list_blog_posts", "list_broadcasts", "list_companies", "list_lists", "list_segments", "list_templates", "list_transactional_notifications", "list_workspaces",
-	"pause_automation", "pause_broadcast", "preview_segment", "publish_blog_post", "query_analytics", "remove_contact_from_list",
+	"pause_automation", "pause_broadcast", "preview_segment", "publish_blog_post", "query_analytics", "relaunch_message", "remove_contact_from_list",
 	"render_template", "resume_broadcast", "schedule_broadcast", "search_contacts", "search_messages", "select_broadcast_winner",
 	"send_broadcast_to_contact", "send_template_test", "send_transactional", "set_contact_list_status", "subscribe_contact_to_list",
 	"track_custom_event", "unlink_contact_from_company", "unpublish_blog_post", "unschedule_broadcast", "update_blog_post", "update_broadcast", "update_list", "update_segment",

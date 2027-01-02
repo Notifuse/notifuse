@@ -145,7 +145,7 @@ func (h *BroadcastHandler) HandleEstimateAudience(w http.ResponseWriter, r *http
 		return
 	}
 
-	count, err := h.service.EstimateAudience(r.Context(), req.WorkspaceID, req.Audience)
+	count, err := h.service.EstimateAudience(r.Context(), req.WorkspaceID, req.Audience, req.Commercial == nil || *req.Commercial)
 	if err != nil {
 		if writePermissionError(w, err) {
 			return
@@ -241,37 +241,14 @@ func (h *BroadcastHandler) HandleUpdate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Get the existing broadcast to pass to Validate
-	existingBroadcast, err := h.service.GetBroadcast(r.Context(), req.WorkspaceID, req.ID, domain.GetBroadcastOptions{})
-	if err != nil {
-		if writePermissionError(w, err) {
-			return
-		}
-		if _, ok := err.(*domain.ErrBroadcastNotFound); ok {
-			WriteJSONError(w, "Broadcast not found", http.StatusNotFound)
-			return
-		}
-		h.logger.WithField("error", err.Error()).Error("Failed to get existing broadcast")
-		WriteJSONError(w, "Failed to get existing broadcast", http.StatusInternalServerError)
-		return
-	}
-
-	_, err = req.Validate(existingBroadcast)
-	if err != nil {
+	if err := req.Validate(); err != nil {
 		WriteJSONError(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
 	updatedBroadcast, err := h.service.UpdateBroadcast(r.Context(), &req)
 	if err != nil {
-		if writePermissionError(w, err) {
-			return
-		}
-		if writeSenderError(w, err) {
-			return
-		}
-		h.logger.WithField("error", err.Error()).Error("Failed to update broadcast")
-		WriteJSONError(w, "Failed to update broadcast", http.StatusInternalServerError)
+		h.writeError(w, err, "Failed to update broadcast")
 		return
 	}
 
@@ -301,18 +278,7 @@ func (h *BroadcastHandler) HandleSchedule(w http.ResponseWriter, r *http.Request
 
 	err := h.service.ScheduleBroadcast(r.Context(), &req)
 	if err != nil {
-		if writeServiceError(w, err, "Failed to schedule broadcast") {
-			return
-		}
-		if writeSenderError(w, err) {
-			return
-		}
-		if _, ok := err.(*domain.ErrBroadcastNotFound); ok {
-			WriteJSONError(w, "Broadcast not found", http.StatusNotFound)
-			return
-		}
-		h.logger.WithField("error", err.Error()).Error("Failed to schedule broadcast")
-		WriteJSONError(w, "Failed to schedule broadcast", http.StatusInternalServerError)
+		h.writeError(w, err, "Failed to schedule broadcast")
 		return
 	}
 
@@ -342,23 +308,7 @@ func (h *BroadcastHandler) HandleRetryFailed(w http.ResponseWriter, r *http.Requ
 
 	requeued, err := h.service.RetryFailedRecipients(r.Context(), &req)
 	if err != nil {
-		if writePermissionError(w, err) {
-			return
-		}
-		if _, ok := err.(*domain.ErrBroadcastNotFound); ok {
-			WriteJSONError(w, "Broadcast not found", http.StatusNotFound)
-			return
-		}
-		// Only a refusal about the broadcast's own state is the caller's to fix, and
-		// only its reason is safe to echo back. Anything else is ours, and answering
-		// 400 for it would tell an API client its request was wrong when the database
-		// was simply unreachable.
-		if notAllowed, ok := err.(*domain.ErrBroadcastRetryNotAllowed); ok {
-			WriteJSONError(w, notAllowed.Reason, http.StatusBadRequest)
-			return
-		}
-		h.logger.WithField("error", err.Error()).Error("Failed to retry failed recipients")
-		WriteJSONError(w, "Failed to retry failed recipients", http.StatusInternalServerError)
+		h.writeError(w, err, "Failed to retry failed recipients")
 		return
 	}
 
@@ -389,15 +339,7 @@ func (h *BroadcastHandler) HandlePause(w http.ResponseWriter, r *http.Request) {
 
 	err := h.service.PauseBroadcast(r.Context(), &req)
 	if err != nil {
-		if writeServiceError(w, err, "Failed to pause broadcast") {
-			return
-		}
-		if _, ok := err.(*domain.ErrBroadcastNotFound); ok {
-			WriteJSONError(w, "Broadcast not found", http.StatusNotFound)
-			return
-		}
-		h.logger.WithField("error", err.Error()).Error("Failed to pause broadcast")
-		WriteJSONError(w, "Failed to pause broadcast", http.StatusInternalServerError)
+		h.writeError(w, err, "Failed to pause broadcast")
 		return
 	}
 
@@ -427,18 +369,7 @@ func (h *BroadcastHandler) HandleResume(w http.ResponseWriter, r *http.Request) 
 
 	err := h.service.ResumeBroadcast(r.Context(), &req)
 	if err != nil {
-		if writeServiceError(w, err, "Failed to resume broadcast") {
-			return
-		}
-		if writeSenderError(w, err) {
-			return
-		}
-		if _, ok := err.(*domain.ErrBroadcastNotFound); ok {
-			WriteJSONError(w, "Broadcast not found", http.StatusNotFound)
-			return
-		}
-		h.logger.WithField("error", err.Error()).Error("Failed to resume broadcast")
-		WriteJSONError(w, "Failed to resume broadcast", http.StatusInternalServerError)
+		h.writeError(w, err, "Failed to resume broadcast")
 		return
 	}
 
@@ -468,15 +399,7 @@ func (h *BroadcastHandler) HandleCancel(w http.ResponseWriter, r *http.Request) 
 
 	err := h.service.CancelBroadcast(r.Context(), &req)
 	if err != nil {
-		if writeServiceError(w, err, "Failed to cancel broadcast") {
-			return
-		}
-		if _, ok := err.(*domain.ErrBroadcastNotFound); ok {
-			WriteJSONError(w, "Broadcast not found", http.StatusNotFound)
-			return
-		}
-		h.logger.WithField("error", err.Error()).Error("Failed to cancel broadcast")
-		WriteJSONError(w, "Failed to cancel broadcast", http.StatusInternalServerError)
+		h.writeError(w, err, "Failed to cancel broadcast")
 		return
 	}
 
@@ -486,7 +409,7 @@ func (h *BroadcastHandler) HandleCancel(w http.ResponseWriter, r *http.Request) 
 }
 
 // HandleUnschedule sends a scheduled broadcast whose sending has not started back to draft.
-// A broadcast that has started sending, or is not scheduled, answers 400 with the reason.
+// One of whose emails exists already, or that is not scheduled, answers 409 with the reason.
 func (h *BroadcastHandler) HandleUnschedule(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		WriteJSONError(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -505,21 +428,7 @@ func (h *BroadcastHandler) HandleUnschedule(w http.ResponseWriter, r *http.Reque
 	}
 
 	if err := h.service.UnscheduleBroadcast(r.Context(), &req); err != nil {
-		if writePermissionError(w, err) {
-			return
-		}
-		var notFound *domain.ErrBroadcastNotFound
-		if errors.As(err, &notFound) {
-			WriteJSONError(w, "Broadcast not found", http.StatusNotFound)
-			return
-		}
-		var validationErr domain.ValidationError
-		if errors.As(err, &validationErr) {
-			WriteJSONError(w, validationErr.Message, http.StatusBadRequest)
-			return
-		}
-		h.logger.WithField("error", err.Error()).Error("Failed to send the broadcast back to draft")
-		WriteJSONError(w, "Failed to send the broadcast back to draft", http.StatusInternalServerError)
+		h.writeError(w, err, "Failed to send the broadcast back to draft")
 		return
 	}
 
@@ -593,15 +502,7 @@ func (h *BroadcastHandler) HandleDelete(w http.ResponseWriter, r *http.Request) 
 
 	err := h.service.DeleteBroadcast(r.Context(), &req)
 	if err != nil {
-		if writeServiceError(w, err, "Failed to delete broadcast") {
-			return
-		}
-		if _, ok := err.(*domain.ErrBroadcastNotFound); ok {
-			WriteJSONError(w, "Broadcast not found", http.StatusNotFound)
-			return
-		}
-		h.logger.WithField("error", err.Error()).Error("Failed to delete broadcast")
-		WriteJSONError(w, "Failed to delete broadcast", http.StatusInternalServerError)
+		h.writeError(w, err, "Failed to delete broadcast")
 		return
 	}
 
@@ -666,21 +567,7 @@ func (h *BroadcastHandler) HandleSelectWinner(w http.ResponseWriter, r *http.Req
 
 	err := h.service.SelectWinner(r.Context(), req.WorkspaceID, req.ID, req.TemplateID)
 	if err != nil {
-		if writeServiceError(w, err, "Failed to select winner") {
-			return
-		}
-		var notFound *domain.ErrBroadcastNotFound
-		if errors.As(err, &notFound) {
-			WriteJSONError(w, "Broadcast not found", http.StatusNotFound)
-			return
-		}
-		h.logger.WithFields(map[string]interface{}{
-			"workspace_id": req.WorkspaceID,
-			"broadcast_id": req.ID,
-			"template_id":  req.TemplateID,
-			"error":        err.Error(),
-		}).Error("Failed to select winner")
-		WriteJSONError(w, "Failed to select winner", http.StatusInternalServerError)
+		h.writeError(w, err, "Failed to select winner")
 		return
 	}
 
@@ -766,6 +653,19 @@ func (h *BroadcastHandler) HandleTestRecipientFeed(w http.ResponseWriter, r *htt
 	}
 
 	writeJSON(w, http.StatusOK, response)
+}
+
+// writeError answers the error of an action on a broadcast: 409 when the broadcast refuses it, with its status.
+func (h *BroadcastHandler) writeError(w http.ResponseWriter, err error, fallback string) {
+	var notFound *domain.ErrBroadcastNotFound
+	switch {
+	case writeServiceError(w, err, fallback), writeSenderError(w, err):
+	case errors.As(err, &notFound):
+		WriteJSONError(w, "Broadcast not found", http.StatusNotFound)
+	default:
+		h.logger.WithField("error", err.Error()).Error(fallback)
+		WriteJSONError(w, fallback, http.StatusInternalServerError)
+	}
 }
 
 // writeSenderError answers 400 when a broadcast chooses a sender the marketing email integration

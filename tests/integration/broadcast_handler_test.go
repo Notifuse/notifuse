@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -29,6 +30,7 @@ func TestBroadcastHandler(t *testing.T) {
 		return app.NewApp(cfg)
 	})
 	defer suite.Cleanup()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	client := suite.APIClient
 	factory := suite.DataFactory
@@ -153,11 +155,7 @@ func testBroadcastCRUD(t *testing.T, client *testutil.APIClient, factory *testut
 				"workspace_id": workspaceID,
 				"name":         "Test Broadcast",
 				"audience": map[string]interface{}{
-					"list":                 list.ID,
-					"exclude_unsubscribed": true,
-				},
-				"schedule": map[string]interface{}{
-					"is_scheduled": false,
+					"list": list.ID,
 				},
 				"test_settings": map[string]interface{}{
 					"enabled": false,
@@ -199,12 +197,8 @@ func testBroadcastCRUD(t *testing.T, client *testutil.APIClient, factory *testut
 			broadcast := map[string]interface{}{
 				"workspace_id": workspaceID,
 				"name":         "Test Broadcast",
-				"audience": map[string]interface{}{
+				"audience":     map[string]interface{}{
 					// Missing lists and segments
-					"exclude_unsubscribed": true,
-				},
-				"schedule": map[string]interface{}{
-					"is_scheduled": false,
 				},
 				"test_settings": map[string]interface{}{
 					"enabled": false,
@@ -230,11 +224,7 @@ func testBroadcastCRUD(t *testing.T, client *testutil.APIClient, factory *testut
 				"workspace_id": workspaceID,
 				"name":         "A/B Test Broadcast",
 				"audience": map[string]interface{}{
-					"list":                 list.ID,
-					"exclude_unsubscribed": true,
-				},
-				"schedule": map[string]interface{}{
-					"is_scheduled": false,
+					"list": list.ID,
 				},
 				"test_settings": map[string]interface{}{
 					"enabled":                 true,
@@ -401,11 +391,11 @@ func testBroadcastCRUD(t *testing.T, client *testutil.APIClient, factory *testut
 			broadcastID := "bc-null-test-" + testutil.GenerateRandomString(12)
 			_, err = workspaceDB.Exec(`
 				INSERT INTO broadcasts (
-					id, workspace_id, name, status, audience, schedule, test_settings,
+					id, workspace_id, name, status, audience, test_settings,
 					created_at, updated_at, pause_reason
 				) VALUES (
 					$1, $2, 'Migrated Broadcast with NULL pause_reason', 'draft',
-					'{"type": "all"}', '{"type": "immediate"}', '{}',
+					'{"type": "all"}', '{}',
 					CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL
 				)
 			`, broadcastID, workspaceID)
@@ -462,10 +452,8 @@ func testBroadcastCRUD(t *testing.T, client *testutil.APIClient, factory *testut
 				"id":           broadcast.ID,
 				"name":         "Updated Broadcast Name",
 				"audience": map[string]interface{}{
-					"list":                 list.ID,
-					"exclude_unsubscribed": true,
+					"list": list.ID,
 				},
-				"schedule":      broadcast.Schedule,
 				"test_settings": broadcast.TestSettings,
 			}
 
@@ -491,14 +479,14 @@ func testBroadcastCRUD(t *testing.T, client *testutil.APIClient, factory *testut
 			}
 		})
 
-		t.Run("should prevent updating non-draft broadcasts", func(t *testing.T) {
+		t.Run("should prevent updating completed broadcasts", func(t *testing.T) {
 			// Create a list first
 			list, err := factory.CreateList(workspaceID)
 			require.NoError(t, err)
 
-			// Create a broadcast and set it to sent status
+			// Create a broadcast that is over
 			broadcast, err := factory.CreateBroadcast(workspaceID,
-				testutil.WithBroadcastStatus(domain.BroadcastStatusProcessed))
+				testutil.WithBroadcastStatus(domain.BroadcastStatusCompleted))
 			require.NoError(t, err)
 
 			updateRequest := map[string]interface{}{
@@ -506,10 +494,8 @@ func testBroadcastCRUD(t *testing.T, client *testutil.APIClient, factory *testut
 				"id":           broadcast.ID,
 				"name":         "Should Not Update",
 				"audience": map[string]interface{}{
-					"list":                 list.ID,
-					"exclude_unsubscribed": true,
+					"list": list.ID,
 				},
-				"schedule":      broadcast.Schedule,
 				"test_settings": broadcast.TestSettings,
 			}
 
@@ -517,7 +503,13 @@ func testBroadcastCRUD(t *testing.T, client *testutil.APIClient, factory *testut
 			require.NoError(t, err)
 			defer func() { _ = resp.Body.Close() }()
 
-			assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+			assert.Equal(t, http.StatusConflict, resp.StatusCode)
+			var result map[string]interface{}
+			require.NoError(t, json.NewDecoder(resp.Body).Decode(&result))
+			assert.Equal(t, map[string]interface{}{
+				"entity": "broadcast", "id": broadcast.ID, "action": "update", "status": "completed",
+			}, result["invalid_state"])
+			assert.Equal(t, broadcast.Name, readBroadcast(t, client, broadcast.ID).Name, "nothing changed")
 		})
 	})
 
@@ -640,8 +632,7 @@ func testBroadcastLifecycle(t *testing.T, client *testutil.APIClient, factory *t
 			// Create broadcast targeting the list with a template
 			broadcast, err := factory.CreateBroadcast(workspaceID,
 				testutil.WithBroadcastAudience(domain.AudienceSettings{
-					List:                list.ID,
-					ExcludeUnsubscribed: true,
+					List: list.ID,
 				}))
 			require.NoError(t, err)
 
@@ -652,7 +643,6 @@ func testBroadcastLifecycle(t *testing.T, client *testutil.APIClient, factory *t
 				"id":            broadcast.ID,
 				"name":          broadcast.Name,
 				"audience":      broadcast.Audience,
-				"schedule":      broadcast.Schedule,
 				"test_settings": broadcast.TestSettings,
 			}
 			updateResp, err := client.UpdateBroadcast(updateReq)
@@ -684,32 +674,35 @@ func testBroadcastLifecycle(t *testing.T, client *testutil.APIClient, factory *t
 			}
 
 			// Wait for broadcast to complete and verify it succeeded
-			// Using WaitForBroadcastStatusWithExecution to ensure continuous task processing
-			// This is the critical check that would have caught the SQL scan bug!
-			finalStatus, err := testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-				[]string{"processed", "completed"},
+			finalStatus, err := testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+				[]string{"completed"},
 				60*time.Second)
 			if err != nil {
 				t.Fatalf("Broadcast failed or timed out: %v", err)
 			}
 
-			assert.Contains(t, []string{"processed", "completed"}, finalStatus,
+			assert.Contains(t, []string{"completed"}, finalStatus,
 				"Broadcast should complete successfully")
 		})
 
 		t.Run("should schedule broadcast for future sending", func(t *testing.T) {
-			broadcast, err := factory.CreateBroadcast(workspaceID)
+			template, err := factory.CreateTemplate(workspaceID)
+			require.NoError(t, err)
+			list, err := factory.CreateList(workspaceID)
+			require.NoError(t, err)
+			broadcast, err := factory.CreateBroadcast(workspaceID,
+				testutil.WithBroadcastTemplateID(template.ID),
+				testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}))
 			require.NoError(t, err)
 
-			futureTime := time.Now().Add(24 * time.Hour)
+			futureTime := time.Now().UTC().Add(24 * time.Hour)
 			scheduleRequest := map[string]interface{}{
-				"workspace_id":           workspaceID,
-				"id":                     broadcast.ID,
-				"send_now":               false,
-				"scheduled_date":         futureTime.Format("2006-01-02"),
-				"scheduled_time":         futureTime.Format("15:04"),
-				"timezone":               "UTC",
-				"use_recipient_timezone": false,
+				"workspace_id":   workspaceID,
+				"id":             broadcast.ID,
+				"send_now":       false,
+				"scheduled_date": futureTime.Format("2006-01-02"),
+				"scheduled_time": futureTime.Format("15:04"),
+				"timezone":       "UTC",
 			}
 
 			resp, err := client.ScheduleBroadcast(scheduleRequest)
@@ -718,6 +711,10 @@ func testBroadcastLifecycle(t *testing.T, client *testutil.APIClient, factory *t
 
 			// With SMTP provider configured, this should succeed
 			assert.Equal(t, http.StatusOK, resp.StatusCode)
+			scheduled := readBroadcast(t, client, broadcast.ID)
+			assert.Equal(t, domain.BroadcastStatusScheduled, scheduled.Status)
+			require.NotNil(t, scheduled.ScheduledAt)
+			assert.True(t, futureTime.Truncate(time.Minute).Equal(*scheduled.ScheduledAt), "it starts at its date, got %s", scheduled.ScheduledAt)
 		})
 
 		t.Run("should validate schedule parameters", func(t *testing.T) {
@@ -743,7 +740,7 @@ func testBroadcastLifecycle(t *testing.T, client *testutil.APIClient, factory *t
 	t.Run("Pause Broadcast", func(t *testing.T) {
 		t.Run("should pause broadcast successfully", func(t *testing.T) {
 			broadcast, err := factory.CreateBroadcast(workspaceID,
-				testutil.WithBroadcastStatus(domain.BroadcastStatusProcessing))
+				testutil.WithBroadcastStatus(domain.BroadcastStatusSending))
 			require.NoError(t, err)
 
 			pauseRequest := map[string]interface{}{
@@ -761,8 +758,17 @@ func testBroadcastLifecycle(t *testing.T, client *testutil.APIClient, factory *t
 
 	t.Run("Resume Broadcast", func(t *testing.T) {
 		t.Run("should resume broadcast successfully", func(t *testing.T) {
+			template, err := factory.CreateTemplate(workspaceID)
+			require.NoError(t, err)
+			list, err := factory.CreateList(workspaceID)
+			require.NoError(t, err)
+			// Paused before its date, which is still ahead.
+			later := time.Now().UTC().Add(24 * time.Hour)
 			broadcast, err := factory.CreateBroadcast(workspaceID,
-				testutil.WithBroadcastStatus(domain.BroadcastStatusPaused))
+				testutil.WithBroadcastStatus(domain.BroadcastStatusPaused),
+				testutil.WithBroadcastTemplateID(template.ID),
+				testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}),
+				func(b *domain.Broadcast) { b.ScheduledAt = &later })
 			require.NoError(t, err)
 
 			resumeRequest := map[string]interface{}{
@@ -775,6 +781,7 @@ func testBroadcastLifecycle(t *testing.T, client *testutil.APIClient, factory *t
 			defer func() { _ = resp.Body.Close() }()
 
 			assert.Equal(t, http.StatusOK, resp.StatusCode)
+			assert.Equal(t, domain.BroadcastStatusScheduled, readBroadcast(t, client, broadcast.ID).Status, "it waits for its date again")
 		})
 	})
 
@@ -798,6 +805,25 @@ func testBroadcastLifecycle(t *testing.T, client *testutil.APIClient, factory *t
 	})
 }
 
+// readBroadcast reads a broadcast through the API.
+func readBroadcast(t *testing.T, client *testutil.APIClient, broadcastID string) domain.Broadcast {
+	t.Helper()
+	resp, err := client.GetBroadcast(broadcastID)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	var body struct {
+		Broadcast domain.Broadcast `json:"broadcast"`
+	}
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+	return body.Broadcast
+}
+
+// testWaitingForItsWinner is a broadcast whose A/B test was sent, and that waits for someone to choose.
+func testWaitingForItsWinner(b *domain.Broadcast) {
+	b.Status, b.ABPhase = domain.BroadcastStatusSending, domain.BroadcastABPhaseWaitingWinner
+}
+
 func testBroadcastABTesting(t *testing.T, client *testutil.APIClient, factory *testutil.TestDataFactory, workspaceID string) {
 	t.Run("Get Test Results", func(t *testing.T) {
 		t.Run("should get test results successfully", func(t *testing.T) {
@@ -809,7 +835,7 @@ func testBroadcastABTesting(t *testing.T, client *testutil.APIClient, factory *t
 
 			broadcast, err := factory.CreateBroadcast(workspaceID,
 				testutil.WithBroadcastABTesting([]string{template1.ID, template2.ID}),
-				testutil.WithBroadcastStatus(domain.BroadcastStatusTestCompleted))
+				testWaitingForItsWinner)
 			require.NoError(t, err)
 
 			resp, err := client.GetBroadcastTestResults(workspaceID, broadcast.ID)
@@ -852,7 +878,8 @@ func testBroadcastABTesting(t *testing.T, client *testutil.APIClient, factory *t
 
 			broadcast, err := factory.CreateBroadcast(workspaceID,
 				testutil.WithBroadcastABTesting([]string{template1.ID, template2.ID}),
-				testutil.WithBroadcastStatus(domain.BroadcastStatusTestCompleted))
+				testWaitingForItsWinner,
+				func(b *domain.Broadcast) { b.TestSettings.AutoSendWinner = false })
 			require.NoError(t, err)
 
 			selectWinnerRequest := map[string]interface{}{
@@ -876,6 +903,9 @@ func testBroadcastABTesting(t *testing.T, client *testutil.APIClient, factory *t
 			} else {
 				t.Errorf("success field is missing or nil in select winner response: %+v", result)
 			}
+			winner := readBroadcast(t, client, broadcast.ID).WinningTemplate
+			require.NotNil(t, winner)
+			assert.Equal(t, template1.ID, *winner)
 		})
 
 		t.Run("should validate winner selection parameters", func(t *testing.T) {
@@ -978,8 +1008,7 @@ func testBroadcastCodeModeLifecycle(t *testing.T, client *testutil.APIClient, fa
 			// Create broadcast targeting the list
 			broadcast, err := factory.CreateBroadcast(workspaceID,
 				testutil.WithBroadcastAudience(domain.AudienceSettings{
-					List:                list.ID,
-					ExcludeUnsubscribed: true,
+					List: list.ID,
 				}))
 			require.NoError(t, err)
 
@@ -990,7 +1019,6 @@ func testBroadcastCodeModeLifecycle(t *testing.T, client *testutil.APIClient, fa
 				"id":            broadcast.ID,
 				"name":          broadcast.Name,
 				"audience":      broadcast.Audience,
-				"schedule":      broadcast.Schedule,
 				"test_settings": broadcast.TestSettings,
 			}
 			updateResp, err := client.UpdateBroadcast(updateReq)
@@ -1022,14 +1050,14 @@ func testBroadcastCodeModeLifecycle(t *testing.T, client *testutil.APIClient, fa
 			}
 
 			// Wait for broadcast to complete
-			finalStatus, err := testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID,
-				[]string{"processed", "completed"},
+			finalStatus, err := testutil.WaitForBroadcastStatus(t, client, broadcast.ID,
+				[]string{"completed"},
 				60*time.Second)
 			if err != nil {
 				t.Fatalf("Code-mode broadcast failed or timed out: %v", err)
 			}
 
-			assert.Contains(t, []string{"processed", "completed"}, finalStatus,
+			assert.Contains(t, []string{"completed"}, finalStatus,
 				"Code-mode broadcast should complete successfully")
 		})
 	})

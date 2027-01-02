@@ -34,6 +34,8 @@ func TestCatalogue_ToolNames(t *testing.T) {
 		"subscribe_contact_to_list",
 		"set_contact_list_status",
 		"remove_contact_from_list",
+		"get_address_blocks",
+		"lift_address_block",
 		"list_segments",
 		"get_segment",
 		"preview_segment",
@@ -67,6 +69,7 @@ func TestCatalogue_ToolNames(t *testing.T) {
 		"send_transactional",
 		"send_template_test",
 		"search_messages",
+		"relaunch_message",
 		"list_analytics_schemas",
 		"query_analytics",
 		"list_automations",
@@ -155,6 +158,8 @@ func TestCatalogue_ToolDefinitions(t *testing.T) {
 		"subscribe_contact_to_list": {class: ClassWriteOpenWorld, pairs: []Pair{{Resource: "lists", Verb: "write"}, {Resource: "contacts", Verb: "write"}}},
 		"set_contact_list_status":   {class: ClassWriteOpenWorld, pairs: []Pair{{Resource: "lists", Verb: "write"}, {Resource: "contacts", Verb: "write"}}},
 		"remove_contact_from_list":  {class: ClassDestructive, pairs: []Pair{{Resource: "lists", Verb: "write"}, {Resource: "contacts", Verb: "write"}}},
+		"get_address_blocks":        {class: ClassRead, pairs: []Pair{{Resource: "contacts", Verb: "read"}}},
+		"lift_address_block":        {class: ClassWriteOpenWorld, pairs: []Pair{{Resource: "contacts", Verb: "write"}}},
 		"list_segments":             {class: ClassRead, pairs: []Pair{{Resource: "segments", Verb: "read"}}},
 		"get_segment":               {class: ClassRead, pairs: []Pair{{Resource: "segments", Verb: "read"}}},
 		"preview_segment":           {class: ClassRead, pairs: []Pair{{Resource: "segments", Verb: "read"}, {Resource: "contacts", Verb: "read"}}},
@@ -196,6 +201,7 @@ func TestCatalogue_ToolDefinitions(t *testing.T) {
 		// + lists:read with list_id, contacts:read with cc or bcc.
 		"send_template_test": {class: ClassSend, pairs: []Pair{{Resource: "transactional", Verb: "write"}, {Resource: "templates", Verb: "read"}}},
 		"search_messages":    {class: ClassRead, pairs: []Pair{{Resource: "message_history", Verb: "read"}}},
+		"relaunch_message":   {class: ClassSend, pairs: []Pair{{Resource: "transactional", Verb: "write"}}},
 		// Per schema: query_analytics checks the pair of its schema argument,
 		// and analytics.schemas lists only the schemas the key may read.
 		"list_analytics_schemas": {class: ClassRead, pairs: nil},

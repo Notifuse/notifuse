@@ -5,14 +5,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useBroadcastPageStats } from './useBroadcastPageStats'
 import { runBroadcastQuery } from './broadcastQueryClient'
 import { getBroadcastStats } from '../../services/api/messages_history'
-import { taskApi } from '../../services/api/task'
 import type { Broadcast } from '../../services/api/broadcast'
 import type { Workspace } from '../../services/api/types'
 import type { AnalyticsQuery } from '../../services/api/analytics'
 
 vi.mock('./broadcastQueryClient', () => ({ runBroadcastQuery: vi.fn() }))
 vi.mock('../../services/api/messages_history', () => ({ getBroadcastStats: vi.fn() }))
-vi.mock('../../services/api/task', () => ({ taskApi: { list: vi.fn() } }))
 
 const workspace = { id: 'ws', settings: { timezone: 'UTC' } } as unknown as Workspace
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -36,14 +34,28 @@ describe('useBroadcastPageStats', () => {
       stats: { total_sent: 10, total_failed: 0 },
       queue: { pending: 0, processing: 0, paused: 0, failed_retrying: 0, failed_terminal: 0 }
     } as never)
-    vi.mocked(taskApi.list).mockReset().mockResolvedValue({ tasks: [] } as never)
+  })
+
+  it('reads the totals of a broadcast again once it was retried', async () => {
+    const qc = client()
+    const done = row('b', { status: 'completed', started_at: old, completed_at: old })
+    const { rerender } = renderHook(
+      ({ rows }: { rows: Broadcast[] }) => useBroadcastPageStats({ workspace, rows, canReadHistory: true, canReadWeb: false }),
+      { wrapper: wrap(qc), initialProps: { rows: [done] } }
+    )
+    await waitFor(() => expect(runBroadcastQuery).toHaveBeenCalledTimes(1))
+    rerender({ rows: [row('b', { status: 'sending', started_at: old })] })
+    await waitFor(() => expect(runBroadcastQuery).toHaveBeenCalledTimes(2))
+    // The totals of before the retry are less than ten minutes old: they are read again all the same.
+    rerender({ rows: [{ ...done, completed_at: recent }] })
+    await waitFor(() => expect(runBroadcastQuery).toHaveBeenCalledTimes(3))
   })
 
   it('splits live rows (L2a, refetched) from finished ones (L2b)', async () => {
     const qc = client()
     const rows = [
-      row('sending', { status: 'processing', started_at: recent }),
-      row('done', { status: 'processed', started_at: old, completed_at: old })
+      row('sending', { status: 'sending', started_at: recent }),
+      row('done', { status: 'completed', started_at: old, completed_at: old })
     ]
     renderHook(() => useBroadcastPageStats({ workspace, rows, canReadHistory: true, canReadWeb: false }), {
       wrapper: wrap(qc)
@@ -63,7 +75,7 @@ describe('useBroadcastPageStats', () => {
     const qc = client()
     const { rerender } = renderHook(
       ({ rows }) => useBroadcastPageStats({ workspace, rows, canReadHistory: true, canReadWeb: false }),
-      { wrapper: wrap(qc), initialProps: { rows: [row('b1', { status: 'processing', started_at: recent })] } }
+      { wrapper: wrap(qc), initialProps: { rows: [row('b1', { status: 'sending', started_at: recent })] } }
     )
     await waitFor(() => expect(qc.getQueryCache().find({ queryKey: ['broadcast-page-stats', 'ws', 'live', ['b1']] })).toBeDefined())
     rerender({ rows: [row('b1', { status: 'cancelled', started_at: recent })] })
@@ -72,25 +84,24 @@ describe('useBroadcastPageStats', () => {
     )
   })
 
-  it('reads the queue and task of followed rows only (L2c)', async () => {
+  it('reads the progress of followed rows only (L2c)', async () => {
     const rows = [
-      row('followed', { status: 'processed', started_at: recent, completed_at: recent }),
-      row('old', { status: 'processed', started_at: old, completed_at: old }),
+      row('followed', { status: 'completed', audience_total: 12, started_at: recent, completed_at: recent }),
+      row('old', { status: 'completed', started_at: old, completed_at: old }),
       row('draft', { status: 'draft' })
     ]
     const { result } = renderHook(
       () => useBroadcastPageStats({ workspace, rows, canReadHistory: true, canReadWeb: false }),
       { wrapper: wrap(client()) }
     )
-    await waitFor(() => expect(result.current.verdicts.get('followed')).toEqual({ kind: 'complete' }))
+    await waitFor(() => expect(result.current.progress.get('followed')).toMatchObject({ total: 12, sent: 10, waiting: 0 }))
     expect(getBroadcastStats).toHaveBeenCalledTimes(1)
     expect(getBroadcastStats).toHaveBeenCalledWith('ws', 'followed')
-    expect(taskApi.list).toHaveBeenCalledTimes(1)
-    expect(result.current.verdicts.has('old')).toBe(false)
+    expect(result.current.progress.has('old')).toBe(false)
   })
 
   it('asks no stats without message_history read, and no visits without web analytics', async () => {
-    const rows = [row('b1', { status: 'processing', started_at: recent })]
+    const rows = [row('b1', { status: 'sending', started_at: recent })]
     renderHook(() => useBroadcastPageStats({ workspace, rows, canReadHistory: false, canReadWeb: false }), {
       wrapper: wrap(client())
     })
@@ -100,7 +111,7 @@ describe('useBroadcastPageStats', () => {
   })
 
   it('reads the visits of the page with web analytics', async () => {
-    const rows = [row('b1', { status: 'processed', started_at: old, completed_at: old })]
+    const rows = [row('b1', { status: 'completed', started_at: old, completed_at: old })]
     const { result } = renderHook(
       () => useBroadcastPageStats({ workspace, rows, canReadHistory: false, canReadWeb: true }),
       { wrapper: wrap(client()) }

@@ -280,3 +280,22 @@ func TestWebhookSources_HasEveryConstant(t *testing.T) {
 	require.NotEmpty(t, declared)
 	assert.ElementsMatch(t, declared, WebhookSources)
 }
+
+func TestMessageFilterKnowsTheStatusesAndTheCauses(t *testing.T) {
+	for _, status := range MessageStatuses {
+		for _, cause := range NotSentCauses {
+			filter, err := ParseMessageCountQuery(url.Values{"broadcast_id": {"b1"}, "status": {string(status)}, "cause": {string(cause)}})
+			require.NoError(t, err)
+			assert.Equal(t, string(status), filter.Status)
+			assert.Equal(t, string(cause), filter.Cause)
+		}
+	}
+	for name, query := range map[string]url.Values{
+		"status must be one of pending, sent": {"broadcast_id": {"b1"}, "status": {"opened"}},
+		"cause must be one of unsubscribed,":  {"broadcast_id": {"b1"}, "cause": {"unknown"}},
+		"messages.count needs created_after":  {"status": {"failed"}},
+	} {
+		_, err := ParseMessageCountQuery(query)
+		assert.ErrorContains(t, err, name)
+	}
+}

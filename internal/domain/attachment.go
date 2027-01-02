@@ -32,6 +32,8 @@ type AttachmentMetadata struct {
 	ContentType string `json:"content_type"`
 	Disposition string `json:"disposition"`
 	ContentID   string `json:"content_id,omitempty"`
+	// SizeBytes is the size of the file, 0 on a message that did not record it.
+	SizeBytes int64 `json:"size_bytes,omitempty"`
 }
 
 // AttachmentRecord represents a stored attachment in the database

@@ -63,8 +63,8 @@ func setupSendToIndividual(t *testing.T, d *broadcastSvcDeps, req *domain.SendTo
 		d.emailSvc.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).DoAndReturn(
 			func(_ context.Context, r domain.SendEmailProviderRequest, _ bool) error { f.sent = r; return nil },
 		)
-		d.messageHistoryRepo.EXPECT().Create(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any()).Do(
-			func(_ context.Context, _ string, _ string, msg *domain.MessageHistory) { f.recorded = msg },
+		d.testSends.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any(), gomock.Any()).Do(
+			func(_ context.Context, _, _, _ string, msg *domain.MessageHistory) { f.recorded = msg },
 		).Return(nil)
 	}
 	return f
@@ -73,6 +73,8 @@ func setupSendToIndividual(t *testing.T, d *broadcastSvcDeps, req *domain.SendTo
 // A test send is not part of the broadcast: it is recorded without the broadcast, so it does
 // not count in its statistics, and, as the web version page only serves broadcast and
 // automation messages, it carries no web version link that would lead to a page not found.
+//
+// Requirements: SEND-180.
 func TestBroadcastService_SendToIndividual_IsNotPartOfTheBroadcast(t *testing.T) {
 	d := setupBroadcastSvc(t)
 	defer d.ctrl.Finish()

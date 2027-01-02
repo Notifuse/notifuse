@@ -56,8 +56,8 @@ func TestBroadcastListCounts(t *testing.T) {
 
 	draft := create("Autumn draft", domain.BroadcastStatusDraft)
 	scheduled := create("Winter sale scheduled", domain.BroadcastStatusScheduled)
-	processedRecent := create("Autumn sale", domain.BroadcastStatusProcessed, startedAt(recent))
-	processedOld := create("Summer sale", domain.BroadcastStatusProcessed, startedAt(old))
+	completedRecent := create("Autumn sale", domain.BroadcastStatusCompleted, startedAt(recent))
+	completedOld := create("Summer sale", domain.BroadcastStatusCompleted, startedAt(old))
 	pausedRecent := create("Autumn newsletter", domain.BroadcastStatusPaused, startedAt(recent))
 
 	type listResponse struct {
@@ -94,7 +94,7 @@ func TestBroadcastListCounts(t *testing.T) {
 	t.Run("status_counts counts every status, and is absent unless asked for", func(t *testing.T) {
 		got := list(t, map[string]string{"with_status_counts": "true"})
 		require.NotNil(t, got.StatusCounts)
-		assert.Equal(t, map[string]int{"draft": 1, "scheduled": 1, "processed": 2, "paused": 1}, *got.StatusCounts)
+		assert.Equal(t, map[string]int{"draft": 1, "scheduled": 1, "completed": 2, "paused": 1}, *got.StatusCounts)
 		assert.Equal(t, 5, got.TotalCount)
 
 		assert.Nil(t, list(t, map[string]string{}).StatusCounts)
@@ -102,18 +102,18 @@ func TestBroadcastListCounts(t *testing.T) {
 	})
 
 	t.Run("the counts follow the search, not the requested status", func(t *testing.T) {
-		got := list(t, map[string]string{"with_status_counts": "true", "search": "autumn", "status": "processed"})
+		got := list(t, map[string]string{"with_status_counts": "true", "search": "autumn", "status": "completed"})
 		require.NotNil(t, got.StatusCounts)
-		assert.Equal(t, map[string]int{"draft": 1, "processed": 1, "paused": 1}, *got.StatusCounts)
-		assert.Equal(t, []string{processedRecent}, ids(got))
+		assert.Equal(t, map[string]int{"draft": 1, "completed": 1, "paused": 1}, *got.StatusCounts)
+		assert.Equal(t, []string{completedRecent}, ids(got))
 		assert.Equal(t, 1, got.TotalCount)
 	})
 
 	t.Run("started_after leaves out older and never-started broadcasts", func(t *testing.T) {
 		got := list(t, map[string]string{"started_after": now.Add(-30 * 24 * time.Hour).Format(time.RFC3339)})
-		assert.Equal(t, sorted(processedRecent, pausedRecent), ids(got))
+		assert.Equal(t, sorted(completedRecent, pausedRecent), ids(got))
 		assert.Equal(t, 2, got.TotalCount)
-		assert.NotContains(t, ids(got), processedOld)
+		assert.NotContains(t, ids(got), completedOld)
 		assert.NotContains(t, ids(got), draft)
 		assert.NotContains(t, ids(got), scheduled)
 	})
@@ -121,14 +121,14 @@ func TestBroadcastListCounts(t *testing.T) {
 	t.Run("status, search, started_after and status_counts together", func(t *testing.T) {
 		got := list(t, map[string]string{
 			"with_status_counts": "true",
-			"status":             "processed",
+			"status":             "completed",
 			"search":             "sale",
 			"started_after":      now.Add(-30 * 24 * time.Hour).Format(time.RFC3339),
 		})
-		assert.Equal(t, []string{processedRecent}, ids(got))
+		assert.Equal(t, []string{completedRecent}, ids(got))
 		assert.Equal(t, 1, got.TotalCount)
 		require.NotNil(t, got.StatusCounts)
-		assert.Equal(t, map[string]int{"processed": 1}, *got.StatusCounts)
+		assert.Equal(t, map[string]int{"completed": 1}, *got.StatusCounts)
 	})
 
 	t.Run("nothing matching gives an empty object", func(t *testing.T) {

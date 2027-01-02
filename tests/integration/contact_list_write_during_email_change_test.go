@@ -16,7 +16,6 @@ import (
 	"github.com/Notifuse/notifuse/internal/app"
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/repository"
-	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/tests/testutil"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -50,23 +49,8 @@ func TestListWriteByAddressDuringEmailChangeKeepsTheContactAtItsNewAddress(t *te
 		status string // the contact's status on the list before the change of address
 		write  func(t *testing.T, email string)
 	}{
-		{"unsubscribe of an active row, with its undo", "active", func(t *testing.T, email string) {
-			ended, err := lists.UnsubscribeActiveOrPendingContactList(f.ctx, f.workspaceID, email, f.listID)
-			require.NoError(t, err)
-			assert.Nil(t, ended)
-		}},
-		{"unsubscribe", "active", func(t *testing.T, email string) {
-			updated, err := lists.MarkContactListUnsubscribed(f.ctx, f.workspaceID, email, f.listID, time.Time{})
-			require.NoError(t, err)
-			assert.False(t, updated)
-		}},
 		{"status update", "active", func(t *testing.T, email string) {
 			notFound(t, lists.UpdateContactListStatus(f.ctx, f.workspaceID, email, f.listID, domain.ContactListStatusUnsubscribed))
-		}},
-		{"undo of an unsubscribe", "unsubscribed", func(t *testing.T, email string) {
-			restored, err := lists.RestoreUnsubscribedContactList(f.ctx, f.workspaceID, email, f.listID, domain.ContactListStatusActive, time.Time{})
-			require.NoError(t, err)
-			assert.False(t, restored)
 		}},
 		{"removal from the list", "active", func(t *testing.T, email string) {
 			notFound(t, lists.RemoveContactFromList(f.ctx, f.workspaceID, email, f.listID))
@@ -118,14 +102,12 @@ func TestListWriteByAddressDuringEmailChangeKeepsTheContactAtItsNewAddress(t *te
 // The unsubscribe link of an email a list's automation sent to a contact that is not on the
 // list, followed while that contact moves away from the address of the email, reaches the
 // contact all the same: its opt-out is recorded once the change of address is, and the link
-// answers with what it ended. The same holds for the opt-out an email provider reports,
-// written by the list service once the provider's event is stored. That opt-out is run here
-// from the service itself: the webhook stores the event first, and that insert already
-// waits for the change of address, so through the webhook the opt-out would only start once
-// the change is committed.
+// answers with what it ended. The same holds for the opt-out an email provider reports.
 //
 // The change of address is stopped inside the timeline entry it writes, as above, and the
-// unsubscribe is seen waiting inside a write to contact_lists.
+// unsubscribe is seen waiting for the contact.
+//
+// Requirements: SEND-084.
 func TestUnsubscribeLinkDuringEmailChangeReachesTheContactTheEmailWasSentTo(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -137,9 +119,7 @@ func TestUnsubscribeLinkDuringEmailChangeReachesTheContactTheEmailWasSentTo(t *t
 	workspace, err := suite.ServerManager.GetApp().GetWorkspaceRepository().GetByID(f.ctx, f.workspaceID)
 	require.NoError(t, err)
 	workspaces := suite.ServerManager.GetApp().GetWorkspaceRepository()
-	lists := service.NewListService(repository.NewListRepository(workspaces), workspaces,
-		repository.NewContactListRepository(workspaces), repository.NewContactRepository(workspaces),
-		repository.NewMessageHistoryRepository(workspaces), nil, nil, suite.ServerManager.GetApp().GetLogger(), "", nil)
+	sendings := repository.NewSendingRepository(workspaces)
 
 	type answer struct {
 		status int
@@ -167,17 +147,13 @@ func TestUnsubscribeLinkDuringEmailChangeReachesTheContactTheEmailWasSentTo(t *t
 		return answer{resp.StatusCode, string(raw)}
 	}
 	byProvider := func(email, messageID string) answer {
-		if err := lists.UnsubscribeFromMessageList(f.ctx, f.workspaceID, email, f.listID, messageID, time.Time{}); err != nil {
-			return answer{http.StatusInternalServerError, err.Error()}
-		}
-		// What the webhook does next, once the list is written.
-		if err := repository.NewMessageHistoryRepository(workspaces).SetStatusesIfNotSet(f.ctx, f.workspaceID,
-			[]domain.MessageEventUpdate{{ID: messageID, Event: domain.MessageEventUnsubscribed, Timestamp: time.Now()}}); err != nil {
+		if _, err := sendings.Unsubscribe(f.ctx, f.workspaceID, domain.SendUnsubscribe{
+			EventID: uuid.New().String(), Address: email, ListIDs: []string{f.listID}, MessageID: messageID, At: time.Now(),
+		}); err != nil {
 			return answer{http.StatusInternalServerError, err.Error()}
 		}
 		return answer{http.StatusOK, ""}
 	}
-
 	cases := []struct {
 		name   string
 		member bool
@@ -206,7 +182,7 @@ func TestUnsubscribeLinkDuringEmailChangeReachesTheContactTheEmailWasSentTo(t *t
 
 			sent := make(chan answer, 1)
 			go func() { sent <- c.send(before, messageID) }()
-			require.Eventually(t, func() bool { return f.waitingOn("contact_lists") == 1 },
+			require.Eventually(t, func() bool { return f.waitingOn("FROM contacts") == 1 },
 				30*time.Second, 20*time.Millisecond, "the unsubscribe should wait for the change of address")
 			select {
 			case got := <-sent:
@@ -253,13 +229,12 @@ func renameAside(f *deletionFixture, contactID, to string) int {
 	return resp.StatusCode
 }
 
-// The contact an unsubscribe link ends the row of, as the holder of the address, can change
-// address just after, before the link reads the contact its email was sent to: that read
-// then names the same contact. Its row is ended once, so the undo offered by the page puts
-// it back.
+// The contact an unsubscribe link ends the row of can change address just after, before the link
+// answers: the undo offered by the page still puts that contact back.
 //
-// The link is stopped between the holder's opt-out and that read, by a hook the service
-// calls there; the change of address commits from the hook.
+// The link is stopped once everything is written, and the change of address is seen waiting for it.
+//
+// Requirements: SEND-084.
 func TestUnsubscribeLinkFollowedByAChangeOfAddressKeepsItsUndo(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -267,7 +242,7 @@ func TestUnsubscribeLinkFollowedByAChangeOfAddressKeepsItsUndo(t *testing.T) {
 
 	suite := testutil.NewIntegrationTestSuite(t, func(cfg *config.Config) testutil.AppInterface { return app.NewApp(cfg) })
 	defer func() { suite.Cleanup() }()
-	t.Cleanup(func() { service.SetUnsubscribeBeforeRecipientReadHook(nil) })
+	t.Cleanup(func() { repository.SetSendingHooks(nil) })
 	f := newDeletionFixture(t, suite)
 	workspace, err := suite.ServerManager.GetApp().GetWorkspaceRepository().GetByID(f.ctx, f.workspaceID)
 	require.NoError(t, err)
@@ -288,22 +263,31 @@ func TestUnsubscribeLinkFollowedByAChangeOfAddressKeepsItsUndo(t *testing.T) {
 		VALUES ($1, $2::uuid, $3, $4, 'tmpl', 1, 'email', '{}', NOW())`, messageID, id, before, f.listID)
 	after := "new-" + before
 
-	reached := false
-	service.SetUnsubscribeBeforeRecipientReadHook(func(_ context.Context, mid string) {
-		if mid != messageID || reached {
-			return
+	written := newBarrier(t, "the end of the unsubscribe")
+	repository.SetSendingHooks(&repository.SendingHooks{BeforeReturnCommit: func(ctx context.Context, mid string) {
+		if mid == messageID {
+			written.hook(ctx, mid)
 		}
-		reached = true
-		assert.Equal(t, "unsubscribed", f.listStatus(t, id), "the holder's opt-out is written")
-		assert.Equal(t, http.StatusOK, renameAside(f, id, after), "the change of address commits")
-	})
+	}})
 
 	signature := domain.ComputeEmailHMAC(before, workspace.Settings.SecretKey)
-	status, raw := post("/unsubscribe", map[string]interface{}{
-		"wid": f.workspaceID, "email": before, "lids": []string{f.listID}, "mid": messageID, "email_hmac": signature,
+	var status int
+	var raw string
+	followed := inBackground(t, "the link", func() {
+		status, raw = post("/unsubscribe", map[string]interface{}{
+			"wid": f.workspaceID, "email": before, "lids": []string{f.listID}, "mid": messageID, "email_hmac": signature,
+		})
 	})
+	written.wait()
+	moved := 0
+	renamed := inBackground(t, "the change of address", func() { moved = renameAside(f, id, after) })
+	require.Eventually(t, func() bool { return f.waitingOn("contacts") == 1 }, 30*time.Second, 20*time.Millisecond,
+		"the change of address should wait for the link")
+	written.open()
+	followed()
+	renamed()
 	require.Equal(t, http.StatusOK, status, raw)
-	require.True(t, reached, "the link should stop between the holder's opt-out and the read of the recipient")
+	require.Equal(t, http.StatusOK, moved)
 	assert.Equal(t, id, f.contactAt(t, after))
 	assert.Equal(t, "unsubscribed", f.listStatus(t, id))
 

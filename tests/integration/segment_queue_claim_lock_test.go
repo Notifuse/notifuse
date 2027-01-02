@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestSegmentQueueClaimBlocksBroadcastInsert deterministically reproduces the
+// TestSegmentQueueClaimBlocksTimelineEntry deterministically reproduces the
 // core mechanism of the segment-queue idle-in-transaction deadlock.
 //
 // ProcessQueue (internal/service/contact_segment_queue_processor.go:45) claims
@@ -28,25 +28,23 @@ import (
 // leaving that transaction idle-in-transaction while it still holds the row
 // locks (contact_segment_queue_processor.go:107-108 pass workspaceDB, not tx).
 //
-// This test opens exactly that claim transaction, holds it open, and shows that
-// a concurrent broadcast send — INSERT INTO message_history on a pooled
-// connection — blocks indefinitely. It blocks because the message_history
-// AFTER INSERT trigger cascade
+// This test opens exactly that claim transaction, holds it open, and shows that what the
+// sending engine writes once an email left, its entry in contact_timeline, blocks. The entry's
+// trigger
 //
-//	track_message_history_changes()  (writes contact_timeline 'email.sent')
-//	  -> contact_timeline_queue_trigger
-//	    -> queue_contact_for_segment_recomputation()
-//	      -> INSERT INTO contact_segment_queue ... ON CONFLICT (contact_id) DO UPDATE
+//	contact_timeline_queue_trigger
+//	  -> queue_contact_for_segment_recomputation()
+//	    -> INSERT INTO contact_segment_queue ... ON CONFLICT (contact_id) DO UPDATE
 //
-// tries to UPSERT the very contact_segment_queue row the claim transaction has
-// locked. That is the "pid 37" symptom from the report: broadcasts stall at the
-// DB level behind the idle claimer, and because the claimer is idle (not itself
-// waiting on a lock) the wait is invisible to Postgres's deadlock detector.
+// tries to UPSERT the very contact_segment_queue row the claim transaction has locked. Because
+// the claimer is idle (not itself waiting on a lock) the wait is invisible to Postgres's deadlock
+// detector. The email itself, written in message_history before it leaves, does not wait: the
+// entry is written apart.
 //
-// A control send for an UNLOCKED contact succeeds while the claim is open, and
-// the identical locked send succeeds immediately once the claim commits —
-// proving the block is the claim lock and nothing else.
-func TestSegmentQueueClaimBlocksBroadcastInsert(t *testing.T) {
+// A control entry for an UNLOCKED contact succeeds while the claim is open, and the identical
+// locked entry succeeds immediately once the claim commits: the block is the claim lock and
+// nothing else.
+func TestSegmentQueueClaimBlocksTimelineEntry(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
 	defer testutil.CleanupTestEnvironment()
@@ -99,19 +97,25 @@ func TestSegmentQueueClaimBlocksBroadcastInsert(t *testing.T) {
 	// during its per-contact loop, it issues no further statement on tx: from
 	// Postgres's side it is now idle-in-transaction, still holding the lock.
 
-	// --- Control: a send for an UNLOCKED contact must NOT be blocked. ----------
+	// --- Control: an entry for an UNLOCKED contact must NOT be blocked. ----------
 	// Establishes that the inserts themselves work and that the block below is
 	// specific to the locked row, not a global stall.
-	elapsed, err := insertBroadcastSend(workspaceDB, bystander, tmpl.ID, 4*time.Second)
+	elapsed, err := insertSentEntry(workspaceDB, bystander, 4*time.Second)
 	require.NoError(t, err,
-		"control: a broadcast send for an unlocked contact must succeed while the claim is open (took %s)", elapsed)
+		"control: the entry of an email to an unlocked contact must succeed while the claim is open (took %s)", elapsed)
 	t.Logf("control: unlocked-contact send succeeded in %s", elapsed)
 
-	// --- The bug: a send for the LOCKED contact blocks on the idle claimer. ----
-	elapsed, err = insertBroadcastSend(workspaceDB, victim, tmpl.ID, 4*time.Second)
+	// --- The email itself does not wait for the claim. --------------------------
+	start := time.Now()
+	_, err = factory.CreateMessageHistory(ws.ID, testutil.WithMessageContact(victim), testutil.WithMessageTemplate(tmpl.ID))
+	require.NoError(t, err)
+	require.Less(t, time.Since(start), 2*time.Second, "an email waits for no claim")
+
+	// --- The entry of the LOCKED contact blocks on the idle claimer. ------------
+	elapsed, err = insertSentEntry(workspaceDB, victim, 4*time.Second)
 	require.Error(t, err,
-		"message_history insert for the locked contact must block on the idle "+
-			"claim transaction via the trigger cascade (took %s)", elapsed)
+		"the entry of the locked contact must block on the idle claim transaction "+
+			"via the trigger cascade (took %s)", elapsed)
 	require.GreaterOrEqual(t, elapsed, 2*time.Second,
 		"the insert must be blocked for the whole window, not fail fast (err=%v, elapsed=%s)", err, elapsed)
 	t.Logf("reproduced: locked-contact send blocked for %s then failed with: %v", elapsed, err)
@@ -119,7 +123,7 @@ func TestSegmentQueueClaimBlocksBroadcastInsert(t *testing.T) {
 	// --- Releasing the claim unblocks the identical send immediately. ----------
 	require.NoError(t, tx.Commit())
 
-	elapsed, err = insertBroadcastSend(workspaceDB, victim, tmpl.ID, 4*time.Second)
+	elapsed, err = insertSentEntry(workspaceDB, victim, 4*time.Second)
 	require.NoError(t, err,
 		"after the claim commits, the identical send must succeed (took %s)", elapsed)
 	require.Less(t, elapsed, 2*time.Second,
@@ -152,23 +156,20 @@ func claimSegmentQueue(t *testing.T, ctx context.Context, tx *sql.Tx, limit int)
 	return emails
 }
 
-// insertBroadcastSend records one send in message_history on a pooled connection,
-// bounded by timeout, and reports how long the insert took. The INSERT fires the
-// AFTER INSERT cascade track_message_history_changes -> contact_timeline
-// ('email.sent') -> queue_contact_for_segment_recomputation, whose
-// contact_segment_queue ON CONFLICT (contact_id) DO UPDATE is what contends with a
-// held claim lock. On a lock wait, the bounded context cancels the statement and
-// a non-nil error is returned.
-func insertBroadcastSend(db *sql.DB, email, templateID string, timeout time.Duration) (time.Duration, error) {
+// insertSentEntry writes the entry of an email that left on a pooled connection, bounded by
+// timeout, and reports how long the insert took. The entry fires
+// queue_contact_for_segment_recomputation, whose contact_segment_queue ON CONFLICT (contact_id)
+// DO UPDATE is what contends with a held claim lock. On a lock wait, the bounded context cancels
+// the statement and a non-nil error is returned.
+func insertSentEntry(db *sql.DB, email string, timeout time.Duration) (time.Duration, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	start := time.Now()
 	_, err := db.ExecContext(ctx, `
-		INSERT INTO message_history
-			(id, contact_email, contact_id, template_id, template_version, channel, message_data, sent_at)
-		SELECT $1, c.email, c.id, $3, 1, 'email', '{}'::jsonb, NOW() FROM contacts c WHERE c.email = $2`,
-		uuid.New().String(), email, templateID)
+		INSERT INTO contact_timeline (contact_id, operation, entity_type, kind, entity_id, changes, created_at)
+		SELECT c.id, 'insert', 'message_history', 'email.sent', $1, '{}'::jsonb, now() FROM contacts c WHERE c.email = $2`,
+		uuid.New().String(), email)
 	return time.Since(start), err
 }
 
@@ -179,9 +180,9 @@ func insertBroadcastSend(db *sql.DB, email, templateID string, timeout time.Dura
 // contacts are processed. (The transaction is load-bearing in production: a
 // client-side scan failure rolls the DELETE back so rows survive; do not
 // "simplify" claimBatch down to an autocommit QueryContext.) A concurrent
-// broadcast send for a just-claimed contact must therefore complete immediately,
+// entry for an email to a just-claimed contact must therefore complete immediately,
 // instead of blocking behind an idle claimer as it did before the fix (see
-// TestSegmentQueueClaimBlocksBroadcastInsert).
+// TestSegmentQueueClaimBlocksTimelineEntry).
 //
 // The claim SQL below is kept identical to claimBatch in
 // internal/service/contact_segment_queue_processor.go.
@@ -205,8 +206,6 @@ func TestSegmentQueueDeleteOnClaimHoldsNoLock(t *testing.T) {
 	require.NoError(t, err)
 
 	victim := fmt.Sprintf("claimed-%s@example.com", uuid.New().String()[:8])
-	tmpl, err := factory.CreateTemplate(ws.ID, testutil.WithTemplateName("segqueue-fix"))
-	require.NoError(t, err)
 	_, err = factory.CreateContact(ws.ID, testutil.WithContactEmail(victim))
 	require.NoError(t, err)
 
@@ -226,8 +225,8 @@ func TestSegmentQueueDeleteOnClaimHoldsNoLock(t *testing.T) {
 	require.Equal(t, 0, queueRowsFor(t, workspaceDB, victim),
 		"claimed row must be deleted (the claim commits immediately)")
 
-	// A broadcast send for the just-claimed contact must NOT be blocked.
-	elapsed, err := insertBroadcastSend(workspaceDB, victim, tmpl.ID, 4*time.Second)
+	// The entry of an email to the just-claimed contact must NOT be blocked.
+	elapsed, err := insertSentEntry(workspaceDB, victim, 4*time.Second)
 	require.NoError(t, err,
 		"after delete-on-claim no lock is held, so the send must succeed (took %s)", elapsed)
 	require.Less(t, elapsed, 2*time.Second,

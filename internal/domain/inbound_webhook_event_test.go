@@ -395,8 +395,6 @@ func TestWebhookSource_Constants(t *testing.T) {
 	assert.Equal(t, WebhookSource("ses"), WebhookSourceSES)
 	assert.Equal(t, WebhookSource("postmark"), WebhookSourcePostmark)
 	assert.Equal(t, WebhookSource("mailgun"), WebhookSourceMailgun)
-	assert.Equal(t, WebhookSource("sparkpost"), WebhookSourceSparkPost)
-	assert.Equal(t, WebhookSource("mailjet"), WebhookSourceMailjet)
 	assert.Equal(t, WebhookSource("smtp"), WebhookSourceSMTP)
 	assert.Equal(t, WebhookSource("supabase"), WebhookSourceSupabase)
 }

@@ -82,8 +82,8 @@ are strongly encouraged to track the latest release. See
   `FILE_STORAGE_ALLOW_PRIVATE_HOSTS` for a bucket on your own network (MinIO,
   selfhost_s3). Leave them disabled unless you deliberately target your own
   internal network. Integration endpoints that only workspace owners configure
-  and only owners trigger (an OpenAI-compatible or Firecrawl base URL, a
-  SparkPost endpoint, an SMTP host) are not restricted, because they often point
+  and only owners trigger (an OpenAI-compatible or Firecrawl base URL, an
+  SMTP host) are not restricted, because they often point
   at internal services such as a local LLM; grant the owner role accordingly.
 - Grant workspace members the least privilege necessary; many privileged actions
   require resource-specific write permissions.

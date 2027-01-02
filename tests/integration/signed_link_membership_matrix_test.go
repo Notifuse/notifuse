@@ -32,6 +32,14 @@ import (
 // "unbound" names one sent to them for another list. A removed row is a soft-deleted
 // membership (contactLists.removeContact), and keeps the status it had: "removed
 // unsubscribed" is a contact who unsubscribed, then was removed, or the other way round.
+//
+// Some contacts have an address that a hard bounce, a complaint or soft bounces blocked after the
+// email they follow the link of. The link does to their subscription what it does to anyone's,
+// and the address stays blocked: a confirmation alone lifts the block of the soft bounces. A
+// commercial broadcast sent to each list in the end reaches the subscribed contacts that nothing
+// blocks, and no one else.
+//
+// Requirements: SEND-023, SEND-024, SEND-030, SEND-081.
 func TestSignedLinkMembershipStateMatrix(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -41,6 +49,7 @@ func TestSignedLinkMembershipStateMatrix(t *testing.T) {
 		return app.NewApp(cfg)
 	})
 	defer suite.Cleanup()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	client := suite.APIClient
 	factory := suite.DataFactory
@@ -50,7 +59,7 @@ func TestSignedLinkMembershipStateMatrix(t *testing.T) {
 	workspace, err := factory.CreateWorkspace()
 	require.NoError(t, err)
 	require.NoError(t, factory.AddUserToWorkspace(user.ID, workspace.ID, "owner"))
-	_, err = factory.SetupWorkspaceWithSMTPProvider(workspace.ID)
+	_, err = factory.SetupWorkspaceWithSMTPProvider(workspace.ID, withFastProvider)
 	require.NoError(t, err)
 	require.NoError(t, client.Login(user.Email, "password"))
 	client.SetWorkspaceID(workspace.ID)
@@ -80,7 +89,7 @@ func TestSignedLinkMembershipStateMatrix(t *testing.T) {
 		require.NoError(t, err)
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastABTesting([]string{template1.ID, template2.ID}),
-			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}))
+			testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}))
 		require.NoError(t, err)
 
 		send := func(t *testing.T, email string) *testutil.MailpitMessage {
@@ -131,6 +140,16 @@ func TestSignedLinkMembershipStateMatrix(t *testing.T) {
 			return "removed " + status
 		}
 		return status
+	}
+	// refusalOf reads the refusal of a list kept at an address, beside the list: "" when there is
+	// none, its status, or "removed" and its status when it makes no member of the contact.
+	refusalOf := func(t *testing.T, email, listID string) string {
+		t.Helper()
+		var refusal string
+		require.NoError(t, workspaceDB.QueryRowContext(context.Background(),
+			`SELECT COALESCE((SELECT CASE WHEN removed THEN 'removed ' ELSE '' END || status FROM contact_opt_out_hashes
+				WHERE email_hash = contact_opt_out_hash($1) AND list_id = $2), '')`, email, listID).Scan(&refusal))
+		return refusal
 	}
 	marked := func(t *testing.T, messageID string) bool {
 		t.Helper()
@@ -188,46 +207,44 @@ func TestSignedLinkMembershipStateMatrix(t *testing.T) {
 		return false
 	}
 
-	states := []string{"none", "active", "pending", "unsubscribed", "bounced", "complained",
-		"removed active", "removed pending", "removed unsubscribed", "removed bounced", "removed complained"}
+	type state struct {
+		on    string // the membership, as stateOf reads it
+		block domain.SuppressionCause
+	}
+	states := []state{
+		{on: "none"}, {on: "active"}, {on: "pending"}, {on: "unsubscribed"},
+		{on: "removed active"}, {on: "removed pending"}, {on: "removed unsubscribed"},
+		{"active", domain.SuppressionCauseHardBounce}, {"unsubscribed", domain.SuppressionCauseHardBounce},
+		{"active", domain.SuppressionCauseComplaint}, {"pending", domain.SuppressionCauseComplaint},
+		{"unsubscribed", domain.SuppressionCauseComplaint}, {"removed active", domain.SuppressionCauseComplaint},
+		{"active", domain.SuppressionCauseSoftBounce}, {"pending", domain.SuppressionCauseSoftBounce},
+	}
 
-	// The outcome table. An unsubscribe leaves the contact unsubscribed, except that a
-	// bounced or complained row is kept: it says more than an opt-out, and is never mailed.
-	// A removed contact stays removed, the opt-out recorded on their row: back on the list
-	// as unsubscribed, they would be in reach of broadcasts that include unsubscribed
-	// contacts.
+	// The outcome table. An unsubscribe leaves the contact unsubscribed. A removed contact
+	// stays removed, the opt-out recorded on their row: back on the list as unsubscribed, they
+	// would be in reach of broadcasts that include unsubscribed contacts.
 	afterUnsubscribe := func(before string) string {
-		status, removed := strings.CutPrefix(before, "removed ")
-		after := "unsubscribed"
-		if status == "bounced" || status == "complained" {
-			after = status
+		if strings.HasPrefix(before, "removed ") {
+			return "removed unsubscribed"
 		}
-		if removed {
-			return "removed " + after
-		}
-		return after
+		return "unsubscribed"
 	}
 	type subscribeOutcome struct {
 		code  int
 		after string
 	}
 	// Through a signature: a private list only confirms a pending row; a public one is
-	// open, a left list rejoining through the double opt-in (pending). A contact removed
-	// while active or pending subscribes as a new one; any other removed row is read as it
-	// would be on the list, so its opt-out, bounce or complaint still counts.
+	// open. A contact removed while active or pending subscribes as a new one; one removed
+	// while unsubscribed is read as they would be on the list, so their opt-out still counts.
 	subscribeOutcomes := map[bool]map[string]subscribeOutcome{
 		false: { // private
 			"none":                 {http.StatusBadRequest, "none"},
 			"active":               {http.StatusOK, "active"},
 			"pending":              {http.StatusOK, "active"},
 			"unsubscribed":         {http.StatusBadRequest, "unsubscribed"},
-			"bounced":              {http.StatusOK, "bounced"},
-			"complained":           {http.StatusOK, "complained"},
 			"removed active":       {http.StatusBadRequest, "removed active"},
 			"removed pending":      {http.StatusBadRequest, "removed pending"},
 			"removed unsubscribed": {http.StatusBadRequest, "removed unsubscribed"},
-			"removed bounced":      {http.StatusOK, "removed bounced"},
-			"removed complained":   {http.StatusOK, "removed complained"},
 		},
 		true: { // public
 			"none":    {http.StatusOK, "active"},
@@ -236,13 +253,9 @@ func TestSignedLinkMembershipStateMatrix(t *testing.T) {
 			// A signed request is the contact's own: it brings them back at once, as the
 			// confirmation click of a double opt-in would.
 			"unsubscribed":         {http.StatusOK, "active"},
-			"bounced":              {http.StatusOK, "bounced"},
-			"complained":           {http.StatusOK, "complained"},
 			"removed active":       {http.StatusOK, "active"},
 			"removed pending":      {http.StatusOK, "active"},
 			"removed unsubscribed": {http.StatusOK, "active"},
-			"removed bounced":      {http.StatusOK, "removed bounced"},
-			"removed complained":   {http.StatusOK, "removed complained"},
 		},
 	}
 	// The preferences show public-list rows, and private-list rows the contact is on
@@ -258,9 +271,16 @@ func TestSignedLinkMembershipStateMatrix(t *testing.T) {
 		if tgt.list.IsPublic {
 			visibility = "public"
 		}
-		for _, before := range states {
+		// What the broadcast sent in the end must do of the contacts still in its audience.
+		wantEmails := map[string]string{}
+		for _, start := range states {
+			before := start.on
+			name := before
+			if start.block != "" {
+				name += " with a blocked address (" + string(start.block) + ")"
+			}
 			for _, action := range []string{"one-click unsubscribe", "bound unsubscribe", "unbound unsubscribe", "subscribe", "preferences"} {
-				t.Run(fmt.Sprintf("%s list, %s, %s", visibility, before, action), func(t *testing.T) {
+				t.Run(fmt.Sprintf("%s list, %s, %s", visibility, name, action), func(t *testing.T) {
 					email := fmt.Sprintf("matrix-%s@example.com", uuid.New().String()[:12])
 					_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
 					require.NoError(t, err)
@@ -283,6 +303,26 @@ func TestSignedLinkMembershipStateMatrix(t *testing.T) {
 					boundURL := listUnsubscribeURL(t, tgt.send(t, email))
 					bound := boundURL.Query()
 					require.Equal(t, tgt.list.ID, bound.Get("lids"))
+					if start.block != "" {
+						blockAddressForCause(t, workspaceDB, email, start.block)
+					}
+					defer func() {
+						block := string(start.block)
+						if action == "subscribe" && before == "pending" && start.block == domain.SuppressionCauseSoftBounce {
+							block = "" // the confirmation shows that the mailbox works
+						}
+						assert.Equal(t, block, blockingCauses(t, workspaceDB, email), "what blocks the address")
+
+						// The table tells the state above. Neither list asks for a double opt-in, so a
+						// pending contact receives its emails too.
+						if after := stateOf(t, email, tgt.list.ID); after == "active" || after == "pending" {
+							wantEmails[email] = map[string]string{"": "sent", "hard_bounce": "skipped:hard_bounce",
+								"complaint": "skipped:complaint", "soft_bounce": "skipped:soft_bounce_block"}[block]
+							if refusalOf(t, email, tgt.list.ID) != "" {
+								wantEmails[email] = "skipped:unsubscribed"
+							}
+						}
+					}()
 
 					switch action {
 					case "one-click unsubscribe":
@@ -306,14 +346,19 @@ func TestSignedLinkMembershipStateMatrix(t *testing.T) {
 
 						after := stateOf(t, email, tgt.list.ID)
 						if action == "unbound unsubscribe" && before == "none" {
+							// The refusal is kept beside the list, which the page still does not show. It
+							// stops the emails of the list if the workspace adds the contact later.
 							assert.Equal(t, "none", after, "a message sent for another list must not create a row")
-							assert.False(t, marked(t, mid), "nothing was recorded, so the message isn't marked")
+							assert.False(t, shown(t, bound, tgt.list.ID))
+							assert.Equal(t, "removed unsubscribed", refusalOf(t, email, tgt.list.ID), "the refusal is kept at the address")
+							assert.True(t, marked(t, mid), "the message records the unsubscribe it caused")
+							_, err := factory.CreateContactList(workspace.ID, testutil.WithContactListEmail(email),
+								testutil.WithContactListListID(tgt.list.ID), testutil.WithContactListStatus(domain.ContactListStatusActive))
+							require.NoError(t, err)
 							return
 						}
 						assert.Equal(t, afterUnsubscribe(before), after)
-						if action == "bound unsubscribe" {
-							assert.True(t, marked(t, mid), "the message records the unsubscribe")
-						}
+						assert.True(t, marked(t, mid), "the message records the unsubscribe")
 
 					case "subscribe":
 						want := subscribeOutcomes[tgt.list.IsPublic][before]
@@ -332,5 +377,10 @@ func TestSignedLinkMembershipStateMatrix(t *testing.T) {
 				})
 			}
 		}
+
+		t.Run(visibility+" list, a commercial broadcast reaches who is subscribed and not blocked", func(t *testing.T) {
+			require.NotEmpty(t, wantEmails)
+			assert.Equal(t, wantEmails, commercialEmailOutcomes(t, client, factory, workspace.ID, tgt.list.ID))
+		})
 	}
 }

@@ -1007,8 +1007,8 @@ func TestTransactionalNotificationHandler_HandleSend(t *testing.T) {
 			requestBody: validReqBody,
 			setupMock: func() {
 				mockService.EXPECT().
-					SendNotification(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
-					Return("", fmt.Errorf("failed to get notification: %w", &domain.ErrNotFound{Entity: "transactional_notification", ID: notificationID}))
+					SendNotificationWithResult(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
+					Return(domain.TransactionalSendResult{}, fmt.Errorf("failed to get notification: %w", &domain.ErrNotFound{Entity: "transactional_notification", ID: notificationID}))
 			},
 			// Found by type, and kept at the 400 the send documents.
 			expectedStatus: http.StatusBadRequest,
@@ -1030,10 +1030,10 @@ func TestTransactionalNotificationHandler_HandleSend(t *testing.T) {
 			},
 			setupMock: func() {
 				mockService.EXPECT().
-					SendNotification(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
-					DoAndReturn(func(_ context.Context, _ string, params domain.TransactionalNotificationSendParams) (string, error) {
+					SendNotificationWithResult(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
+					DoAndReturn(func(_ context.Context, _ string, params domain.TransactionalNotificationSendParams) (domain.TransactionalSendResult, error) {
 						assert.Equal(t, "no-such-sender", params.EmailOptions.SenderID)
-						return "", fmt.Errorf("%w: %s", domain.ErrSenderNotFound, params.EmailOptions.SenderID)
+						return domain.TransactionalSendResult{}, fmt.Errorf("%w: %s", domain.ErrSenderNotFound, params.EmailOptions.SenderID)
 					})
 
 				mockLogger.EXPECT().
@@ -1053,8 +1053,8 @@ func TestTransactionalNotificationHandler_HandleSend(t *testing.T) {
 			requestBody: validReqBody,
 			setupMock: func() {
 				mockService.EXPECT().
-					SendNotification(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
-					Return("", errors.New("notification not active"))
+					SendNotificationWithResult(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
+					Return(domain.TransactionalSendResult{}, errors.New("notification not active"))
 
 				mockLogger.EXPECT().
 					WithField(gomock.Eq("error"), gomock.Any()).
@@ -1071,8 +1071,8 @@ func TestTransactionalNotificationHandler_HandleSend(t *testing.T) {
 			requestBody: validReqBody,
 			setupMock: func() {
 				mockService.EXPECT().
-					SendNotification(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
-					Return("", errors.New("no valid channels"))
+					SendNotificationWithResult(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
+					Return(domain.TransactionalSendResult{}, errors.New("no valid channels"))
 
 				mockLogger.EXPECT().
 					WithField(gomock.Eq("error"), gomock.Any()).
@@ -1089,8 +1089,8 @@ func TestTransactionalNotificationHandler_HandleSend(t *testing.T) {
 			requestBody: validReqBody,
 			setupMock: func() {
 				mockService.EXPECT().
-					SendNotification(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
-					Return("msg_123", nil)
+					SendNotificationWithResult(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
+					Return(domain.TransactionalSendResult{MessageID: "msg_123"}, nil)
 			},
 			expectedStatus: http.StatusOK,
 			checkResponse: func(t *testing.T, response map[string]interface{}) {
@@ -1125,13 +1125,13 @@ func TestTransactionalNotificationHandler_HandleSend(t *testing.T) {
 			},
 			setupMock: func() {
 				mockService.EXPECT().
-					SendNotification(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
-					DoAndReturn(func(ctx context.Context, wsID string, params domain.TransactionalNotificationSendParams) (string, error) {
+					SendNotificationWithResult(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
+					DoAndReturn(func(ctx context.Context, wsID string, params domain.TransactionalNotificationSendParams) (domain.TransactionalSendResult, error) {
 						// Verify cc and bcc are passed correctly
 						assert.Equal(t, []string{"cc1@example.com", "cc2@example.com"}, params.EmailOptions.CC)
 						assert.Equal(t, []string{"bcc@example.com"}, params.EmailOptions.BCC)
 						assert.Contains(t, params.Channels, domain.TransactionalChannelEmail)
-						return "msg_with_cc_bcc", nil
+						return domain.TransactionalSendResult{MessageID: "msg_with_cc_bcc"}, nil
 					})
 			},
 			expectedStatus: http.StatusOK,
@@ -1195,8 +1195,8 @@ func TestTransactionalNotificationHandler_HandleSend(t *testing.T) {
 			requestBody: validReqBody,
 			setupMock: func() {
 				mockService.EXPECT().
-					SendNotification(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
-					Return("", errors.New("failed to send notification through any channel"))
+					SendNotificationWithResult(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
+					Return(domain.TransactionalSendResult{}, errors.New("failed to send notification through any channel"))
 
 				mockLogger.EXPECT().
 					WithField(gomock.Eq("error"), gomock.Any()).
@@ -1215,8 +1215,8 @@ func TestTransactionalNotificationHandler_HandleSend(t *testing.T) {
 			requestBody: validReqBody,
 			setupMock: func() {
 				mockService.EXPECT().
-					SendNotification(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
-					Return("", fmt.Errorf("failed to send notification through any channel: %w",
+					SendNotificationWithResult(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
+					Return(domain.TransactionalSendResult{}, fmt.Errorf("failed to send notification through any channel: %w",
 						&domain.TemplateRenderError{Message: "template compilation failed: Liquid error: divided by 0"}))
 			},
 			expectedStatus: http.StatusUnprocessableEntity,
@@ -1230,8 +1230,8 @@ func TestTransactionalNotificationHandler_HandleSend(t *testing.T) {
 			requestBody: validReqBody,
 			setupMock: func() {
 				mockService.EXPECT().
-					SendNotification(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
-					Return("", errors.New("no email provider configured for transactional notifications"))
+					SendNotificationWithResult(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
+					Return(domain.TransactionalSendResult{}, errors.New("no email provider configured for transactional notifications"))
 
 				mockLogger.EXPECT().
 					WithField(gomock.Eq("error"), gomock.Any()).
@@ -1248,8 +1248,8 @@ func TestTransactionalNotificationHandler_HandleSend(t *testing.T) {
 			requestBody: validReqBody,
 			setupMock: func() {
 				mockService.EXPECT().
-					SendNotification(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
-					Return("", errors.New("service error"))
+					SendNotificationWithResult(gomock.Any(), gomock.Eq(workspaceID), gomock.Any()).
+					Return(domain.TransactionalSendResult{}, errors.New("service error"))
 
 				mockLogger.EXPECT().
 					WithField(gomock.Eq("error"), gomock.Any()).
@@ -1297,6 +1297,60 @@ func TestTransactionalNotificationHandler_HandleSend(t *testing.T) {
 				require.NoError(t, err)
 				tc.checkResponse(t, response)
 			}
+		})
+	}
+}
+
+// The answer says so only when an earlier email of the same external_id may have arrived.
+//
+// Requirements: SEND-045.
+func TestTransactionalSendTellsAPossibleDuplicate(t *testing.T) {
+	for _, possible := range []bool{false, true} {
+		service := mocks.NewMockTransactionalNotificationService(gomock.NewController(t))
+		service.EXPECT().SendNotificationWithResult(gomock.Any(), "workspace1", gomock.Any()).
+			Return(domain.TransactionalSendResult{MessageID: "msg-2", PossibleDuplicate: possible}, nil)
+		handler := NewTransactionalNotificationHandler(service, nil, nil, false)
+		w := httptest.NewRecorder()
+		handler.handleSend(w, httptest.NewRequest(http.MethodPost, "/api/transactional.send",
+			strings.NewReader(`{"workspace_id":"workspace1","notification":{"id":"order","external_id":"order-1","contact":{"email":"ada@example.test"},"channels":["email"]}}`)))
+		want := `{"message_id":"msg-2","success":true}`
+		if possible {
+			want = `{"message_id":"msg-2","success":true,"possible_duplicate":true}`
+		}
+		assert.Equal(t, http.StatusOK, w.Code)
+		assert.JSONEq(t, want, w.Body.String())
+	}
+}
+
+// Requirements: SEND-044, SEND-046.
+func TestTransactionalSendAnswer(t *testing.T) {
+	for name, tt := range map[string]struct {
+		result     domain.TransactionalSendResult
+		err        error
+		status     int
+		want       string
+		retryAfter string
+	}{
+		"in the queue": {result: domain.TransactionalSendResult{MessageID: "m", Status: domain.MessageStatusPending}, status: http.StatusOK,
+			want: `{"message_id":"m","success":true,"status":"pending"}`},
+		"known": {result: domain.TransactionalSendResult{MessageID: "m", Deduplicated: true, Status: domain.MessageStatusSent}, status: http.StatusOK,
+			want: `{"message_id":"m","success":true,"status":"sent","already":true}`},
+		"known from the previous version": {result: domain.TransactionalSendResult{MessageID: "m", Deduplicated: true}, status: http.StatusOK,
+			want: `{"message_id":"m","success":true,"already":true,"previous_version":true}`},
+		"too many emails wait": {err: fmt.Errorf("the queue of db-7 is full: %w", domain.ErrSendingBusy), status: http.StatusServiceUnavailable,
+			want: `{"error":"the email cannot be taken now: try again later"}`, retryAfter: "10"},
+		"being upgraded": {err: fmt.Errorf("db-7: %w", domain.ErrSendingDraining), status: http.StatusServiceUnavailable,
+			want: `{"error":"the workspace is being upgraded: the email cannot be taken now: try again later"}`, retryAfter: "10"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			service := mocks.NewMockTransactionalNotificationService(gomock.NewController(t))
+			service.EXPECT().SendNotificationWithResult(gomock.Any(), "workspace1", gomock.Any()).Return(tt.result, tt.err)
+			w := httptest.NewRecorder()
+			NewTransactionalNotificationHandler(service, nil, nil, false).handleSend(w, httptest.NewRequest(http.MethodPost, "/api/transactional.send",
+				strings.NewReader(`{"workspace_id":"workspace1","notification":{"id":"order","contact":{"email":"ada@example.test"},"channels":["email"]}}`)))
+			assert.Equal(t, tt.status, w.Code)
+			assert.JSONEq(t, tt.want, w.Body.String())
+			assert.Equal(t, tt.retryAfter, w.Header().Get("Retry-After"))
 		})
 	}
 }
@@ -1847,8 +1901,8 @@ func TestTransactionalNotificationHandler_PermissionErrorMapping(t *testing.T) {
 			serviceErr: newDenial(),
 			invoke: func(m *mocks.MockTransactionalNotificationService, h *TransactionalNotificationHandler, svcErr error) *httptest.ResponseRecorder {
 				m.EXPECT().
-					SendNotification(gomock.Any(), "workspace1", gomock.Any()).
-					Return("", svcErr)
+					SendNotificationWithResult(gomock.Any(), "workspace1", gomock.Any()).
+					Return(domain.TransactionalSendResult{}, svcErr)
 				body, err := json.Marshal(domain.SendTransactionalRequest{
 					WorkspaceID: "workspace1",
 					Notification: domain.TransactionalNotificationSendParams{
@@ -2155,8 +2209,8 @@ func TestTransactionalNotificationHandler_HandleSend_ContactIdentityErrors(t *te
 			handler := NewTransactionalNotificationHandler(mockService, func() ([]byte, error) { return []byte("test-jwt-secret-key-for-testing-32bytes"), nil }, mockLogger, false)
 
 			mockService.EXPECT().
-				SendNotification(gomock.Any(), "workspace1", gomock.Any()).
-				Return("", tc.serviceErr)
+				SendNotificationWithResult(gomock.Any(), "workspace1", gomock.Any()).
+				Return(domain.TransactionalSendResult{}, tc.serviceErr)
 
 			body, err := json.Marshal(domain.SendTransactionalRequest{
 				WorkspaceID: "workspace1",

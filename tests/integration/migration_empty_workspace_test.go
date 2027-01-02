@@ -30,7 +30,7 @@ func newMigrationSystem(t *testing.T, admin *sql.DB) *migrationSystem {
 	createEmptyDatabase(t, admin, name)
 	db := openDatabase(t, dbCfg, name)
 	require.NoError(t, intdb.InitializeDatabase(db, nil))
-	cfg := &config.Config{Database: *dbCfg}
+	cfg := &config.Config{Database: *dbCfg, Security: config.SecurityConfig{SecretKey: v47SecretKey}}
 	cfg.Database.DBName = name
 	return &migrationSystem{db: db, cfg: cfg}
 }

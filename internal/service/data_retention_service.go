@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -45,7 +46,8 @@ const (
 
 // contactHistoryEraser erases what a contact deleted by the purge left behind (ContactService).
 type contactHistoryEraser interface {
-	EraseDeletedContact(ctx context.Context, workspaceID string, request domain.ErasureRequest) error
+	// EraseDeletedContacts returns the errors of the requests that failed, by request.
+	EraseDeletedContacts(ctx context.Context, workspaceID string, requests []domain.ErasureRequest) map[string]error
 }
 
 // backfillTasks finds and updates the workspace's engagement backfill task (TaskRepository).
@@ -687,6 +689,8 @@ func (s *DataRetentionService) RunWorkspace(ctx context.Context, workspace *doma
 				result = s.purgeContacts(ctx, workspace.ID, run.ID, inForce, before, result)
 			case domain.RetentionWebAnalytics:
 				result = s.dropWebAnalytics(ctx, workspace.ID, before, now, result)
+			case domain.RetentionMessageHistory:
+				result = s.emptyOldMessages(ctx, workspace.ID, before, result)
 			default:
 				result = s.purgeCategory(ctx, workspace.ID, spec.Category, before, inForce.EngagementEventNames, result)
 			}
@@ -832,13 +836,15 @@ func (s *DataRetentionService) drainErasureQueue(ctx context.Context, workspaceI
 		if len(requests) == 0 {
 			return failures, false, nil
 		}
+		after = &requests[len(requests)-1]
+		requests = slices.DeleteFunc(slices.Clone(requests), func(request domain.ErasureRequest) bool {
+			_, seen := failed[request.ID]
+			return seen
+		})
+		done += len(requests)
+		errs := s.eraser.EraseDeletedContacts(ctx, workspaceID, requests)
 		for _, request := range requests {
-			after = &request
-			if _, seen := failed[request.ID]; seen {
-				continue
-			}
-			done++
-			if err := s.eraser.EraseDeletedContact(ctx, workspaceID, request); err != nil {
+			if err := errs[request.ID]; err != nil {
 				s.logger.WithField("workspace_id", workspaceID).WithField("error", err.Error()).Warn("Failed to erase the history of a deleted contact")
 				failed[request.ID] = struct{}{}
 				failures++
@@ -866,6 +872,30 @@ func (s *DataRetentionService) purgeCategory(ctx context.Context, workspaceID st
 		if n < retentionCategoryBatch {
 			return result
 		}
+	}
+	result.Remaining = true
+	return result
+}
+
+// emptyOldMessages empties the messages older than before. Some must wait, because their email can still
+// leave: the run goes past them, and the next one comes back to them.
+func (s *DataRetentionService) emptyOldMessages(ctx context.Context, workspaceID string, before time.Time, result domain.RetentionCategoryResult) domain.RetentionCategoryResult {
+	var at domain.OldMessagesPosition
+	for examined := 0; examined < retentionCategoryBudget; examined += retentionCategoryBatch {
+		if ctx.Err() != nil {
+			result.Remaining = true
+			return result
+		}
+		emptied, next, more, err := s.repo.EmptyOldMessages(ctx, workspaceID, before, at, retentionCategoryBatch)
+		if err != nil {
+			result.Error = err.Error()
+			return result
+		}
+		result.Affected += emptied
+		if !more {
+			return result
+		}
+		at = next
 	}
 	result.Remaining = true
 	return result

@@ -43,14 +43,14 @@ const contact = {
     {
       email: 'ann@x.com',
       list_id: 'beta',
-      status: 'bounced',
+      status: 'unsubscribed',
       created_at: '2026-01-01T00:00:00Z',
       updated_at: ''
     },
     {
       email: 'ann@x.com',
       list_id: 'vip',
-      status: 'complained',
+      status: 'pending',
       created_at: '2026-01-01T00:00:00Z',
       updated_at: ''
     }
@@ -84,7 +84,7 @@ describe('ContactListsCard', () => {
   it('shows each subscription with its status', () => {
     renderCard()
     expect(within(row('Newsletter')).getByText('Active')).toBeInTheDocument()
-    expect(within(row('Beta')).getByText('Bounced')).toBeInTheDocument()
+    expect(within(row('Beta')).getByText('Unsubscribed')).toBeInTheDocument()
     expect(within(row('Newsletter')).getByText(/^Since /)).toBeInTheDocument()
     expect(document.querySelector('[data-count]')?.textContent).toBe('3')
   })
@@ -126,7 +126,7 @@ describe('ContactListsCard', () => {
     expect(vi.mocked(listsApi.subscribe).mock.calls[0][0].contact).toEqual({ email: 'ann@x.com' })
   })
 
-  it('re-subscribes a bounced contact after a confirmation that says no email is sent', async () => {
+  it('re-subscribes an unsubscribed contact after a confirmation that says no email is sent', async () => {
     const { onChanged } = renderCard()
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Beta' }))
     fireEvent.click(await screen.findByText('Re-subscribe…'))
@@ -145,11 +145,10 @@ describe('ContactListsCard', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
   })
 
-  it('offers neither re-subscribe nor a status change on a complaint', async () => {
+  it('offers no status change but re-subscribe on an unsubscribed contact', async () => {
     renderCard()
-    fireEvent.click(screen.getByRole('button', { name: 'Actions for VIP' }))
-    expect(await screen.findByText('Remove from list')).toBeInTheDocument()
-    expect(screen.queryByText('Re-subscribe…')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Beta' }))
+    expect(await screen.findByText('Re-subscribe…')).toBeInTheDocument()
     expect(screen.queryByText('Change status…')).toBeNull()
   })
 
@@ -208,11 +207,9 @@ describe('ContactSegmentsCard', () => {
 })
 
 describe('contactListStatusOptions', () => {
-  it('offers every status from a subscription, and only stronger opt-outs from an opt-out', () => {
-    expect(contactListStatusOptions('active')).toEqual(['active', 'pending', 'unsubscribed', 'bounced', 'complained'])
-    expect(contactListStatusOptions('pending')).toEqual(['active', 'pending', 'unsubscribed', 'bounced', 'complained'])
-    expect(contactListStatusOptions('unsubscribed')).toEqual(['unsubscribed', 'bounced', 'complained'])
-    expect(contactListStatusOptions('bounced')).toEqual(['bounced', 'complained'])
-    expect(contactListStatusOptions('complained')).toEqual(['complained'])
+  it('offers every status from a subscription, and none from an unsubscribe', () => {
+    expect(contactListStatusOptions('active')).toEqual(['active', 'pending', 'unsubscribed'])
+    expect(contactListStatusOptions('pending')).toEqual(['active', 'pending', 'unsubscribed'])
+    expect(contactListStatusOptions('unsubscribed')).toEqual(['unsubscribed'])
   })
 })

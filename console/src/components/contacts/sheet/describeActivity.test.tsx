@@ -314,7 +314,7 @@ describe('useActivityDescriber: webhooks, web, automations', () => {
       entry({
         entity_type: 'inbound_webhook_event',
         kind: 'insert_inbound_webhook_event',
-        changes: { type: change('unsubscribe'), source: change('mailjet') }
+        changes: { type: change('unsubscribe'), source: change('postmark') }
       })
     )
     expect(got.title).toBe('Unsubscribed through the email provider')

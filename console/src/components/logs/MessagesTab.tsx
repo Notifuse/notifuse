@@ -35,11 +35,13 @@ import { customRangeValue, usePeriodLabels } from './periodLabels'
 import { LogsSearchBox } from './LogsSearchBox'
 import { MessageDetail } from './MessageDetail'
 import { TextFilter } from './TextFilter'
-import { MESSAGE_ORIGIN_LABELS, MESSAGE_STATUS_LABELS } from './labels'
+import { MESSAGE_ORIGIN_LABELS, MESSAGE_STATUS_LABELS, NOT_SENT_CAUSE_LABELS } from './labels'
 import {
   MESSAGE_CHANNELS,
   MESSAGE_FLAGS,
   MESSAGE_ORIGINS,
+  MESSAGE_SEND_STATUSES,
+  NOT_SENT_CAUSES,
   type LivePeriod,
   type LogsSearch,
   type MessageChannel,
@@ -62,6 +64,7 @@ import {
   type RollingPeriod
 } from './period'
 import { useLogsUrl } from './useLogsUrl'
+import { useNotSentReason } from './useNotSentReason'
 
 const PAGE_SIZE = 50
 
@@ -91,6 +94,8 @@ const COUNTERS: Counter[] = [
 
 // Filters of "+ Filter", besides the statuses.
 const ENTITY_FILTERS = [
+  'message_status',
+  'cause',
   'channel',
   'list_id',
   'template_id',
@@ -146,6 +151,7 @@ export function MessagesTab({ workspaceId, permissions }: MessagesTabProps) {
   const { workspaces } = useAuth()
   const workspace = workspaces.find((candidate) => candidate.id === workspaceId)
   const timezone = workspace?.settings.timezone
+  const notSentReason = useNotSentReason(workspace)
   const { search, update, clear } = useLogsUrl(workspaceId, 'messages')
   const period: LivePeriod =
     (search.period as LivePeriod | undefined) ?? defaultMessagesPeriod(search)
@@ -165,7 +171,8 @@ export function MessagesTab({ workspaceId, permissions }: MessagesTabProps) {
     const out: MessageFilterParams = {}
     for (const key of FILTER_KEYS) {
       const value = search[key]
-      if (value !== undefined) Object.assign(out, { [key]: value })
+      // The URL's `status` is that of a webhook delivery, on another tab.
+      if (value !== undefined) Object.assign(out, { [key === 'message_status' ? 'status' : key]: value })
     }
     const bounds = periodBounds(period, now, { from: search.from, to: search.to })
     if (bounds.from) out.created_after = bounds.from
@@ -288,6 +295,8 @@ export function MessagesTab({ workspaceId, permissions }: MessagesTabProps) {
     complained: t`Complaints`
   }
   const entityLabels: Record<EntityFilter, string> = {
+    message_status: t`Status`,
+    cause: t`Reason not sent`,
     channel: t`Channel`,
     list_id: t`List`,
     template_id: t`Template ID`,
@@ -435,6 +444,26 @@ export function MessagesTab({ workspaceId, permissions }: MessagesTabProps) {
             selectable: true,
             selectedKeys: search.channel ? [search.channel] : [],
             onClick: ({ key: channel }) => apply({ channel: channel as MessageChannel })
+          }}
+        />
+      )
+    }
+    if (key === 'message_status' || key === 'cause') {
+      const value = search[key]
+      const options =
+        key === 'message_status'
+          ? MESSAGE_SEND_STATUSES.map((status) => ({ key: status as string, label: i18n._(MESSAGE_STATUS_LABELS[status]) }))
+          : NOT_SENT_CAUSES.map((cause) => ({ key: cause as string, label: i18n._(NOT_SENT_CAUSE_LABELS[cause]) }))
+      return (
+        <FilterChip
+          key={key}
+          {...chipProps(key)}
+          value={options.find((option) => option.key === value)?.label ?? t`Any`}
+          menu={{
+            items: options,
+            selectable: true,
+            selectedKeys: value ? [value] : [],
+            onClick: ({ key: chosen }) => apply({ [key]: chosen })
           }}
         />
       )
@@ -694,18 +723,21 @@ export function MessagesTab({ workspaceId, permissions }: MessagesTabProps) {
       title: columnTitles.error,
       key: 'error',
       hidden: !columns.error,
-      render: (_, message) =>
-        message.status_info ? (
-          <Tooltip title={message.status_info}>
-            <span className="block max-w-[240px] truncate text-warning-fg">
-              {message.status_info}
-            </span>
-          </Tooltip>
-        ) : message.complained_at ? (
+      render: (_, message) => {
+        const reason = notSentReason(message) ?? message.status_info
+        if (reason) {
+          return (
+            <Tooltip title={reason}>
+              <span className="block max-w-[240px] truncate text-warning-fg">{reason}</span>
+            </Tooltip>
+          )
+        }
+        return message.complained_at ? (
           <span className="text-warning-fg">{t`Marked as spam`}</span>
         ) : (
           <span className="text-ink-4">—</span>
         )
+      }
     },
     {
       title: columnTitles.id,
@@ -924,8 +956,9 @@ function Journey({ message, smtp, timezone }: JourneyProps) {
       icon: Send,
       label: message.failed_at ? t`Failed` : t`Sent`,
       at: message.failed_at ?? message.sent_at,
-      state: message.failed_at ? 'danger' : 'on',
-      off: t`Not sent`
+      // A message sent before the status was recorded always has its date.
+      state: message.failed_at ? 'danger' : message.sent_at ? 'on' : 'off',
+      off: message.status === 'pending' ? t`Waiting` : t`Not sent`
     },
     {
       key: 'delivered',

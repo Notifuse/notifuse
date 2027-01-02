@@ -533,6 +533,19 @@ func TestContactHandler_HandleDelete(t *testing.T) {
 			expectedMessage: "Failed to delete contact",
 		},
 		{
+			name:   "Delete Contact During An Upgrade",
+			method: http.MethodPost,
+			reqBody: domain.DeleteContactRequest{
+				WorkspaceID: "workspace123",
+				Email:       "test@example.com",
+			},
+			setupMock: func(m *mocks.MockContactService) {
+				m.EXPECT().DeleteContact(gomock.Any(), "workspace123", gomock.Any(), gomock.Any()).Return(fmt.Errorf("failed to end the emails of the contact: %w", domain.ErrSendingDraining))
+			},
+			expectedStatus:  http.StatusServiceUnavailable,
+			expectedMessage: "The contact cannot be deleted right now, try again in a moment",
+		},
+		{
 			name:    "Invalid Request Body",
 			method:  http.MethodPost,
 			reqBody: "invalid json",

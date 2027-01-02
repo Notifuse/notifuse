@@ -1,0 +1,89 @@
+package decision
+
+import (
+	"testing"
+
+	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/stretchr/testify/assert"
+)
+
+// The flags are hard bounce, complaint, soft bounces, unsubscribed, outside the audience, and
+// the right to override a hard bounce.
+//
+// Requirements: SEND-031, SEND-081.
+func TestAuthorize(t *testing.T) {
+	commercial := []flagRow[RecipientBlock]{
+		{"y-----", RecipientHardBounced},
+		{"ny----", RecipientComplained},
+		{"nny---", RecipientSoftBounceBlocked},
+		{"nnny--", RecipientUnsubscribed},
+		{"nnnny-", RecipientOutsideAudience},
+		{"nnnnn-", RecipientAllowed},
+	}
+	tests := map[Category][]flagRow[RecipientBlock]{
+		CategoryTransactional: {
+			{"y----n", RecipientHardBounced},
+			{"y----y", RecipientAllowed},
+			{"n-----", RecipientAllowed},
+		},
+		CategoryNonCommercialBroadcast: {
+			{"y-----", RecipientHardBounced},
+			{"n---y-", RecipientOutsideAudience},
+			{"n---n-", RecipientAllowed},
+		},
+		CategoryCommercial: commercial,
+		"":                 commercial,
+		"something_else":   commercial,
+	}
+	for category, rows := range tests {
+		t.Run(string(category), func(t *testing.T) {
+			forEachFlags(t, rows, func(t *testing.T, flags []bool, want RecipientBlock) {
+				assert.Equal(t, want, Authorize(category, RecipientState{
+					HardBounced: flags[0], Complained: flags[1], SoftBounceBlocked: flags[2],
+					Unsubscribed: flags[3], OutsideAudience: flags[4], OverridesHardBounce: flags[5],
+				}))
+			})
+		})
+	}
+}
+
+func TestSkipWithoutRecipient(t *testing.T) {
+	assert.True(t, SkipWithoutRecipient(false, 0))
+	assert.True(t, SkipWithoutRecipient(false, -1))
+	assert.False(t, SkipWithoutRecipient(false, 1))
+	assert.False(t, SkipWithoutRecipient(true, 0))
+	assert.False(t, SkipWithoutRecipient(true, 3))
+}
+
+func TestUnsubscribed(t *testing.T) {
+	statuses := []domain.ContactListStatus{domain.ContactListStatusActive, domain.ContactListStatusPending, domain.ContactListStatusUnsubscribed,
+		domain.ContactListStatusBounced, domain.ContactListStatusComplained, "", "something_else"}
+	for _, contact := range statuses {
+		for _, kept := range statuses {
+			want := contact == "unsubscribed" || kept == "unsubscribed"
+			assert.Equal(t, want, Unsubscribed(contact, kept), "contact %q, kept %q", contact, kept)
+		}
+	}
+}
+
+func TestBlocksForSoftBounces(t *testing.T) {
+	for emails, want := range map[int]bool{-1: false, 0: false, 4: false, 5: true, 6: true} {
+		assert.Equal(t, want, BlocksForSoftBounces(emails), "%d emails", emails)
+	}
+}
+
+// The flags are: the provider signs, a secret is held, the signature is right, the integration
+// predates signing.
+func TestAcceptsProviderEvent(t *testing.T) {
+	forEachFlags(t, []flagRow[bool]{
+		{"n---", true},
+		{"yyy-", true},
+		{"yyn-", false},
+		{"yn-y", true},
+		{"yn-n", false},
+	}, func(t *testing.T, flags []bool, want bool) {
+		assert.Equal(t, want, AcceptsProviderEvent(ProviderEventCheck{
+			ProviderSigns: flags[0], HasSecret: flags[1], ValidSignature: flags[2], PredatesSigning: flags[3],
+		}))
+	})
+}

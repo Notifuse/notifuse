@@ -28,7 +28,7 @@ type covWorkspaceDeps struct {
 
 func covWorkspaceService(ctrl *gomock.Controller, webhook *mocks.MockWebhookRegistrationService, supabase *SupabaseService, entitlements domain.EntitlementProvider) (*WorkspaceService, covWorkspaceDeps) {
 	deps := covWorkspaceDeps{
-		repo:    mocks.NewMockWorkspaceRepository(ctrl),
+		repo:    newWorkspaceRepo(ctrl),
 		auth:    mocks.NewMockAuthService(ctrl),
 		webhook: webhook,
 	}
@@ -251,11 +251,11 @@ func TestWorkspaceServiceCoverage_CreateIntegration(t *testing.T) {
 		defer ctrl.Finish()
 		svc, deps := covWorkspaceService(ctrl, nil, nil, nil)
 		deps.expectOwner(ctx, workspaceID, userID)
-		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(&domain.Workspace{ID: workspaceID, Name: "WS"}, nil)
+		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(&domain.Workspace{ID: workspaceID, Name: "WS"}, nil).AnyTimes()
 		// No Update expectation: validation failure must stop the write.
 
 		id, err := svc.CreateIntegration(ctx, domain.CreateIntegrationRequest{
-			WorkspaceID: workspaceID, Name: "", Type: domain.IntegrationTypeEmail, Provider: mailgunProvider(),
+			WorkspaceID: workspaceID, Name: "", Type: domain.IntegrationTypeEmail, Provider: mailgunProvider(), WebhookSecret: " signing-key ",
 		})
 		assert.Empty(t, id)
 		require.Error(t, err)
@@ -267,7 +267,7 @@ func TestWorkspaceServiceCoverage_CreateIntegration(t *testing.T) {
 		defer ctrl.Finish()
 		svc, deps := covWorkspaceService(ctrl, nil, nil, nil)
 		deps.expectOwner(ctx, workspaceID, userID)
-		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(&domain.Workspace{ID: workspaceID, Name: "WS"}, nil)
+		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(&domain.Workspace{ID: workspaceID, Name: "WS"}, nil).AnyTimes()
 
 		id, err := svc.CreateIntegration(ctx, domain.CreateIntegrationRequest{
 			WorkspaceID: workspaceID, Name: "Bogus", Type: domain.IntegrationType("bogus-type"),
@@ -302,7 +302,7 @@ func TestWorkspaceServiceCoverage_CreateIntegration(t *testing.T) {
 			})
 
 		id, err := svc.CreateIntegration(ctx, domain.CreateIntegrationRequest{
-			WorkspaceID: workspaceID, Name: "Mailgun Cov", Type: domain.IntegrationTypeEmail, Provider: mailgunProvider(),
+			WorkspaceID: workspaceID, Name: "Mailgun Cov", Type: domain.IntegrationTypeEmail, Provider: mailgunProvider(), WebhookSecret: " signing-key ",
 		})
 		require.NoError(t, err)
 		require.NotEmpty(t, id)
@@ -312,6 +312,7 @@ func TestWorkspaceServiceCoverage_CreateIntegration(t *testing.T) {
 		assert.Equal(t, "Mailgun Cov", written.Integrations[0].Name)
 		assert.Equal(t, domain.IntegrationTypeEmail, written.Integrations[0].Type)
 		assert.Equal(t, domain.EmailProviderKindMailgun, written.Integrations[0].EmailProvider.Kind)
+		assert.Equal(t, "signing-key", written.Integrations[0].WebhookSecret)
 	})
 
 	t.Run("webhook registration failure is logged and the creation still succeeds", func(t *testing.T) {
@@ -325,7 +326,7 @@ func TestWorkspaceServiceCoverage_CreateIntegration(t *testing.T) {
 		webhook.EXPECT().RegisterWebhooks(ctx, workspaceID, gomock.Any()).Return(nil, errors.New("cov webhook down"))
 
 		id, err := svc.CreateIntegration(ctx, domain.CreateIntegrationRequest{
-			WorkspaceID: workspaceID, Name: "Mailgun Cov", Type: domain.IntegrationTypeEmail, Provider: mailgunProvider(),
+			WorkspaceID: workspaceID, Name: "Mailgun Cov", Type: domain.IntegrationTypeEmail, Provider: mailgunProvider(), WebhookSecret: " signing-key ",
 		})
 		require.NoError(t, err)
 		assert.NotEmpty(t, id)
@@ -459,7 +460,7 @@ func TestWorkspaceServiceCoverage_CreateIntegration(t *testing.T) {
 		deps.repo.EXPECT().Update(auditCtx, gomock.Any()).Return(nil)
 
 		id, err := svc.CreateIntegration(auditCtx, domain.CreateIntegrationRequest{
-			WorkspaceID: workspaceID, Name: "Audited Mailgun", Type: domain.IntegrationTypeEmail, Provider: mailgunProvider(),
+			WorkspaceID: workspaceID, Name: "Audited Mailgun", Type: domain.IntegrationTypeEmail, Provider: mailgunProvider(), WebhookSecret: " signing-key ",
 		})
 		require.NoError(t, err)
 		require.NotEmpty(t, id)
@@ -548,7 +549,8 @@ func TestWorkspaceServiceCoverage_UpdateIntegration(t *testing.T) {
 		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(smtpWorkspace(), nil)
 		// No Update expectation.
 
-		err := svc.UpdateIntegration(ctx, domain.UpdateIntegrationRequest{WorkspaceID: workspaceID, IntegrationID: integrationID, Name: ""})
+		err := svc.UpdateIntegration(ctx, domain.UpdateIntegrationRequest{WorkspaceID: workspaceID, IntegrationID: integrationID, Name: "",
+			Provider: smtpWorkspace().Integrations[0].EmailProvider})
 		require.Error(t, err)
 		assert.Equal(t, domain.NewValidationError("integration name is required"), err)
 	})
@@ -562,7 +564,7 @@ func TestWorkspaceServiceCoverage_UpdateIntegration(t *testing.T) {
 		// No Update expectation.
 
 		err := svc.UpdateIntegration(ctx, domain.UpdateIntegrationRequest{WorkspaceID: workspaceID, IntegrationID: integrationID,
-			Name: "New", Provider: domain.EmailProvider{Kind: domain.EmailProviderKindSES}})
+			Name: "New", Provider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP}})
 		var validation domain.ValidationError
 		require.ErrorAs(t, err, &validation)
 		assert.Contains(t, validation.Message, "invalid provider configuration")
@@ -854,7 +856,7 @@ func TestWorkspaceServiceCoverage_DeleteIntegration(t *testing.T) {
 				EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, SMTP: &domain.SMTPSettings{Host: "h", Port: 587}},
 			}},
 		}
-		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(ws, nil)
+		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(ws, nil).MinTimes(1)
 		sentinel := errors.New("cov workspace write down")
 		deps.repo.EXPECT().Update(ctx, gomock.Any()).Return(sentinel)
 
@@ -867,15 +869,13 @@ func TestWorkspaceServiceCoverage_DeleteIntegration(t *testing.T) {
 	t.Run("non-SMTP email deletion tears down provider resources with exact arguments", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
+		ctx, leave := context.WithCancel(ctx)
+		defer leave()
 		webhook := mocks.NewMockWebhookRegistrationService(ctrl)
 		svc, deps := covWorkspaceService(ctrl, webhook, nil, nil)
 		deps.expectOwner(ctx, workspaceID, userID)
 		ws := &domain.Workspace{
 			ID: workspaceID, Name: "WS",
-			Settings: domain.WorkspaceSettings{
-				TransactionalEmailProviderID: integrationID,
-				MarketingEmailProviderID:     integrationID,
-			},
 			Integrations: []domain.Integration{{
 				ID: integrationID, Name: "Mailgun", Type: domain.IntegrationTypeEmail,
 				EmailProvider: domain.EmailProvider{
@@ -885,16 +885,43 @@ func TestWorkspaceServiceCoverage_DeleteIntegration(t *testing.T) {
 				},
 			}},
 		}
-		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(ws, nil)
-		webhook.EXPECT().DeleteIntegrationResources(ctx, workspaceID, integrationID).Return(nil)
-		deps.repo.EXPECT().Update(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, got *domain.Workspace) error {
-			assert.Empty(t, got.Integrations)
-			assert.Empty(t, got.Settings.TransactionalEmailProviderID)
-			assert.Empty(t, got.Settings.MarketingEmailProviderID)
-			return nil
-		})
+		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(ws, nil).MinTimes(1)
+		kept := ws.Integrations[0]
+		gomock.InOrder(
+			deps.repo.EXPECT().Update(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, got *domain.Workspace) error {
+				assert.Empty(t, got.Integrations)
+				return nil
+			}),
+			webhook.EXPECT().DeleteIntegrationResources(gomock.Any(), workspaceID, &kept).DoAndReturn(func(cleanup context.Context, _ string, _ *domain.Integration) error {
+				leave()
+				assert.NoError(t, cleanup.Err(), "a caller who leaves does not stop it")
+				_, bounded := cleanup.Deadline()
+				assert.True(t, bounded)
+				return nil
+			}),
+		)
 
 		require.NoError(t, svc.DeleteIntegration(ctx, workspaceID, integrationID))
+	})
+
+	t.Run("a deletion refused because a role took the integration meanwhile leaves its provider alone", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		webhook := mocks.NewMockWebhookRegistrationService(ctrl)
+		svc, deps := covWorkspaceService(ctrl, webhook, nil, nil)
+		deps.expectOwner(ctx, workspaceID, userID)
+		read := func(fallbacks ...string) *domain.Workspace {
+			return &domain.Workspace{ID: workspaceID, Name: "WS", Settings: domain.WorkspaceSettings{MarketingEmailProviderID: "main", MarketingFallbackIDs: fallbacks},
+				Integrations: []domain.Integration{{ID: integrationID, Name: "Mailgun", Type: domain.IntegrationTypeEmail,
+					EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindMailgun}}}}
+		}
+		gomock.InOrder(
+			deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(read(), nil),
+			deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(read(integrationID), nil),
+		)
+
+		var refused *domain.InvalidStateError
+		require.ErrorAs(t, svc.DeleteIntegration(ctx, workspaceID, integrationID), &refused)
+		assert.Equal(t, "in use", refused.Status)
 	})
 
 	t.Run("provider teardown failure is logged and deletion still succeeds", func(t *testing.T) {
@@ -914,8 +941,8 @@ func TestWorkspaceServiceCoverage_DeleteIntegration(t *testing.T) {
 				},
 			}},
 		}
-		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(ws, nil)
-		webhook.EXPECT().DeleteIntegrationResources(ctx, workspaceID, integrationID).Return(errors.New("cov provider teardown down"))
+		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(ws, nil).MinTimes(1)
+		webhook.EXPECT().DeleteIntegrationResources(gomock.Any(), workspaceID, gomock.Any()).Return(errors.New("cov provider teardown down"))
 		deps.repo.EXPECT().Update(ctx, gomock.Any()).Return(nil)
 
 		require.NoError(t, svc.DeleteIntegration(ctx, workspaceID, integrationID))
@@ -943,7 +970,7 @@ func TestWorkspaceServiceCoverage_DeleteIntegration(t *testing.T) {
 				SupabaseSettings: &domain.SupabaseIntegrationSettings{},
 			}},
 		}
-		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(ws, nil)
+		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(ws, nil).MinTimes(1)
 		deps.repo.EXPECT().Update(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, got *domain.Workspace) error {
 			assert.Empty(t, got.Integrations)
 			return nil
@@ -963,7 +990,7 @@ func TestWorkspaceServiceCoverage_DeleteIntegration(t *testing.T) {
 				ID: integrationID, Name: "Zaps", Type: domain.IntegrationTypeZapier, ZapierSettings: nil,
 			}},
 		}
-		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(ws, nil)
+		deps.repo.EXPECT().GetByID(ctx, workspaceID).Return(ws, nil).MinTimes(1)
 		deps.repo.EXPECT().Update(ctx, gomock.Any()).Return(nil)
 
 		require.NoError(t, svc.DeleteIntegration(ctx, workspaceID, integrationID))

@@ -825,16 +825,13 @@ func TestWebIdentifyTokenBoundCoversEveryStorableAddress(t *testing.T) {
 }
 
 // TestWebIdentifyTokenTTLStartsAtMint pins WHEN the identity window opens, so
-// nobody later reads WebIdentifyTokenTTL as seven days of clicking.
+// nobody later compiles an email long before it leaves.
 //
-// The expiry is stamped into the token at the mint, and the queue paths mint at
-// compile time: a queued broadcast and an automation email bake the token into
-// the HTML stored in email_queue, so the clock starts when that row is written,
-// not when the provider accepts the message. An entry that
-// waits — paused broadcast, rate-limited queue, retrying entry — is delivered
-// with less window than the constant suggests, and one that waits longer than
-// the TTL is delivered already dead. Nothing reports that: the click resolves
-// to nothing, the beat still returns 200, and the visit is recorded anonymously.
+// The expiry is stamped into the token at the mint. An email compiled ahead, as an automation email
+// that waited during the upgrade from a version before 47, is delivered with less window than the
+// constant suggests, and one that waits longer than the TTL is delivered already dead. Nothing
+// reports that: the click resolves to nothing, the beat still returns 200, and the visit is recorded
+// anonymously.
 //
 // This test changes no behaviour. It is here so that the day someone assumes
 // delivery-relative expiry, the assumption fails in CI instead of in a

@@ -24,7 +24,7 @@ func demoWebAnalyticsSvc(t *testing.T) (*DemoService, *mocks.MockWebAnalyticsRep
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	webRepo := mocks.NewMockWebAnalyticsRepository(ctrl)
-	wsRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	wsRepo := newWorkspaceRepo(ctrl)
 	customRepo := mocks.NewMockCustomEventRepository(ctrl)
 	svc := &DemoService{
 		logger:           logger.NewLoggerWithLevel("disabled"),
@@ -49,7 +49,7 @@ func TestEnableDemoWebAnalytics(t *testing.T) {
 		sentinel := errors.New("workspace gone")
 		wsRepo.EXPECT().GetByID(gomock.Any(), "ws-1").Return(nil, sentinel).Times(1)
 		_, err := svc.enableDemoWebAnalytics(ctx, "ws-1")
-		require.ErrorContains(t, err, "failed to load demo workspace:")
+		require.ErrorContains(t, err, "failed to enable demo web analytics:")
 		assert.ErrorIs(t, err, sentinel)
 	})
 
@@ -275,12 +275,10 @@ func TestDemoContactIdentities(t *testing.T) {
 			contactRepo,
 			mocks.NewMockWorkspaceRepository(ctrl),
 			authService,
-			mocks.NewMockMessageHistoryRepository(ctrl),
 			mocks.NewMockInboundWebhookEventRepository(ctrl),
 			mocks.NewMockContactListRepository(ctrl),
 			mocks.NewMockContactTimelineRepository(ctrl),
 			nil,
-			mocks.NewMockEmailQueueRepository(ctrl),
 			mocks.NewMockCustomEventRepository(ctrl),
 			mocks.NewMockSegmentRepository(ctrl),
 			mocks.NewMockContactSegmentQueueRepository(ctrl),

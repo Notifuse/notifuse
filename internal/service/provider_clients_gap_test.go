@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -177,108 +176,6 @@ func TestProviderGapMailgunDeleteRouteErrorIncludesBody(t *testing.T) {
 	err := svc.deleteRoute(context.Background(), domain.MailgunSettings{Domain: "d.example", APIKey: "k"}, "route-9")
 	// Real contract: deleteRoute (unlike the webhook methods) appends the body.
 	require.EqualError(t, err, "API returned non-OK status code 500: kaboom")
-}
-
-func gapSparkPost(t *testing.T, handler http.HandlerFunc) (*SparkPostService, *httptest.Server) {
-	t.Helper()
-	srv := httptest.NewServer(handler)
-	t.Cleanup(srv.Close)
-	ctrl := gomock.NewController(t)
-	svc := NewSparkPostService(srv.Client(), mocks.NewMockAuthService(ctrl), gapLogger(t))
-	return svc, srv
-}
-
-func TestProviderGapSparkPostCreateWebhookHTTPContract(t *testing.T) {
-	var gotPath, gotAuth, gotCT string
-	var gotBody map[string]interface{}
-	svc, srv := gapSparkPost(t, func(w http.ResponseWriter, r *http.Request) {
-		gotPath = r.URL.Path
-		gotAuth = r.Header.Get("Authorization")
-		gotCT = r.Header.Get("Content-Type")
-		_ = json.NewDecoder(r.Body).Decode(&gotBody)
-		w.WriteHeader(http.StatusCreated)
-		_, _ = w.Write([]byte(`{"results":{"id":"wh-42","name":"Notifuse-int","target":"https://cb.example/hook","events":["delivery"],"active":true}}`))
-	})
-	cfg := domain.SparkPostSettings{Endpoint: srv.URL, APIKey: "sp-key"}
-	got, err := svc.CreateWebhook(context.Background(), cfg, domain.SparkPostWebhook{Name: "Notifuse-int", Target: "https://cb.example/hook", Events: []string{"delivery"}, Active: true, AuthType: "none"})
-	require.NoError(t, err)
-	require.NotNil(t, got)
-	assert.Equal(t, "wh-42", got.Results.ID)
-	assert.Equal(t, "/api/v1/webhooks", gotPath)
-	assert.Equal(t, "Bearer sp-key", gotAuth)
-	assert.Equal(t, "application/json", gotCT)
-	assert.Equal(t, "Notifuse-int", gotBody["name"])
-	assert.Equal(t, "https://cb.example/hook", gotBody["target"])
-	assert.Equal(t, []interface{}{"delivery"}, gotBody["events"])
-}
-
-func TestProviderGapSparkPostErrorMapping(t *testing.T) {
-	svc, srv := gapSparkPost(t, func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"errors":[{"message":"bad"}]}`))
-	})
-	cfg := domain.SparkPostSettings{Endpoint: srv.URL, APIKey: "sp-key"}
-	_, err := svc.CreateWebhook(context.Background(), cfg, domain.SparkPostWebhook{Name: "n", Target: "https://cb.example/h"})
-	require.EqualError(t, err, "API returned non-OK status code 400")
-
-	svc2, srv2 := gapSparkPost(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "/api/v1/webhooks/wh-7", r.URL.Path)
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"errors":[{"message":"missing"}]}`))
-	})
-	cfg2 := domain.SparkPostSettings{Endpoint: srv2.URL, APIKey: "sp-key"}
-	_, err = svc2.GetWebhook(context.Background(), cfg2, "wh-7")
-	require.EqualError(t, err, "API returned non-OK status code 404")
-}
-
-func TestProviderGapSparkPostDeleteAndTestWebhook(t *testing.T) {
-	var paths []string
-	svc, srv := gapSparkPost(t, func(w http.ResponseWriter, r *http.Request) {
-		paths = append(paths, r.Method+" "+r.URL.Path)
-		if strings.HasSuffix(r.URL.Path, "/validate") {
-			w.WriteHeader(http.StatusUnprocessableEntity)
-			_, _ = w.Write([]byte(`{"errors":[{"message":"invalid"}]}`))
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
-	cfg := domain.SparkPostSettings{Endpoint: srv.URL, APIKey: "sp-key"}
-	require.NoError(t, svc.DeleteWebhook(context.Background(), cfg, "wh-7"))
-	require.EqualError(t, svc.TestWebhook(context.Background(), cfg, "wh-7"), "API returned non-OK status code 422")
-	assert.Equal(t, []string{"DELETE /api/v1/webhooks/wh-7", "POST /api/v1/webhooks/wh-7/validate"}, paths)
-}
-
-func TestProviderGapSparkPostValidateWebhook(t *testing.T) {
-	var gotBody map[string]string
-	svc, srv := gapSparkPost(t, func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewDecoder(r.Body).Decode(&gotBody)
-		assert.Equal(t, "/api/v1/webhooks/validate", r.URL.Path)
-		_, _ = w.Write([]byte(`{"results":{"valid":true}}`))
-	})
-	cfg := domain.SparkPostSettings{Endpoint: srv.URL, APIKey: "sp-key"}
-	valid, err := svc.ValidateWebhook(context.Background(), cfg, domain.SparkPostWebhook{Target: "https://cb.example/hook"})
-	require.NoError(t, err)
-	assert.True(t, valid)
-	assert.Equal(t, map[string]string{"target": "https://cb.example/hook"}, gotBody)
-
-	// Real contract: ValidateWebhook does not check the status code; a decodable
-	// body wins even on an error status.
-	svc2, srv2 := gapSparkPost(t, func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = w.Write([]byte(`{"results":{"valid":false}}`))
-	})
-	cfg2 := domain.SparkPostSettings{Endpoint: srv2.URL, APIKey: "sp-key"}
-	valid, err = svc2.ValidateWebhook(context.Background(), cfg2, domain.SparkPostWebhook{Target: "https://cb.example/hook"})
-	require.NoError(t, err)
-	assert.False(t, valid)
-
-	svc3, srv3 := gapSparkPost(t, func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`not-json`))
-	})
-	cfg3 := domain.SparkPostSettings{Endpoint: srv3.URL, APIKey: "sp-key"}
-	_, err = svc3.ValidateWebhook(context.Background(), cfg3, domain.SparkPostWebhook{Target: "https://cb.example/hook"})
-	require.Error(t, err)
-	assert.True(t, strings.HasPrefix(err.Error(), "failed to decode validation response:"), "got %q", err.Error())
 }
 
 func TestProviderGapSESAddressEncoding(t *testing.T) {

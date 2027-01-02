@@ -1,0 +1,62 @@
+Suppression:
+  type: object
+  required:
+    - cause
+    - active
+  properties:
+    cause:
+      type: string
+      enum: [hard_bounce, complaint, soft_bounce]
+      description: |
+        What blocked the address. `hard_bounce` stops every email to it. `complaint` and `soft_bounce`,
+        which is several temporary refusals, stop commercial emails only.
+      example: hard_bounce
+    active:
+      type: boolean
+      description: Whether the cause still blocks the address. `false` once it was lifted.
+      example: true
+    suppressed_at:
+      type: string
+      format: date-time
+      description: When the address was last blocked
+    origin:
+      type: string
+      enum: [provider_webhook, provider_api_refusal, smtp_rcpt_refusal, soft_bounce_threshold, migration]
+      description: |
+        Where the block comes from: an event or a refusal of the email provider, enough soft bounces, or
+        the upgrade to Notifuse 47 (`migration`).
+    lifted_at:
+      type: string
+      format: date-time
+      description: When it was last lifted
+    lifted_origin:
+      type: string
+      enum: [manual, double_optin, transactional_delivery, soft_bounce_recount]
+      description: |
+        What lifted it: a person or an API key (`manual`), a confirmed subscription, a transactional email
+        that was delivered, or a delivery learned late.
+    lifted_by:
+      type: string
+      description: ID of the user or API key that lifted it, when it was one
+
+LiftSuppressionRequest:
+  type: object
+  required:
+    - workspace_id
+    - email
+    - cause
+  properties:
+    workspace_id:
+      type: string
+      description: The ID of the workspace
+      example: ws_1234567890
+    email:
+      type: string
+      format: email
+      description: The blocked address. It does not have to be a contact's.
+      example: user@example.com
+    cause:
+      type: string
+      enum: [hard_bounce, complaint, soft_bounce]
+      description: The cause to lift. The others stay.
+      example: hard_bounce

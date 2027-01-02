@@ -10,6 +10,7 @@ import (
 
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/app"
+	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/internal/service"
 	"github.com/Notifuse/notifuse/tests/testutil"
@@ -20,8 +21,7 @@ import (
 
 // TestAutomationReplyExitStats checks, against a real database, that contacts leaving an
 // automation by replying ("Exit on reply") are counted in its stats.exited, like every
-// exit the executor makes. ExitContactJourneysOnReply used to move the journeys to
-// 'exited' without touching the counter.
+// exit the executor makes.
 func TestAutomationReplyExitStats(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -87,6 +87,18 @@ func TestAutomationReplyExitStats(t *testing.T) {
 		return status
 	}
 	str := func(s string) *string { return &s }
+	sendings := repository.NewSendingRepository(suite.ServerManager.GetApp().GetWorkspaceRepository())
+	// reply applies what a reply of the contact asks for: the end of its journeys in one automation, or
+	// in all of them. The request is written as already taken, so that nothing else applies it.
+	reply := func(email string, automationID *string, at time.Time) error {
+		effect := domain.SendEffect{ID: uuid.NewString(), Kind: domain.SendEffectKindAutomationExitOnReply, ClaimToken: uuid.NewString()}
+		if err := workspaceDB.QueryRowContext(ctx, `INSERT INTO outbox (id, idempotency_key, kind, contact_id, payload, claim_token, lease_until)
+			SELECT $1::uuid, $1::text, $2, c.id, jsonb_build_object('automation_id', $4::text, 'at', $5::timestamptz), $6::uuid, clock_timestamp() + INTERVAL '1 minute'
+			FROM contacts c WHERE c.email = $3 RETURNING id`, effect.ID, effect.Kind, email, automationID, at, effect.ClaimToken).Scan(&effect.ID); err != nil {
+			return err
+		}
+		return sendings.ApplyEffect(ctx, workspaceID, effect)
+	}
 
 	before := time.Now().UTC()
 	past := before.Add(-time.Hour)
@@ -100,14 +112,13 @@ func TestAutomationReplyExitStats(t *testing.T) {
 		enroll(t, second, email, past)
 		enroll(t, other, email, past)
 
-		n, err := repo.ExitContactJourneysOnReply(ctx, workspaceID, email, nil, "replied", before)
-		require.NoError(t, err)
-		assert.Equal(t, 2, n, "two journeys exited")
+		require.NoError(t, reply(email, nil, before))
 
 		assert.Equal(t, map[string]int{"enrolled": 9, "exited": 5}, stats(t, first))
 		assert.Equal(t, map[string]int{"exited": 1}, stats(t, second), "SQL NULL stats start at zero")
 		assert.Equal(t, map[string]int{"enrolled": 3, "exited": 1}, stats(t, other), "no exit_on_reply: untouched")
 		assert.Equal(t, "exited", journeyStatus(t, first, email))
+		assert.Equal(t, "exited", journeyStatus(t, second, email))
 		assert.Equal(t, "active", journeyStatus(t, other, email))
 	})
 
@@ -118,16 +129,14 @@ func TestAutomationReplyExitStats(t *testing.T) {
 		enroll(t, target, email, past)
 		enroll(t, sibling, email, past)
 
-		n, err := repo.ExitContactJourneysOnReply(ctx, workspaceID, email, &target, "replied", before)
-		require.NoError(t, err)
-		assert.Equal(t, 1, n)
+		require.NoError(t, reply(email, &target, before))
 
 		assert.Equal(t, map[string]int{"exited": 1}, stats(t, target))
 		assert.Equal(t, map[string]int{"exited": 7}, stats(t, sibling))
 		assert.Equal(t, "active", journeyStatus(t, sibling, email))
 
 		// The automation must still load: an array in stats would fail its unmarshal.
-		_, err = repo.GetByID(ctx, workspaceID, target)
+		_, err := repo.GetByID(ctx, workspaceID, target)
 		require.NoError(t, err)
 	})
 
@@ -136,9 +145,7 @@ func TestAutomationReplyExitStats(t *testing.T) {
 		automationID := newAutomation(t, true, str(`{"exited": 2}`))
 		enroll(t, automationID, email, before.Add(time.Minute))
 
-		n, err := repo.ExitContactJourneysOnReply(ctx, workspaceID, email, nil, "replied", before)
-		require.NoError(t, err)
-		assert.Equal(t, 0, n)
+		require.NoError(t, reply(email, nil, before))
 		assert.Equal(t, map[string]int{"exited": 2}, stats(t, automationID))
 		assert.Equal(t, "active", journeyStatus(t, automationID, email))
 	})
@@ -158,8 +165,7 @@ func TestAutomationReplyExitStats(t *testing.T) {
 			wg.Add(1)
 			go func(email string) {
 				defer wg.Done()
-				_, err := repo.ExitContactJourneysOnReply(ctx, workspaceID, email, nil, "replied", before)
-				errs <- err
+				errs <- reply(email, nil, before)
 			}(email)
 		}
 		wg.Wait()

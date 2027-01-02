@@ -6,7 +6,7 @@ import type { Broadcast, BroadcastStatus, TestResultsResponse } from '../../serv
 import type { MessageHistoryStatusSum } from '../../services/api/messages_history'
 import type { Workspace } from '../../services/api/types'
 import type { UserPermissions } from '../../services/api/workspace'
-import type { DeliveryVerdict, ProgressStats } from '../../components/broadcasts/broadcastStatus'
+import type { BroadcastProgress } from '../../components/broadcasts/broadcastStatus'
 import { ApiError } from '../../services/api/errors'
 
 interface DetailData {
@@ -15,11 +15,9 @@ interface DetailData {
   started: boolean
   live: boolean
   refetchInterval: number | false
-  task?: { error_message?: string }
+  stalled: boolean
   statsQuery: { data?: { stats: MessageHistoryStatusSum }; isError: boolean }
-  enqueued?: number
-  progress?: ProgressStats
-  verdict?: DeliveryVerdict
+  progress?: BroadcastProgress
   abEnabled: boolean
   testResults?: TestResultsResponse
   variationStats: Record<string, MessageHistoryStatusSum>
@@ -61,6 +59,9 @@ const totals = (overrides: Partial<MessageHistoryStatusSum> = {}): MessageHistor
   total_bounced: 2,
   total_complained: 0,
   total_failed: 0,
+  total_expired: 0,
+  total_skipped: 0,
+  total_cancelled: 0,
   total_opened: 197,
   total_clicked: 38,
   total_unsubscribed: 0,
@@ -74,9 +75,10 @@ function broadcast(overrides: Partial<Broadcast> = {}): Broadcast {
     id: 'b1',
     workspace_id: 'ws1',
     name: 'Winter sales',
-    status: 'processed',
-    audience: { list: 'l1', segments: [], exclude_unsubscribed: true },
-    schedule: { is_scheduled: false },
+    status: 'completed',
+    ab_phase: 'none',
+    commercial: true,
+    audience: { list: 'l1', segments: [] },
     test_settings: { enabled: false, sample_percentage: 0, auto_send_winner: false, variations: [] },
     tracking_mode: 'opens_and_clicks',
     started_at: '2026-11-28T09:00:00Z',
@@ -96,6 +98,7 @@ function data(overrides: Partial<DetailData> = {}): DetailData {
     started,
     live: false,
     refetchInterval: false,
+    stalled: false,
     statsQuery: { data: started ? { stats: totals() } : undefined, isError: false },
     abEnabled: !!b.test_settings?.enabled,
     variationStats: {},
@@ -113,9 +116,10 @@ function renderDetail(onBack = vi.fn(), perms: UserPermissions = permissions) {
   return onBack
 }
 
-const abBroadcast = (status: BroadcastStatus, winning?: string) =>
+const abBroadcast = (ab_phase: Broadcast['ab_phase'], winning?: string) =>
   broadcast({
-    status,
+    status: 'sending',
+    ab_phase,
     winning_template: winning,
     test_settings: {
       enabled: true,
@@ -165,14 +169,11 @@ describe('MobileBroadcastDetail', () => {
   const statuses: [string, string, boolean][] = [
     ['draft', 'Draft', false],
     ['scheduled', 'Scheduled', false],
-    ['processing', 'Sending', true],
+    ['sending', 'Sending', true],
     ['paused', 'Paused', true],
-    ['processed', 'Sent', true],
+    ['completed', 'Sent', true],
     ['cancelled', 'Cancelled', true],
     ['failed', 'Failed', true],
-    ['testing', 'Testing', true],
-    ['test_completed', 'Pick a winner', true],
-    ['winner_selected', 'Sending', true],
     ['', '', true],
     ['archived', 'archived', true]
   ]
@@ -190,12 +191,10 @@ describe('MobileBroadcastDetail', () => {
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Broadcasts'])
   })
 
-  it('shows the progress while the queue still sends', () => {
+  it('shows the progress while emails wait', () => {
     state.data = data({
-      broadcast: broadcast({ completed_at: undefined }),
-      enqueued: 8640,
-      progress: { remaining: 5460, processed: 3180, enqueuedCount: 8640, sentCount: 3180, failedCount: 0, inFlight: 5460 },
-      verdict: { kind: 'sending', remaining: 5460 }
+      broadcast: broadcast({ status: 'sending', completed_at: undefined }),
+      progress: { total: 8640, sent: 3180, notSent: 0, waiting: 5460, failed: 0 }
     })
     renderDetail()
     expect(screen.getByRole('region', { name: 'Progress' })).toBeInTheDocument()
@@ -206,10 +205,16 @@ describe('MobileBroadcastDetail', () => {
     expect(screen.queryByRole('region', { name: 'Progress' })).toBeNull()
   })
 
-  it('says why the sending task failed', () => {
-    state.data = data({ task: { error_message: 'Provider refused the credentials' } })
+  it('says why it is paused', () => {
+    state.data = data({ broadcast: broadcast({ status: 'paused', pause_cause: 'monthly_cap' }) })
     renderDetail()
-    expect(screen.getByRole('alert')).toHaveTextContent('Provider refused the credentials')
+    expect(screen.getByRole('alert')).toHaveTextContent('reached its monthly cap')
+  })
+
+  it('says when no provider can send', () => {
+    state.data = data({ broadcast: broadcast({ status: 'sending' }), stalled: true })
+    renderDetail()
+    expect(screen.getByText(/No email provider can send right now/)).toBeInTheDocument()
   })
 
   it('shows the figures to no one without the message history right', () => {
@@ -225,7 +230,7 @@ describe('MobileBroadcastDetail', () => {
   })
 
   it('shows the variants of a test in progress, without a way to pick a winner', () => {
-    const b = abBroadcast('test_completed')
+    const b = abBroadcast('waiting_winner')
     state.data = data({
       broadcast: b,
       variationStats: {
@@ -245,7 +250,7 @@ describe('MobileBroadcastDetail', () => {
   })
 
   it('names the winner once picked', () => {
-    state.data = data({ broadcast: abBroadcast('winner_selected', 'tb') })
+    state.data = data({ broadcast: abBroadcast('sending_winner', 'tb') })
     renderDetail()
     const variants = screen.getByRole('region', { name: 'Variants' })
     const winner = within(variants).getByText('Winner')

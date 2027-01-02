@@ -1,14 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
 import dayjs from '../../lib/dayjs'
-import type { ScheduleSettings } from '../../services/api/broadcast'
-
-/** The instant a schedule names, or null when it names no date. */
-export function scheduledInstant(schedule: ScheduleSettings | undefined, fallbackTimezone: string) {
-  if (!schedule?.scheduled_date) return null
-  const timezone = schedule.timezone || fallbackTimezone
-  const instant = dayjs.tz(`${schedule.scheduled_date} ${schedule.scheduled_time || '00:00'}`, 'YYYY-MM-DD HH:mm', timezone)
-  return instant.isValid() ? { instant, timezone } : null
-}
 
 /** Dates of the broadcasts screens, in the console's language and the given timezone. */
 export function useBroadcastDates() {

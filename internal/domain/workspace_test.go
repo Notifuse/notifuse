@@ -1372,34 +1372,6 @@ func TestEmailProvider_EncryptDecryptSecretKeys(t *testing.T) {
 		assert.Equal(t, "password", provider.SMTP.Password)
 	})
 
-	t.Run("SparkPost provider encryption/decryption", func(t *testing.T) {
-		provider := EmailProvider{
-			Kind: EmailProviderKindSparkPost,
-			Senders: []EmailSender{
-				{
-					ID:    "default",
-					Email: "default@example.com",
-					Name:  "Default Sender",
-				},
-			},
-			SparkPost: &SparkPostSettings{
-				APIKey:   "api-key",
-				Endpoint: "https://api.sparkpost.com",
-			},
-		}
-
-		// Test encryption
-		err := provider.EncryptSecretKeys(passphrase)
-		assert.NoError(t, err)
-		assert.NotEmpty(t, provider.SparkPost.EncryptedAPIKey)
-		assert.Empty(t, provider.SparkPost.APIKey)
-
-		// Test decryption
-		err = provider.DecryptSecretKeys(passphrase)
-		assert.NoError(t, err)
-		assert.Equal(t, "api-key", provider.SparkPost.APIKey)
-	})
-
 	t.Run("Wrong passphrase decryption", func(t *testing.T) {
 		provider := EmailProvider{
 			Kind: EmailProviderKindSES,
@@ -1549,80 +1521,6 @@ func TestSMTPSettings_EncryptDecryptPassword(t *testing.T) {
 	err = settings.DecryptPassword("wrong-passphrase")
 	assert.Error(t, err)
 	assert.NotEqual(t, password, settings.Password)
-}
-
-func TestSparkPostSettings_Validate(t *testing.T) {
-	passphrase := "test-passphrase"
-	testCases := []struct {
-		name     string
-		settings SparkPostSettings
-		wantErr  bool
-		errMsg   string
-	}{
-		{
-			name: "valid settings",
-			settings: SparkPostSettings{
-				APIKey:   "test-api-key",
-				Endpoint: "https://api.sparkpost.com",
-			},
-			wantErr: false,
-		},
-		{
-			name: "missing endpoint",
-			settings: SparkPostSettings{
-				APIKey:   "test-api-key",
-				Endpoint: "",
-			},
-			wantErr: true,
-			errMsg:  "endpoint is required",
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			err := tc.settings.Validate(passphrase)
-			if tc.wantErr {
-				assert.Error(t, err)
-				if tc.errMsg != "" {
-					assert.Contains(t, err.Error(), tc.errMsg)
-				}
-			} else {
-				assert.NoError(t, err)
-			}
-		})
-	}
-}
-
-func TestSparkPostSettings_EncryptDecryptAPIKey(t *testing.T) {
-	passphrase := "test-passphrase"
-	apiKey := "test-api-key"
-
-	settings := SparkPostSettings{
-		APIKey:   apiKey,
-		Endpoint: "https://api.sparkpost.com",
-	}
-
-	// Test encryption
-	err := settings.EncryptAPIKey(passphrase)
-	assert.NoError(t, err)
-	assert.NotEmpty(t, settings.EncryptedAPIKey)
-	assert.Equal(t, apiKey, settings.APIKey) // Original API key should be unchanged
-
-	// Save encrypted API key
-	encryptedAPIKey := settings.EncryptedAPIKey
-
-	// Test decryption
-	settings.APIKey = "" // Clear API key
-	err = settings.DecryptAPIKey(passphrase)
-	assert.NoError(t, err)
-	assert.Equal(t, apiKey, settings.APIKey)
-
-	// Test decryption with wrong passphrase
-	settings.APIKey = "" // Clear API key
-	settings.EncryptedAPIKey = encryptedAPIKey
-	err = settings.DecryptAPIKey("wrong-passphrase")
-	assert.Error(t, err)
-	assert.NotEqual(t, apiKey, settings.APIKey)
 }
 
 func TestAmazonSES_Validate(t *testing.T) {
@@ -2371,92 +2269,6 @@ func TestWorkspace_GetEmailProvider(t *testing.T) {
 					Port:     587,
 					Username: "marketing-user",
 					Password: "marketing-pass",
-				},
-			},
-			expectedError: false,
-		},
-		{
-			// A transactional-only provider must be rejected at marketing
-			// resolution: this is the send-path backstop that covers
-			// assignments made before the restriction existed.
-			name: "marketing provider is transactional-only",
-			workspace: Workspace{
-				ID:   "test-workspace",
-				Name: "Test Workspace",
-				Settings: WorkspaceSettings{
-					MarketingEmailProviderID: "mailjet-provider",
-				},
-				Integrations: []Integration{
-					{
-						ID:   "mailjet-provider",
-						Name: "Mailjet Provider",
-						Type: IntegrationTypeEmail,
-						EmailProvider: EmailProvider{
-							Kind:               EmailProviderKindMailjet,
-							RateLimitPerMinute: 25,
-							Mailjet: &MailjetSettings{
-								APIKey:    "apikey-test",
-								SecretKey: "secretkey-test",
-							},
-						},
-						CreatedAt: now,
-						UpdatedAt: now,
-					},
-				},
-			},
-			isMarketing:     true, // Marketing
-			expectedResult:  nil,
-			expectedError:   true,
-			expectedErrText: "cannot be used as a marketing email provider",
-		},
-		{
-			// The same transactional-only provider stays fully usable for
-			// transactional email.
-			name: "transactional-only provider allowed as transactional",
-			workspace: Workspace{
-				ID:   "test-workspace",
-				Name: "Test Workspace",
-				Settings: WorkspaceSettings{
-					TransactionalEmailProviderID: "mailjet-provider",
-				},
-				Integrations: []Integration{
-					{
-						ID:   "mailjet-provider",
-						Name: "Mailjet Provider",
-						Type: IntegrationTypeEmail,
-						EmailProvider: EmailProvider{
-							Kind:               EmailProviderKindMailjet,
-							RateLimitPerMinute: 25,
-							Senders: []EmailSender{
-								{
-									ID:    "123e4567-e89b-12d3-a456-426614174000",
-									Email: "transactional@example.com",
-									Name:  "Transactional Sender",
-								},
-							},
-							Mailjet: &MailjetSettings{
-								APIKey:    "apikey-test",
-								SecretKey: "secretkey-test",
-							},
-						},
-						CreatedAt: now,
-						UpdatedAt: now,
-					},
-				},
-			},
-			isMarketing: false, // Transactional
-			expectedResult: &EmailProvider{
-				Kind: EmailProviderKindMailjet,
-				Senders: []EmailSender{
-					{
-						ID:    "123e4567-e89b-12d3-a456-426614174000",
-						Email: "transactional@example.com",
-						Name:  "Transactional Sender",
-					},
-				},
-				Mailjet: &MailjetSettings{
-					APIKey:    "apikey-test",
-					SecretKey: "secretkey-test",
 				},
 			},
 			expectedError: false,

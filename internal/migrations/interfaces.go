@@ -3,6 +3,7 @@ package migrations
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 
 	"github.com/Notifuse/notifuse/config"
@@ -46,14 +47,21 @@ type MigrationPrechecker interface {
 }
 
 // PrecheckError is returned by RunMigrations when a precheck gave reasons. Nothing was
-// written: no migration ran, and the database version is unchanged.
+// written: no migration ran, and the database version is unchanged. A staged migration is
+// checked twice, and can be refused after the migrations before it ran: ReachedVersion is
+// then the version they brought the database to.
 type PrecheckError struct {
-	Reasons []string
+	Reasons        []string
+	ReachedVersion float64
 }
 
 func (e *PrecheckError) Error() string {
 	var b strings.Builder
-	b.WriteString("the upgrade cannot start, and nothing was changed. Fix the following, then start Notifuse again:")
+	if e.ReachedVersion != 0 {
+		fmt.Fprintf(&b, "the upgrade stopped at version %.0f of the database, which version %.0f of Notifuse can run. Fix the following with it, then start this version again:", e.ReachedVersion, e.ReachedVersion)
+	} else {
+		b.WriteString("the upgrade cannot start, and nothing was changed. Fix the following, then start Notifuse again:")
+	}
 	for _, reason := range e.Reasons {
 		b.WriteString("\n  - ")
 		b.WriteString(reason)

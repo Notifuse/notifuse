@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"database/sql"
 	"testing"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -109,12 +108,16 @@ func TestBroadcastService_UpdateBroadcast_RecipientFeedNeedsContactsRead(t *test
 				authAs(d.authService, ctx, "w1", "member", perms)
 				stored := testBroadcast("w1", "b1")
 				stored.DataFeed = tt.stored
-				d.repo.EXPECT().WithTransaction(ctx, "w1", gomock.Any()).DoAndReturn(
-					func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) })
-				d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, gomock.Any(), "w1", "b1").Return(stored, nil)
 				refused := tt.refused && !canReadContacts
+				d.engine.EXPECT().Edit(gomock.Any(), "w1", "b1", gomock.Any()).DoAndReturn(func(_ context.Context, _, _ string, edit domain.BroadcastEdit) error {
+					if edit.Allow == nil {
+						return nil
+					}
+					before := domain.BroadcastSettings{DataFeed: stored.DataFeed}
+					return edit.Allow(before, edit.Apply(before))
+				})
 				if !refused {
-					d.repo.EXPECT().UpdateBroadcastTx(ctx, gomock.Any(), gomock.Any()).Return(nil)
+					d.repo.EXPECT().GetBroadcast(gomock.Any(), "w1", "b1").Return(stored, nil)
 				}
 				_, err := d.svc.UpdateBroadcast(ctx, &domain.UpdateBroadcastRequest{
 					WorkspaceID: "w1", ID: "b1", Name: "Renamed", Audience: stored.Audience, DataFeed: tt.sent,

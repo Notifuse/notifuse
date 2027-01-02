@@ -38,7 +38,7 @@ export interface MessageHistoryEntityData {
 export interface InboundWebhookEventEntityData {
   id: string
   type: string // delivered, bounce, complaint, unsubscribe, opened, clicked, auth_email, before_user_created
-  source: string // ses, postmark, mailgun, sparkpost, mailjet, smtp, supabase
+  source: string // ses, postmark, mailgun, sendgrid, smtp, supabase
   message_id?: string | null
   timestamp: string
   bounce_type?: string | null

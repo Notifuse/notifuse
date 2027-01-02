@@ -13,7 +13,9 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/logger"
@@ -743,11 +745,11 @@ func sameStringSet(a, b []string) bool {
 func (s *MailgunService) SendEmail(ctx context.Context, request domain.SendEmailProviderRequest) error {
 	// Validate the request
 	if err := request.Validate(); err != nil {
-		return fmt.Errorf("invalid request: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("invalid request: %w", err))
 	}
 
 	if request.Provider.Mailgun == nil {
-		return fmt.Errorf("mailgun provider is not configured")
+		return refusedAttempt(domain.RefusalTargetAccount, fmt.Errorf("mailgun provider is not configured"))
 	}
 
 	// Determine endpoint based on region
@@ -814,35 +816,20 @@ func (s *MailgunService) sendEmailSimple(ctx context.Context, apiURL string, req
 
 	// Set a deterministic RFC Message-ID = <messageID@domain> so a reply's
 	// In-Reply-To echoes it and can be matched back to the send (stop-on-reply).
-	form.Add("h:Message-Id", domain.BuildRFCMessageID(request.MessageID, request.FromAddress))
+	form.Add("h:Message-Id", mailgunMessageID(request))
 
 	// Create the request
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("Failed to create request for sending Mailgun email: %v", err))
-		return fmt.Errorf("failed to create request: %w", err)
+		return refusedAttempt(domain.RefusalTargetAccount, fmt.Errorf("failed to create request: %w", err))
 	}
 
 	// Set basic auth header
 	req.SetBasicAuth("api", request.Provider.Mailgun.APIKey)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	// Send the request
-	resp, err := s.httpClient.Do(req)
-	if err != nil {
-		s.logger.Error(fmt.Sprintf("Failed to execute request for sending Mailgun email: %v", err))
-		return fmt.Errorf("failed to execute request: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	// Check response
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		s.logger.Error(fmt.Sprintf("Mailgun API returned non-OK status code %d: %s", resp.StatusCode, string(body)))
-		return fmt.Errorf("API returned non-OK status code %d", resp.StatusCode)
-	}
-
-	return nil
+	return s.deliver(req, request)
 }
 
 // sendEmailWithAttachments sends an email with attachments using multipart/form-data
@@ -852,20 +839,20 @@ func (s *MailgunService) sendEmailWithAttachments(ctx context.Context, apiURL st
 
 	// Add basic fields
 	if err := writer.WriteField("from", fmt.Sprintf("%s <%s>", request.FromName, request.FromAddress)); err != nil {
-		return fmt.Errorf("failed to write from field: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to write from field: %w", err))
 	}
 	if err := writer.WriteField("to", request.To); err != nil {
-		return fmt.Errorf("failed to write to field: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to write to field: %w", err))
 	}
 	if err := writer.WriteField("subject", request.Subject); err != nil {
-		return fmt.Errorf("failed to write subject field: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to write subject field: %w", err))
 	}
 	if err := writer.WriteField("html", request.Content); err != nil {
-		return fmt.Errorf("failed to write html field: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to write html field: %w", err))
 	}
 	if request.TextContent != "" {
 		if err := writer.WriteField("text", request.TextContent); err != nil {
-			return fmt.Errorf("failed to write text field: %w", err)
+			return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to write text field: %w", err))
 		}
 	}
 
@@ -873,7 +860,7 @@ func (s *MailgunService) sendEmailWithAttachments(ctx context.Context, apiURL st
 	for _, ccAddress := range request.EmailOptions.CC {
 		if ccAddress != "" {
 			if err := writer.WriteField("cc", ccAddress); err != nil {
-				return fmt.Errorf("failed to write cc field: %w", err)
+				return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to write cc field: %w", err))
 			}
 		}
 	}
@@ -882,7 +869,7 @@ func (s *MailgunService) sendEmailWithAttachments(ctx context.Context, apiURL st
 	for _, bccAddress := range request.EmailOptions.BCC {
 		if bccAddress != "" {
 			if err := writer.WriteField("bcc", bccAddress); err != nil {
-				return fmt.Errorf("failed to write bcc field: %w", err)
+				return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to write bcc field: %w", err))
 			}
 		}
 	}
@@ -890,36 +877,36 @@ func (s *MailgunService) sendEmailWithAttachments(ctx context.Context, apiURL st
 	// Add reply-to if provided
 	if request.EmailOptions.ReplyTo != "" {
 		if err := writer.WriteField("h:Reply-To", request.EmailOptions.ReplyTo); err != nil {
-			return fmt.Errorf("failed to write reply-to field: %w", err)
+			return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to write reply-to field: %w", err))
 		}
 	}
 
 	// Add RFC-8058 List-Unsubscribe headers for one-click unsubscribe
 	if request.EmailOptions.ListUnsubscribeURL != "" {
 		if err := writer.WriteField("h:List-Unsubscribe", fmt.Sprintf("<%s>", request.EmailOptions.ListUnsubscribeURL)); err != nil {
-			return fmt.Errorf("failed to write list-unsubscribe field: %w", err)
+			return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to write list-unsubscribe field: %w", err))
 		}
 		if err := writer.WriteField("h:List-Unsubscribe-Post", "List-Unsubscribe=One-Click"); err != nil {
-			return fmt.Errorf("failed to write list-unsubscribe-post field: %w", err)
+			return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to write list-unsubscribe-post field: %w", err))
 		}
 	}
 
 	// Add messageID as a custom variable for tracking
 	if err := writer.WriteField("v:notifuse_message_id", request.MessageID); err != nil {
-		return fmt.Errorf("failed to write message id field: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to write message id field: %w", err))
 	}
 
 	// Set a deterministic RFC Message-ID = <messageID@domain> so a reply's
 	// In-Reply-To echoes it and can be matched back to the send (stop-on-reply).
-	if err := writer.WriteField("h:Message-Id", domain.BuildRFCMessageID(request.MessageID, request.FromAddress)); err != nil {
-		return fmt.Errorf("failed to write message-id header field: %w", err)
+	if err := writer.WriteField("h:Message-Id", mailgunMessageID(request)); err != nil {
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to write message-id header field: %w", err))
 	}
 
 	// Add attachments
 	for i, att := range request.EmailOptions.Attachments {
 		content, err := att.DecodeContent()
 		if err != nil {
-			return fmt.Errorf("attachment %d: failed to decode content: %w", i, err)
+			return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("attachment %d: failed to decode content: %w", i, err))
 		}
 
 		// Determine the field name based on disposition
@@ -948,12 +935,12 @@ func (s *MailgunService) sendEmailWithAttachments(ctx context.Context, apiURL st
 		partHeader.Set("Content-Type", contentType)
 		part, err := writer.CreatePart(partHeader)
 		if err != nil {
-			return fmt.Errorf("attachment %d: failed to create form file: %w", i, err)
+			return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("attachment %d: failed to create form file: %w", i, err))
 		}
 
 		// Write the file content
 		if _, err := part.Write(content); err != nil {
-			return fmt.Errorf("attachment %d: failed to write content: %w", i, err)
+			return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("attachment %d: failed to write content: %w", i, err))
 		}
 
 		// Log size for debugging
@@ -965,36 +952,92 @@ func (s *MailgunService) sendEmailWithAttachments(ctx context.Context, apiURL st
 
 	// Close the multipart writer
 	if err := writer.Close(); err != nil {
-		return fmt.Errorf("failed to close multipart writer: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to close multipart writer: %w", err))
 	}
 
 	// Create the request
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, &buf)
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("Failed to create request for sending Mailgun email: %v", err))
-		return fmt.Errorf("failed to create request: %w", err)
+		return refusedAttempt(domain.RefusalTargetAccount, fmt.Errorf("failed to create request: %w", err))
 	}
 
 	// Set basic auth header
 	req.SetBasicAuth("api", request.Provider.Mailgun.APIKey)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 
-	// Send the request
-	resp, err := s.httpClient.Do(req)
+	return s.deliver(req, request)
+}
+
+// deliver makes the call that gives an email to Mailgun.
+func (s *MailgunService) deliver(req *http.Request, request domain.SendEmailProviderRequest) error {
+	resp, sent, err := callEmailAPI(s.httpClient, req, request.ExactOutcome)
 	if err != nil {
 		s.logger.Error(fmt.Sprintf("Failed to execute request for sending Mailgun email: %v", err))
-		return fmt.Errorf("failed to execute request: %w", err)
+		return sent.failure(fmt.Errorf("failed to execute request: %w", err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	// Check response
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		s.logger.Error(fmt.Sprintf("Mailgun API returned non-OK status code %d: %s", resp.StatusCode, string(body)))
-		return fmt.Errorf("API returned non-OK status code %d", resp.StatusCode)
+	success := resp.StatusCode == http.StatusOK
+	if success && !request.ExactOutcome {
+		return nil
 	}
+	answer := readHTTPAnswer(resp)
+	return answer.conclude(s.logger, "Mailgun", success, request.ExactOutcome, readMailgunAnswer(answer, request))
+}
 
-	return nil
+var (
+	// Not preceded by a dash: "h:reply-to parameter" is another one.
+	mailgunRecipientPattern = regexp.MustCompile(`(?i)(?:^|[^\w-])to['"]? parameter is not a valid address`)
+	mailgunDelayPattern     = regexp.MustCompile(`(?i)try again after (?:(\d+) seconds?|(\w{3}, \d{1,2} \w{3} \d{4} \d{2}:\d{2}:\d{2} (?:UTC|GMT)))`)
+)
+
+// readMailgunAnswer reads what Mailgun says of an email. Only the text tells refusals apart.
+func readMailgunAnswer(answer httpAnswer, request domain.SendEmailProviderRequest) domain.SendAttemptError {
+	var body struct {
+		Message string `json:"message"`
+	}
+	whole := answer.decode(&body)
+	switch {
+	case answer.status == http.StatusOK && whole:
+		return domain.SendAttemptError{Phase: domain.AttemptPhaseAccepted}
+	case answer.status == http.StatusOK:
+		return domain.SendAttemptError{Phase: domain.AttemptPhaseNoAnswer}
+	case answer.lost(), answer.status < 400:
+		return answer.byStatus()
+	}
+	text := body.Message
+	if !whole {
+		text = string(answer.body)
+	}
+	lower := strings.ToLower(text)
+	switch {
+	case answer.status == 420, answer.status == http.StatusTooManyRequests,
+		strings.Contains(lower, "limit exceeded"), strings.Contains(lower, "try again after"):
+		return rateRefusal(mailgunDelay(answer.header, text, time.Now()))
+	case strings.Contains(lower, "is not allowed to send"), strings.Contains(lower, "domain not found"):
+		return refusal(domain.RefusalTargetAccount)
+	case mailgunRecipientPattern.MatchString(text):
+		return recipientRefusal(request.To)
+	}
+	return answer.byStatus()
+}
+
+// mailgunDelay returns the delay a rate refusal asks for. The text is about the limit that was
+// reached, the X-RateLimit-Reset header about the requests only.
+func mailgunDelay(header http.Header, text string, now time.Time) time.Duration {
+	if delay := retryAfterDelay(header, now); delay > 0 {
+		return delay
+	}
+	if found := mailgunDelayPattern.FindStringSubmatch(text); found != nil {
+		if seconds, err := strconv.ParseInt(found[1], 10, 64); err == nil {
+			return delayOf(seconds, time.Second)
+		}
+		if date, err := time.Parse("Mon, 2 Jan 2006 15:04:05 MST", found[2]); err == nil {
+			return delayUntil(date, now)
+		}
+	}
+	return rateResetDelay(header, time.Millisecond, now)
 }
 
 // mailgunAPIBase returns the region-specific Mailgun API v3 base URL.
@@ -1173,4 +1216,12 @@ func (s *MailgunService) deleteRoute(ctx context.Context, config domain.MailgunS
 		return fmt.Errorf("API returned non-OK status code %d: %s", resp.StatusCode, string(body))
 	}
 	return nil
+}
+
+// mailgunMessageID returns the Message-ID of an email: the one its caller chose, if any.
+func mailgunMessageID(request domain.SendEmailProviderRequest) string {
+	if request.SMTPMessageID != "" {
+		return "<" + strings.Trim(request.SMTPMessageID, "<>") + ">"
+	}
+	return domain.BuildRFCMessageID(request.MessageID, request.FromAddress)
 }

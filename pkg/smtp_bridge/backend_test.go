@@ -8,6 +8,8 @@ import (
 
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/emersion/go-smtp"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestBackend_NewSession(t *testing.T) {
@@ -390,4 +392,42 @@ func TestSession_DataWithoutAuth(t *testing.T) {
 	if !strings.Contains(err.Error(), "not authenticated") {
 		t.Errorf("Expected 'not authenticated' error, got: %v", err)
 	}
+}
+
+// readerThen runs then once everything was read.
+type readerThen struct {
+	io.Reader
+	then func()
+}
+
+func (r *readerThen) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if err == io.EOF {
+		r.then()
+	}
+	return n, err
+}
+
+func TestSession_DuringAShutdown(t *testing.T) {
+	temporary := func(t *testing.T, err error) {
+		t.Helper()
+		var refusal *smtp.SMTPError
+		require.ErrorAs(t, err, &refusal)
+		assert.Equal(t, 451, refusal.Code, "a temporary refusal: the client sends the message again")
+	}
+	handled := 0
+	backend := NewBackend(func(string, string) (string, error) { return "user", nil }, func(string, string, []string, []byte) error { handled++; return nil }, logger.NewLogger())
+	session := &Session{backend: backend, logger: backend.logger, userID: "user"}
+	require.NoError(t, session.Mail("a@example.com", nil))
+	require.NoError(t, session.Rcpt("b@example.com", nil))
+	require.NoError(t, session.Data(strings.NewReader("first")))
+	require.Equal(t, 1, handled)
+
+	// The shutdown begins while the second message is read.
+	require.NoError(t, session.Mail("a@example.com", nil))
+	temporary(t, session.Data(&readerThen{Reader: strings.NewReader("second"), then: func() { backend.stopping.Store(true) }}))
+	assert.Equal(t, 1, handled, "a message refused is not processed")
+
+	// The session is still open: it cannot begin another one.
+	temporary(t, session.Mail("a@example.com", nil))
 }

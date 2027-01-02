@@ -64,9 +64,10 @@ func TestTemplateRepository_GetTemplateUsage_Counts(t *testing.T) {
 
 	assert.Contains(t, broadcasts, "COUNT(DISTINCT b.id)")
 	assert.Contains(t, broadcasts, "CASE WHEN jsonb_typeof(b.test_settings->'variations') = 'array' THEN b.test_settings->'variations' ELSE '[]'::jsonb END")
-	assert.Contains(t, broadcasts, "b.status IN ('draft', 'scheduled', 'processing', 'paused', 'testing', 'test_completed', 'winner_selected')")
+	assert.Contains(t, broadcasts, "b.status IN ('draft', 'scheduled', 'sending', 'paused')")
+	assert.Contains(t, broadcasts, "b.deleted_at IS NULL")
 	assert.Contains(t, broadcasts, "<> ''")
-	for _, done := range []string{"'processed'", "'cancelled'", "'failed'"} {
+	for _, done := range []string{"'completed'", "'cancelled'", "'failed'"} {
 		assert.NotContains(t, broadcasts, done)
 	}
 	assert.Contains(t, broadcasts, sendableVariation, "only the variations the broadcast can still send")

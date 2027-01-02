@@ -291,7 +291,7 @@ export function ContactMessagesTab({
       )
     },
     {
-      title: t`Sent`,
+      title: t`Time`,
       key: 'sent',
       width: 132,
       align: 'right',

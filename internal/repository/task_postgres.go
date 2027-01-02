@@ -360,22 +360,6 @@ func (r *TaskRepository) Delete(ctx context.Context, workspace, id string) error
 	return nil
 }
 
-// DeleteBroadcastTasksTx removes every send_broadcast task of a broadcast within a
-// transaction. By broadcast rather than by id: nothing stops two tasks for one broadcast, and a
-// broadcast sent back to draft must keep none that could still run.
-func (r *TaskRepository) DeleteBroadcastTasksTx(ctx context.Context, tx *sql.Tx, workspace, broadcastID string) (int64, error) {
-	query := `DELETE FROM tasks WHERE workspace_id = $1 AND broadcast_id = $2 AND type = 'send_broadcast'`
-	result, err := tx.ExecContext(ctx, query, workspace, broadcastID)
-	if err != nil {
-		return 0, fmt.Errorf("failed to delete the broadcast's tasks: %w", err)
-	}
-	deleted, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("failed to get rows affected: %w", err)
-	}
-	return deleted, nil
-}
-
 // List retrieves tasks with optional filtering
 func (r *TaskRepository) List(ctx context.Context, workspace string, filter domain.TaskFilter) ([]*domain.Task, int, error) {
 	// First, build a query to get the total count
@@ -942,77 +926,6 @@ func (r *TaskRepository) MarkAsFailedTx(ctx context.Context, tx *sql.Tx, workspa
 	return nil
 }
 
-// MarkAsPaused marks a task as paused and sets the next run time
-func (r *TaskRepository) MarkAsPaused(ctx context.Context, workspace, id string, nextRunAfter time.Time) error {
-	return r.WithTransaction(ctx, func(tx *sql.Tx) error {
-		return r.MarkAsPausedTx(ctx, tx, workspace, id, nextRunAfter)
-	})
-}
-
-// MarkAsPausedTx marks a task as paused and sets the next run time within a transaction.
-// It returns ErrTaskAlreadyRunning, and changes nothing, for a task an
-// execution holds and for a completed one.
-func (r *TaskRepository) MarkAsPausedTx(ctx context.Context, tx *sql.Tx, workspace, id string, nextRunAfter time.Time) error {
-	now := time.Now().UTC()
-	psql := sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
-
-	// The state and the progress are left as the last run saved them. The
-	// caller read the task before this write, and a run that ended its slice
-	// in between saved a later cursor: writing back what was read made the next
-	// run resend the batch that run had enqueued last.
-	//
-	// retry_count is deliberately untouched: pausing is a user action (a paused
-	// broadcast routes here through handleBroadcastPaused), not a failed
-	// attempt. Counting it burned the retry budget of a perfectly healthy
-	// broadcast — three pause/resume cycles left it one hiccup from being
-	// marked failed for good.
-	query := psql.Update("tasks").
-		Set("status", domain.TaskStatusPaused).
-		Set("updated_at", now).
-		Set("next_run_after", nextRunAfter).
-		Set("timeout_after", nil).
-		Where(sq.And{
-			sq.Eq{
-				"id":           id,
-				"workspace_id": workspace,
-			},
-			// A task its run holds is left to that run, which sees the pause
-			// before its next batch. Clearing its lease here let a resume a
-			// moment later hand the task to a second execution. A completed
-			// task stays completed: its run may have finished since the caller
-			// read it, and a resume would otherwise run the broadcast again.
-			notHeld(now, wakeableStatuses()),
-		})
-
-	sqlQuery, args, err := query.ToSql()
-	if err != nil {
-		return fmt.Errorf("failed to build update query: %w", err)
-	}
-
-	result, err := tx.ExecContext(ctx, sqlQuery, args...)
-	if err != nil {
-		return fmt.Errorf("failed to mark task as paused: %w", err)
-	}
-
-	// Check if the task was found
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-	if rowsAffected == 0 {
-		exists, err := r.taskExistsTx(ctx, tx, workspace, id)
-		if err != nil {
-			return fmt.Errorf("failed to look up task: %w", err)
-		}
-		if !exists {
-			return domain.ErrTaskNotFound
-		}
-		return &domain.ErrTaskAlreadyRunning{TaskID: id}
-	}
-
-	return nil
-}
-
 // MarkAsPending marks a task as pending and sets the next run time
 func (r *TaskRepository) MarkAsPending(ctx context.Context, workspace, id string, nextRunAfter time.Time, progress float64, state *domain.TaskState) error {
 	return r.WithTransaction(ctx, func(tx *sql.Tx) error {
@@ -1074,116 +987,6 @@ func (r *TaskRepository) MarkAsPendingTx(ctx context.Context, tx *sql.Tx, worksp
 	}
 
 	return nil
-}
-
-// GetTaskByBroadcastID retrieves a task associated with a specific broadcast ID
-func (r *TaskRepository) GetTaskByBroadcastID(ctx context.Context, workspace, broadcastID string) (*domain.Task, error) {
-	var task *domain.Task
-	var err error
-
-	err = r.WithTransaction(ctx, func(tx *sql.Tx) error {
-		task, err = r.GetTaskByBroadcastIDTx(ctx, tx, workspace, broadcastID)
-		return err
-	})
-
-	return task, err
-}
-
-// GetTaskByBroadcastIDTx retrieves a task by broadcast ID within a transaction
-func (r *TaskRepository) GetTaskByBroadcastIDTx(ctx context.Context, tx *sql.Tx, workspace, broadcastID string) (*domain.Task, error) {
-	query := `
-		SELECT
-			id, workspace_id, type, status, progress, state,
-			error_message, created_at, updated_at, last_run_at,
-			completed_at, next_run_after, timeout_after,
-			max_runtime, max_retries, retry_count, retry_interval,
-			broadcast_id, recurring_interval, integration_id
-		FROM tasks
-		WHERE workspace_id = $1 AND broadcast_id = $2
-		AND type = 'send_broadcast'
-		LIMIT 1
-		FOR UPDATE
-	`
-
-	var task domain.Task
-	var stateJSON []byte
-	var lastRunAt, completedAt, nextRunAfter, timeoutAfter sql.NullTime
-	var dbBroadcastID sql.NullString
-	var errorMessage sql.NullString
-	var recurringInterval sql.NullInt64
-	var integrationID sql.NullString
-
-	err := tx.QueryRowContext(ctx, query, workspace, broadcastID).Scan(
-		&task.ID,
-		&task.WorkspaceID,
-		&task.Type,
-		&task.Status,
-		&task.Progress,
-		&stateJSON,
-		&errorMessage,
-		&task.CreatedAt,
-		&task.UpdatedAt,
-		&lastRunAt,
-		&completedAt,
-		&nextRunAfter,
-		&timeoutAfter,
-		&task.MaxRuntime,
-		&task.MaxRetries,
-		&task.RetryCount,
-		&task.RetryInterval,
-		&dbBroadcastID,
-		&recurringInterval,
-		&integrationID,
-	)
-
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("%w for broadcast ID %s", domain.ErrTaskNotFound, broadcastID)
-		}
-		return nil, fmt.Errorf("failed to get task by broadcast ID: %w", err)
-	}
-
-	// Handle nullable times
-	if lastRunAt.Valid {
-		task.LastRunAt = &lastRunAt.Time
-	}
-	if completedAt.Valid {
-		task.CompletedAt = &completedAt.Time
-	}
-	if nextRunAfter.Valid {
-		task.NextRunAfter = &nextRunAfter.Time
-	}
-	if timeoutAfter.Valid {
-		task.TimeoutAfter = &timeoutAfter.Time
-	}
-
-	// Handle nullable error message
-	if errorMessage.Valid {
-		task.ErrorMessage = &errorMessage.String
-	}
-
-	// Handle optional broadcast ID
-	if dbBroadcastID.Valid {
-		task.BroadcastID = &dbBroadcastID.String
-	}
-
-	// Handle optional recurring fields
-	if recurringInterval.Valid {
-		task.RecurringInterval = &recurringInterval.Int64
-	}
-	if integrationID.Valid {
-		task.IntegrationID = &integrationID.String
-	}
-
-	// Unmarshal state
-	if stateJSON != nil {
-		task.State = &domain.TaskState{}
-		if err := json.Unmarshal(stateJSON, task.State); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal state: %w", err)
-		}
-	}
-
-	return &task, nil
 }
 
 // ReleaseTask returns an interrupted task to the pending queue without
@@ -1296,51 +1099,6 @@ func (r *TaskRepository) RequeueTask(ctx context.Context, workspace, id string, 
 	return nil
 }
 
-// ResetBroadcastTaskTx starts a broadcast's task over for a new schedule; see
-// domain.TaskRepository.
-func (r *TaskRepository) ResetBroadcastTaskTx(ctx context.Context, tx *sql.Tx, workspace, id string, state *domain.TaskState, nextRunAfter time.Time) error {
-	stateJSON, err := json.Marshal(state)
-	if err != nil {
-		return fmt.Errorf("failed to marshal state: %w", err)
-	}
-
-	now := time.Now().UTC()
-	psql := sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
-	sqlQuery, args, err := psql.Update("tasks").
-		Set("status", domain.TaskStatusPending).
-		Set("progress", 0).
-		Set("state", stateJSON).
-		Set("error_message", nil).
-		Set("retry_count", 0).
-		Set("next_run_after", nextRunAfter.UTC()).
-		Set("timeout_after", nil).
-		Set("completed_at", nil).
-		Set("created_at", now).
-		Set("updated_at", now).
-		Where(sq.And{
-			sq.Eq{"id": id},
-			sq.Eq{"workspace_id": workspace},
-			notHeld(now, sq.NotEq{"status": string(domain.TaskStatusRunning)}),
-		}).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("failed to build reset query: %w", err)
-	}
-
-	result, err := tx.ExecContext(ctx, sqlQuery, args...)
-	if err != nil {
-		return fmt.Errorf("failed to reset task: %w", err)
-	}
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-	if rowsAffected == 0 {
-		return &domain.ErrTaskAlreadyRunning{TaskID: id}
-	}
-	return nil
-}
-
 // WakeTask puts a waiting task back in the queue without overtaking an execution
 // that holds it; see domain.TaskRepository. PostgreSQL re-evaluates the WHERE of
 // an UPDATE that waited on the row lock, so a wake and a launch never both win.
@@ -1395,29 +1153,6 @@ func (r *TaskRepository) WakeTask(ctx context.Context, workspace, id string, nex
 		return false, err
 	}
 	return woken, nil
-}
-
-// ResetRetryBudget gives a task a fresh retry budget without touching anything
-// its run owns; see domain.TaskRepository.
-func (r *TaskRepository) ResetRetryBudget(ctx context.Context, workspace, id string) error {
-	psql := sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
-	sqlQuery, args, err := psql.Update("tasks").
-		Set("retry_count", 0).
-		Set("updated_at", time.Now().UTC()).
-		Where(sq.And{
-			sq.Eq{"id": id},
-			sq.Eq{"workspace_id": workspace},
-			sq.NotEq{"status": string(domain.TaskStatusCompleted)},
-		}).
-		ToSql()
-	if err != nil {
-		return fmt.Errorf("failed to build retry budget query: %w", err)
-	}
-
-	if _, err := r.systemDB.ExecContext(ctx, sqlQuery, args...); err != nil {
-		return fmt.Errorf("failed to reset retry budget: %w", err)
-	}
-	return nil
 }
 
 // taskExistsTx tells a missing task from one a conditional write left alone

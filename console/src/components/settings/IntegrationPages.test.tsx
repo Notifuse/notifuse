@@ -3,6 +3,7 @@ import { afterAll, describe, it, expect, vi, beforeEach, afterEach } from 'vites
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from 'antd'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
 import { AppsSettings } from './AppsSettings'
@@ -38,6 +39,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
   useLocation: ({ select }: { select: (location: { hash: string; state: { __TSR_key?: string } }) => unknown }) =>
     select({ hash: '', state: { __TSR_key: route.key } }),
+  useBlocker: () => ({ status: 'idle', proceed: undefined, reset: undefined }),
   Link: ({ children, params }: { children: React.ReactNode; params: { section: string } }) => (
     <a href={`/settings/${params.section}`}>{children}</a>
   )
@@ -62,6 +64,9 @@ vi.mock('../../services/api/webhook_registration', () => ({
   getWebhookStatus: vi.fn().mockResolvedValue({ status: { endpoints: [] } }),
   registerWebhook: vi.fn(),
   WebhookRegistrationStatus: {}
+}))
+vi.mock('../../services/api/sending_status', () => ({
+  sendingStatusApi: { get: vi.fn().mockResolvedValue({ integrations: {}, chains: {} }) }
 }))
 vi.mock('../../services/api/workspace', () => ({
   workspaceService: {
@@ -113,6 +118,8 @@ const entitlementsFor = (features: Entitlements['features']): Entitlements => ({
   expires_at: '2027-01-01T00:00:00Z'
 })
 
+const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
 // The <App> wrapper is load-bearing, not decoration. ZapierSettings reads `message` from
 // App.useApp(), whose default context is an empty object, and calls it from an async handler
 // invoked as a floating promise — so without a provider the TypeError surfaces as an
@@ -126,6 +133,7 @@ const renderIntegrations = ({
   let rerender: (ui: React.ReactElement) => void = () => {}
   const tree = (workspace: Workspace) => (
     <I18nProvider i18n={i18n}>
+      <QueryClientProvider client={client}>
       <App>
         <LicenseContext.Provider
           value={{
@@ -140,6 +148,7 @@ const renderIntegrations = ({
           )}
         </LicenseContext.Provider>
       </App>
+      </QueryClientProvider>
     </I18nProvider>
   )
   // Mirrors WorkspaceSettingsPage: onSave swaps the workspace prop, which re-renders the page.
@@ -194,23 +203,21 @@ const openSESDrawer = async (options: RenderOptions = {}) => {
 const sesTenantField = () => screen.getByLabelText('SES tenant')
 const isolationSwitch = () => screen.getByRole('switch', { name: 'Tenant isolation' })
 
-describe('Email sending — marketing rate limit', () => {
-  // The queue now sends at this rate, so the field has to say what it governs and what it
+describe('Email sending — rate limit', () => {
+  // Every email leaves at this rate, so the field has to say what it governs and what it
   // must stay under: a limit above the provider's leads to throttling, which slows sending down.
   it('says what the rate applies to and what it must stay under', async () => {
     await openSESDrawer()
 
-    const field = screen.getByLabelText('Rate for marketing')
+    const field = screen.getByLabelText('Rate limit')
     expect(field).toHaveValue('25')
     const row = field.closest('[data-settings-row]') as HTMLElement
-    expect(within(row).getByText('Broadcasts and automation emails go out at up to this rate')).toBeInTheDocument()
-    expect(
-      within(row).getByText("Keep it at or below your provider's limit, minus your transactional traffic.")
-    ).toBeInTheDocument()
+    expect(within(row).getByText('Every email counts. Transactional ones leave first')).toBeInTheDocument()
+    expect(within(row).getByText("Keep it at or below your provider's limit.")).toBeInTheDocument()
   })
 })
 
-describe('Email sending — marketing rate limit in the console language', () => {
+describe('Email sending — rate limit in the console language', () => {
   afterEach(() => {
     i18n.activate('en')
   })
@@ -416,30 +423,29 @@ describe('Apps — Zapier', () => {
   })
 })
 
-const mailjetIntegration = {
-  id: 'int_mailjet_1',
+const postmarkIntegration = {
+  id: 'int_postmark_1',
   name: 'Transactional',
   type: 'email',
   email_provider: {
-    kind: 'mailjet',
+    kind: 'postmark',
     senders: [{ id: 'sender_1', email: 'hello@acme.com', name: 'Acme', is_default: true }],
     rate_limit_per_minute: 25,
-    mailjet: { sandbox_mode: false }
+    postmark: {}
   },
   created_at: '2026-08-01T10:00:00Z',
   updated_at: '2026-08-01T10:00:00Z'
 } as unknown as Integration
 
 describe('Email sending — webhook registration', () => {
-  // The console names no event, so the provider registers its default ones; for Mailjet those
-  // include the unsub webhook, registered with 'complaint'. Nothing here can ask for
-  // 'unsubscribe', which no provider registers.
+  // The console names no event, so the provider registers its default ones. Nothing here can ask
+  // for 'unsubscribe', which no provider registers.
   it('registers the provider default events, naming none', async () => {
     vi.mocked(registerWebhook).mockResolvedValue({
-      status: { email_provider_kind: 'mailjet', is_registered: true, endpoints: [] }
+      status: { email_provider_kind: 'postmark', is_registered: true, endpoints: [] }
     })
     const user = userEvent.setup()
-    renderIntegrations({ integrations: [mailjetIntegration] })
+    renderIntegrations({ integrations: [postmarkIntegration] })
     await waitFor(() => expect(getWebhookStatus).toHaveBeenCalledTimes(1))
 
     await user.click(await screen.findByRole('button', { name: 'More actions' }))
@@ -449,7 +455,7 @@ describe('Email sending — webhook registration', () => {
     await waitFor(() => expect(registerWebhook).toHaveBeenCalledTimes(1))
     expect(vi.mocked(registerWebhook).mock.calls[0][0]).toEqual({
       workspace_id: 'ws1',
-      integration_id: 'int_mailjet_1',
+      integration_id: 'int_postmark_1',
       base_url: expect.any(String)
     })
   })
@@ -494,27 +500,9 @@ describe('Integration pages — blocks', () => {
     await openCatalogue(user)
     const catalogue = await screen.findByRole('dialog', { name: 'Add provider' })
 
-    expect(catalogue.querySelectorAll('[data-catalogue-entry]')).toHaveLength(7)
+    expect(catalogue.querySelectorAll('[data-catalogue-entry]')).toHaveLength(5)
     expect(within(catalogue).queryByRole('button', { name: /^Supabase/ })).toBeNull()
     expect(within(catalogue).queryByRole('button', { name: /^Zapier/ })).toBeNull()
-    // The server refuses Mailjet for marketing: the catalogue says so before it is picked.
-    expect(within(catalogue).getByRole('button', { name: /^Mailjet/ })).toHaveTextContent('Transactional only')
-  })
-
-  it('marks SparkPost and Mailjet deprecated in the catalogue, and says why', async () => {
-    const user = userEvent.setup()
-    renderIntegrations()
-
-    await openCatalogue(user)
-    const catalogue = await screen.findByRole('dialog', { name: 'Add provider' })
-    const entry = (name: RegExp) => within(catalogue).getByRole('button', { name })
-
-    expect(entry(/^Postmark/)).not.toHaveTextContent('Deprecated')
-    expect(entry(/^Mailjet/)).toHaveTextContent('Deprecated')
-    await user.hover(within(entry(/^SparkPost/)).getByText('Deprecated'))
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'This integration will be removed soon: SparkPost no longer accepts new customers.'
-    )
   })
 
   it('shows a member no way to add a provider on Email sending', async () => {
@@ -538,16 +526,16 @@ describe('Integration pages — blocks', () => {
     expect(await screen.findByRole('combobox', { name: 'Marketing emails' })).toBeDisabled()
   })
 
-  it('says which role has no provider in its own row, without the blue box', async () => {
-    renderIntegrations({ integrations: [mailjetIntegration] })
+  it('says which role has no provider in its own box, without the blue one', async () => {
+    renderIntegrations({ integrations: [postmarkIntegration] })
 
-    const marketing = (await screen.findByText('Marketing emails')).closest('[data-settings-row]') as HTMLElement
+    const marketing = (await screen.findByText('Marketing emails')).closest('[data-email-role]') as HTMLElement
     expect(within(marketing).getByText('Not set')).toBeInTheDocument()
     expect(screen.queryByText('Email Provider Configuration Needed')).toBeNull()
   })
 
   it('titles the two sections of Email sending, and adds a provider from the Providers title', async () => {
-    renderIntegrations({ integrations: [mailjetIntegration] })
+    renderIntegrations({ integrations: [postmarkIntegration] })
 
     expect(await screen.findByRole('heading', { name: 'Who sends what' })).toBeInTheDocument()
     const providers = screen.getByRole('heading', { name: 'Providers' }).closest('section') as HTMLElement
@@ -565,7 +553,7 @@ describe('Integration pages — blocks', () => {
   })
 
   it('lists no email provider on Apps, and points to Email sending for them', async () => {
-    renderIntegrations({ page: 'apps', integrations: [mailjetIntegration, zapierIntegration] })
+    renderIntegrations({ page: 'apps', integrations: [postmarkIntegration, zapierIntegration] })
 
     expect(await screen.findByText(ZAPIER_KEY_EMAIL)).toBeInTheDocument()
     expect(screen.queryByText('Transactional')).toBeNull()
@@ -649,18 +637,20 @@ describe('Email sending — beside the other sections of the page', () => {
   it('closes an open drawer when the page navigates', async () => {
     route.key = 'nav-1'
     const user = userEvent.setup()
-    const { rerender } = renderIntegrations({ integrations: [mailjetIntegration] })
+    const { rerender } = renderIntegrations({ integrations: [postmarkIntegration] })
     await openFromCatalogue(user, 'Mailgun')
     await waitFor(() => expect(document.querySelector('[data-drawer-title]')).not.toBeNull())
 
     route.key = 'nav-2'
     rerender(
       <I18nProvider i18n={i18n}>
+        <QueryClientProvider client={client}>
         <App>
           <LicenseContext.Provider value={{ ...UNKNOWN_LICENSE, entitlements: null }}>
-            <EmailProvidersSettings workspace={makeWorkspace([mailjetIntegration])} onSave={vi.fn()} isOwner />
+            <EmailProvidersSettings workspace={makeWorkspace([postmarkIntegration])} onSave={vi.fn()} isOwner />
           </LicenseContext.Provider>
         </App>
+        </QueryClientProvider>
       </I18nProvider>
     )
 
@@ -672,15 +662,15 @@ describe('Email sending — beside the other sections of the page', () => {
   it('leaves email tracking out when it changes a role', async () => {
     vi.mocked(workspaceService.update).mockResolvedValue(undefined as never)
     const user = userEvent.setup()
-    renderIntegrations({ integrations: [mailjetIntegration] })
+    renderIntegrations({ integrations: [postmarkIntegration] })
 
     await user.click(await screen.findByRole('combobox', { name: 'Transactional emails' }))
     await user.click(await screen.findByTitle('Transactional'))
-    await user.click(await screen.findByRole('button', { name: 'Yes' }))
+    await user.click(await screen.findByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(workspaceService.update).toHaveBeenCalled())
     const sent = vi.mocked(workspaceService.update).mock.calls[0][0].settings as unknown as Record<string, unknown>
-    expect(sent.transactional_email_provider_id).toBe('int_mailjet_1')
+    expect(sent.transactional_email_provider_id).toBe('int_postmark_1')
     expect(sent).not.toHaveProperty('email_tracking')
     expect(sent).not.toHaveProperty('email_tracking_enabled')
   })

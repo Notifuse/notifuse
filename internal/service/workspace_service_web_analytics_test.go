@@ -19,7 +19,7 @@ func newWorkspaceServiceForWebAnalyticsTest(t *testing.T) (*WorkspaceService, *m
 	ctrl := gomock.NewController(t)
 	t.Cleanup(ctrl.Finish)
 
-	mockRepo := mocks.NewMockWorkspaceRepository(ctrl)
+	mockRepo := newWorkspaceRepo(ctrl)
 	mockTaskRepo := mocks.NewMockTaskRepository(ctrl)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 	mockUserService := mocks.NewMockUserServiceInterface(ctrl)

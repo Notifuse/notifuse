@@ -33,7 +33,7 @@ describe('MainLayout background', () => {
     const { container } = renderLayout()
 
     expect(layoutElement(container).style.backgroundImage).toContain('signin-background')
-    expect(screen.getByRole('link', { name: 'Photo by Sean Oulashin' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Photo by James Donaldson' })).toBeInTheDocument()
     expect(screen.queryByTestId('custom-background')).toBeNull()
     expect(screen.getByText('Sign in form')).toBeInTheDocument()
   })
@@ -44,7 +44,7 @@ describe('MainLayout background', () => {
     window.INSTANCE_BRANDING = older
     renderLayout()
 
-    expect(screen.getByRole('link', { name: 'Photo by Sean Oulashin' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Photo by James Donaldson' })).toBeInTheDocument()
     expect(screen.queryByTestId('custom-background')).toBeNull()
   })
 
@@ -57,7 +57,7 @@ describe('MainLayout background', () => {
     expect(image).toHaveAttribute('referrerpolicy', 'no-referrer')
     expect(image).toHaveAttribute('alt', '')
     expect(layoutElement(container).style.backgroundImage).toBe('')
-    expect(screen.queryByRole('link', { name: 'Photo by Sean Oulashin' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Photo by James Donaldson' })).toBeNull()
     expect(screen.getByText('Sign in form')).toBeInTheDocument()
   })
 
@@ -68,7 +68,7 @@ describe('MainLayout background', () => {
     fireEvent.error(screen.getByTestId('custom-background'))
     expect(screen.queryByTestId('custom-background')).toBeNull()
     expect(layoutElement(first.container).style.backgroundImage).toBe('')
-    expect(screen.queryByRole('link', { name: 'Photo by Sean Oulashin' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Photo by James Donaldson' })).toBeNull()
     first.unmount()
 
     // The next page of the flow (invitation, workspace list) does not request it again.

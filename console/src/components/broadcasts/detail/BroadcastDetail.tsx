@@ -24,7 +24,8 @@ import { broadcastVisitsQuery, readBroadcastVisits } from '../broadcastAnalytics
 import { runBroadcastQuery } from '../broadcastQueryClient'
 import { availableActions } from '../broadcastStatus'
 import { useBroadcastActions } from '../useBroadcastActions'
-import { scheduledInstant, useBroadcastDates } from '../useBroadcastDates'
+import { useBroadcastDates } from '../useBroadcastDates'
+import { useBroadcastReasons } from '../useBroadcastReasons'
 import { AbTestPanel } from './AbTestPanel'
 import { asTemplate } from './asTemplate'
 import { BroadcastAside } from './BroadcastAside'
@@ -36,7 +37,6 @@ import { LinkStatsPanel } from './LinkStatsPanel'
 import { senderKey, useSenderText } from './senderText'
 import { isNotFound, useBroadcastDetailData } from './useBroadcastDetailData'
 
-export { DETAIL_LIVE_REFETCH_MS } from './useBroadcastDetailData'
 const FIVE_MINUTES = 5 * 60_000
 const TEN_MINUTES = 10 * 60_000
 
@@ -60,6 +60,7 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
   const navigate = useNavigate()
   const router = useRouter()
   const dates = useBroadcastDates()
+  const reasons = useBroadcastReasons()
   const senderText = useSenderText()
   const actions = useBroadcastActions(ws)
   const [testTemplate, setTestTemplate] = useState<Template | null>(null)
@@ -74,11 +75,9 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
     started,
     live,
     refetchInterval,
-    task,
     statsQuery,
-    enqueued,
     progress,
-    verdict,
+    stalled,
     abEnabled,
     testResults,
     variationStats
@@ -131,9 +130,9 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
 
   const canWrite = !!permissions?.broadcasts?.write
   const noWrite = t`You don't have write permission for broadcasts`
-  const set = availableActions(broadcast, verdict, progress)
-  // A confirmation the broadcast no longer allows (a refetch saw its queue fill) is dropped, not
-  // only hidden: it must not open again by itself once the queue empties.
+  const set = availableActions(broadcast, progress)
+  // A confirmation the broadcast no longer allows (a refetch saw another status) is dropped, not
+  // only hidden: it must not open again by itself.
   if (confirmDelete && !(set.delete && canWrite)) setConfirmDelete(false)
   const variations = broadcast.test_settings?.variations ?? []
   const smtp = isSmtpMarketingProvider(workspace)
@@ -153,46 +152,42 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
   const noCampaign = t`This broadcast has no UTM campaign, so its website traffic can't be identified`
 
   // Meta line
+  const on = (iso: string) => ({ date: dates.date(iso, timezone), time: dates.time(iso, timezone) })
   const statusMeta = (() => {
     switch (broadcast.status) {
       case 'draft':
         return t`Draft`
       case 'scheduled': {
-        const at = scheduledInstant(broadcast.schedule, timezone)
-        if (!at) return t`Scheduled`
-        const iso = at.instant.toISOString()
-        const date = dates.date(iso, at.timezone)
-        const time = dates.time(iso, at.timezone)
-        const zone = dates.zone(iso, at.timezone)
+        if (!broadcast.scheduled_at) return t`Scheduled`
+        const { date, time } = on(broadcast.scheduled_at)
+        const zone = dates.zone(broadcast.scheduled_at, timezone)
         return t`Scheduled for ${date} at ${time} ${zone}`
       }
       case 'paused': {
-        const reason = broadcast.pause_reason
-        return reason ? t`Paused: ${reason}` : t`Paused`
+        if (!broadcast.paused_at) return t`Paused`
+        const { date, time } = on(broadcast.paused_at)
+        return t`Paused on ${date} at ${time}`
       }
-      case 'processed':
-        if (verdict?.kind !== 'sending' && (broadcast.completed_at || broadcast.started_at)) {
-          const iso = (broadcast.completed_at || broadcast.started_at)!
-          const date = dates.date(iso, timezone)
-          const time = dates.time(iso, timezone)
-          return t`Sent on ${date} at ${time}`
-        }
-        break
-      case 'testing':
-      case 'processing':
-      case 'winner_selected':
-        break
+      case 'completed': {
+        const at = broadcast.completed_at || broadcast.started_at
+        if (!at) return null
+        const { date, time } = on(at)
+        return t`Sent on ${date} at ${time}`
+      }
+      case 'sending': {
+        if (!broadcast.started_at) return null
+        const since = dates.time(broadcast.started_at, timezone)
+        return t`Sending since ${since}`
+      }
       default:
         return null
     }
-    if (!broadcast.started_at) return null
-    const since = dates.time(broadcast.started_at, timezone)
-    return t`Sending since ${since}`
   })()
+  const reason = reasons.current(broadcast)
   const listId = broadcast.audience?.list
   const listName = listId ? (lists.find((l) => l.id === listId)?.name ?? listId) : null
   const audienceMeta = listName
-    ? broadcast.audience.exclude_unsubscribed
+    ? broadcast.commercial
       ? t`List ${listName}, unsubscribed excluded`
       : t`List ${listName}, unsubscribed included`
     : null
@@ -285,12 +280,19 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
       {set.retryFailed
         ? guard(
             <Button icon={<RotateCcw size={14} />} disabled={!canWrite} onClick={() => actions.confirm('retryFailed', broadcast)}>
-              {t`Retry failed`}
+              {broadcast.status === 'failed' ? t`Retry` : t`Retry failed`}
             </Button>
           )
         : null}
       {/* Before its sending starts, a scheduled broadcast can still go back to draft: Cancel then
           asks which way out, going back to draft first, and is not styled as destructive. */}
+      {set.unschedule && !set.cancel
+        ? guard(
+            <Button disabled={!canWrite} onClick={() => actions.confirm('unschedule', broadcast)}>
+              {t`Back to draft`}
+            </Button>
+          )
+        : null}
       {set.cancel
         ? guard(
             <Button
@@ -304,7 +306,7 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
         : null}
       {menu.length > 0 ? (
         <DeleteBroadcastConfirm
-          // Closed as soon as the broadcast can no longer be deleted (a refetch saw its queue fill).
+          // Closed as soon as the broadcast can no longer be deleted (a refetch saw another status).
           broadcast={confirmDelete && set.delete && canWrite ? broadcast : null}
           onClose={() => setConfirmDelete(false)}
           onDelete={async (b) => {
@@ -336,22 +338,30 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
         title={broadcast.name}
         status={
           <>
-            <BroadcastStatusPill broadcast={broadcast} verdict={verdict} l2Failed={stats?.total_failed} />
+            <BroadcastStatusPill broadcast={broadcast} progress={progress} />
             {abEnabled ? <Pill tone="primary" dot={false}>{t`A/B`}</Pill> : null}
           </>
         }
         meta={[statusMeta, audienceMeta, senderMeta]}
         actions={headerActions}
       />
-      {task?.error_message ? <Alert type="error" showIcon title={task.error_message} /> : null}
-      {broadcast.status === 'processed' && enqueued && progress && verdict?.kind === 'sending' ? (
-        <SendingProgress
-          enqueuedCount={enqueued}
-          sentCount={progress.sentCount}
-          failedCount={progress.failedCount}
-          startedAt={broadcast.started_at}
-          remainingOverride={progress.inFlight}
+      {reason ? <Alert type={broadcast.status === 'failed' ? 'error' : 'warning'} showIcon title={reason} /> : null}
+      {stalled ? (
+        <Alert
+          type="warning"
+          showIcon
+          title={t`No email provider can send right now. The remaining emails leave as soon as one can.`}
+          action={
+            permissions?.workspace?.read ? (
+              <Button onClick={() => navigate({ to: '/console/workspace/$workspaceId/settings/$section', params: { workspaceId: ws, section: 'email-sending' } })}>
+                {t`Email sending`}
+              </Button>
+            ) : undefined
+          }
         />
+      ) : null}
+      {progress && (broadcast.status === 'sending' || broadcast.status === 'paused') ? (
+        <SendingProgress broadcast={broadcast} progress={progress} stalled={stalled} />
       ) : null}
 
       <div className="flex flex-col gap-3 min-[1200px]:flex-row min-[1200px]:items-start">
@@ -367,6 +377,7 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
               <>
                 <BroadcastFunnel
                   stats={stats}
+                  neverWrittenTo={statsQuery.data?.queue?.never_written_to}
                   smtp={smtp}
                   untracked={untracked}
                   web={
@@ -389,6 +400,7 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
                   timezone={timezone}
                   step={step}
                   stats={stats}
+                  neverWrittenTo={statsQuery.data?.queue?.never_written_to}
                   variationStats={variationStats}
                   variants={abEnabled ? variants.map((v) => ({ letter: v.letter, templateId: v.templateId })) : []}
                   smtp={smtp}
@@ -430,7 +442,6 @@ export function BroadcastDetail({ workspace, permissions, broadcastId, onEdit, o
             broadcast={broadcast}
             lists={lists}
             segments={segments}
-            task={task}
             previewVariation={previewVariationOf(broadcast, testResults?.winning_template)}
             canReadTemplates={!!permissions?.templates?.read}
           />

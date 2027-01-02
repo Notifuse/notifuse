@@ -24,10 +24,10 @@ const byKey = (rows: ReturnType<typeof providerDetails>) =>
   Object.fromEntries(rows.map((row) => [row.key, row]))
 
 describe('providerDetails', () => {
-  it('gives the marketing rate limit per minute, hour and day for every provider', () => {
+  it('gives the rate limit per minute, hour and day for every provider', () => {
     const rows = byKey(providerDetails(integrationWith({ kind: 'sendgrid', sendgrid: {} }), i18n))
 
-    expect(rows.rate_limit.label).toBe('Rate limit for marketing')
+    expect(rows.rate_limit.label).toBe('Rate limit')
     expect(rows.rate_limit.value).toBe('25 emails/min')
     expect(rows.rate_limit.hint).toBe('≈ 1,500 per hour · ≈ 36,000 per day')
   })
@@ -54,6 +54,22 @@ describe('providerDetails', () => {
     expect(rows.tls.value).toBe('Yes')
     expect(rows.auth.value).toBe('Basic (username and password)')
     expect(rows.ehlo.value).toBe('mx.acme.io')
+  })
+
+  it('says how many connections an SMTP server takes at the same time, next to the rate', () => {
+    const smtp = { host: 'h', port: 25, username: 'u', use_tls: false }
+    const four = providerDetails(
+      integrationWith({ kind: 'smtp', smtp: { ...smtp, max_connections: 4 } }),
+      i18n
+    )
+    // The server opens one connection when none is stored, as the form shows.
+    const unset = byKey(providerDetails(integrationWith({ kind: 'smtp', smtp }), i18n))
+    const sendgrid = byKey(providerDetails(integrationWith({ kind: 'sendgrid', sendgrid: {} }), i18n))
+
+    expect(byKey(four).connections).toMatchObject({ label: 'Simultaneous connections', value: '4' })
+    expect(four.map((row) => row.key).slice(-2)).toEqual(['rate_limit', 'connections'])
+    expect(unset.connections.value).toBe('1')
+    expect(sendgrid.connections).toBeUndefined()
   })
 
   it('names the OAuth2 provider of an SMTP server', () => {
@@ -155,52 +171,36 @@ describe('providerDetails', () => {
     expect(rows.reputation.tone).toBeUndefined()
   })
 
-  it('describes SparkPost, Mailgun, Postmark and Mailjet', () => {
-    const sparkpost = byKey(
-      providerDetails(
-        integrationWith({
-          kind: 'sparkpost',
-          sparkpost: { endpoint: 'https://api.sparkpost.com', sandbox_mode: true }
-        }),
-        i18n
-      )
-    )
+  it('describes Mailgun and Postmark', () => {
     const mailgun = byKey(
       providerDetails(integrationWith({ kind: 'mailgun', mailgun: { domain: 'mg.acme.io' } }), i18n)
     )
     const postmark = byKey(
       providerDetails(integrationWith({ kind: 'postmark', postmark: {} }), i18n)
     )
-    const mailjet = byKey(
-      providerDetails(integrationWith({ kind: 'mailjet', mailjet: { sandbox_mode: false } }), i18n)
-    )
-
-    expect(sparkpost.endpoint.value).toBe('https://api.sparkpost.com')
-    expect(sparkpost.sandbox.value).toBe('Enabled')
     expect(mailgun.domain.value).toBe('mg.acme.io')
     expect(mailgun.region.value).toBe('US')
     expect(postmark.message_stream.value).toBe('outbound')
-    expect(mailjet.sandbox.value).toBe('Disabled')
   })
 
   it('shows the end of each secret of the provider the server gave a hint for', () => {
     const rows = byKey(
       providerDetails(
         integrationWith(
-          { kind: 'mailjet', mailjet: { sandbox_mode: false } },
-          { 'mailjet.api_key': 'a91c', 'mailjet.secret_key': '', 'postmark.server_token': 'zzzz' }
+          { kind: 'smtp', smtp: { host: 'smtp.acme.io', port: 587, username: 'u', use_tls: true } },
+          { 'smtp.password': 'a91c', 'smtp.oauth2_client_secret': '', 'postmark.server_token': 'zzzz' }
         ),
         i18n
       )
     )
 
-    expect(rows['hint:mailjet.api_key']).toMatchObject({
-      label: 'API key',
+    expect(rows['hint:smtp.password']).toMatchObject({
+      label: 'Password',
       value: '••••a91c',
       mono: true
     })
     // An empty hint is no hint, and a hint of another provider is not this card's.
-    expect(rows['hint:mailjet.secret_key']).toBeUndefined()
+    expect(rows['hint:smtp.oauth2_client_secret']).toBeUndefined()
     expect(rows['hint:postmark.server_token']).toBeUndefined()
   })
 

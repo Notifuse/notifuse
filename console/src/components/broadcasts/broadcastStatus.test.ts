@@ -2,13 +2,13 @@ import { describe, it, expect } from 'vitest'
 import dayjs from '../../lib/dayjs'
 import {
   availableActions,
-  deliveryVerdict,
-  progressStatsFrom,
+  broadcastProgress,
+  nextRead,
   statusPill,
   isFollowedRow,
   isLiveRow,
   getRemainingTestTime,
-  type ProgressStats
+  type BroadcastProgress
 } from './broadcastStatus'
 import type { Broadcast, BroadcastStatus } from '../../services/api/broadcast'
 import type { BroadcastStatsResult } from '../../services/api/messages_history'
@@ -18,110 +18,61 @@ const broadcast = (over: Partial<Broadcast>): Broadcast =>
     id: 'bc-1',
     name: 'Newsletter',
     status: 'draft',
+    ab_phase: 'none',
     test_settings: { enabled: false, sample_percentage: 50, auto_send_winner: false, variations: [] },
     ...over
   }) as unknown as Broadcast
 
-const stats = (over: Partial<ProgressStats>): ProgressStats => ({
-  remaining: 0,
-  processed: 68,
-  enqueuedCount: 68,
-  sentCount: 45,
-  failedCount: 23,
+const progress = (over: Partial<BroadcastProgress> = {}): BroadcastProgress => ({
+  total: 10,
+  sent: 8,
+  notSent: 2,
+  waiting: 0,
+  failed: 2,
+  relaunchable: 2,
   ...over
 })
 
-const statsResult = (over: Partial<BroadcastStatsResult> = {}): BroadcastStatsResult =>
+const statsResult = (
+  stats: Partial<BroadcastStatsResult['stats']> = {},
+  queue?: BroadcastStatsResult['queue']
+): BroadcastStatsResult =>
   ({
     broadcast_id: 'bc-1',
-    stats: {
-      total_sent: 45,
-      total_delivered: 40,
-      total_opened: 10,
-      total_clicked: 2,
-      total_failed: 23,
-      total_bounced: 0,
-      total_complained: 0,
-      total_unsubscribed: 0
-    },
-    ...over
+    stats: { total_sent: 45, total_delivered: 40, total_opened: 10, total_clicked: 2, total_failed: 3, ...stats },
+    queue
   }) as BroadcastStatsResult
 
-// A broadcast is finished when its queue is empty, not when the arithmetic on message
-// history happens to reach zero: sent_at is stamped on the first attempt whatever its
-// outcome, so a refused recipient counted as both sent and failed.
-describe('deliveryVerdict', () => {
-  it('is still sending while anything is in flight', () => {
-    expect(deliveryVerdict(stats({ inFlight: 12, failedTerminal: 0 }))).toEqual({ kind: 'sending', remaining: 12 })
-  })
+const ALL_STATUSES: BroadcastStatus[] = ['draft', 'scheduled', 'sending', 'paused', 'completed', 'cancelled', 'failed']
 
-  it('is complete only when the queue is empty and nothing was given up on', () => {
-    expect(deliveryVerdict(stats({ inFlight: 0, failedTerminal: 0, failedCount: 0 }))).toEqual({ kind: 'complete' })
-  })
-
-  it('names the recipients it gave up on', () => {
-    expect(deliveryVerdict(stats({ inFlight: 0, failedTerminal: 23 }))).toEqual({
-      kind: 'completedWithFailures',
-      failed: 23
-    })
-  })
-
-  it('counts a row still retrying as in flight, not as given up on', () => {
-    expect(deliveryVerdict(stats({ inFlight: 2, failedTerminal: 0, failedCount: 2 }))).toEqual({
-      kind: 'sending',
-      remaining: 2
-    })
-  })
-
-  it('falls back to the message-history arithmetic when the queue could not be read', () => {
-    expect(deliveryVerdict(stats({ inFlight: undefined, failedTerminal: undefined, remaining: 5 }))).toEqual({
-      kind: 'sending',
-      remaining: 5
-    })
-    expect(deliveryVerdict(undefined)).toEqual({ kind: 'complete' })
-  })
-
-  it('still names the failures once the abandoned rows have been swept', () => {
-    // Terminal queue rows are deleted after their retention window; the count comes from
-    // message history so the campaign is not repainted green a week later.
-    expect(deliveryVerdict(stats({ inFlight: 0, failedTerminal: 0, failedCount: 23 }))).toEqual({
-      kind: 'completedWithFailures',
-      failed: 23
-    })
-  })
-})
-
-describe('progressStatsFrom', () => {
-  it('maps the queue to in-flight and given-up rows', () => {
-    const result = progressStatsFrom(
-      statsResult({ queue: { pending: 1, processing: 2, paused: 1, failed_retrying: 2, failed_terminal: 23 } }),
-      100
+describe('broadcastProgress', () => {
+  it('splits the audience into sent, not sent and waiting', () => {
+    const result = broadcastProgress(
+      { audience_total: 100 },
+      statsResult(
+        { total_expired: 2, total_skipped: 4, total_cancelled: 1 },
+        { pending: 30, processing: 5, paused: 6, failed_retrying: 4, failed_terminal: 3 }
+      )
     )
-    expect(result).toEqual({
-      remaining: 32,
-      processed: 68,
-      enqueuedCount: 100,
-      sentCount: 45,
-      failedCount: 23,
-      inFlight: 6,
-      failedTerminal: 23
-    })
+    expect(result).toEqual({ total: 100, sent: 45, notSent: 10, waiting: 45, failed: 5, relaunchable: 3 })
   })
 
-  it('leaves both undefined when the queue is unreadable', () => {
-    const result = progressStatsFrom(statsResult(), 68)
-    expect(result.inFlight).toBeUndefined()
-    expect(result.failedTerminal).toBeUndefined()
-    expect(result.failedCount).toBe(23)
+  it('reads what waits from the audience when the server could not count the queue', () => {
+    const result = broadcastProgress({ audience_total: 100 }, statsResult({ total_skipped: 2 }))
+    expect(result.waiting).toBe(50)
+    expect(result.relaunchable).toBeUndefined()
   })
 
-  it('reports no remainder without an enqueued count', () => {
-    const result = progressStatsFrom(
-      statsResult({ queue: { pending: 3, processing: 0, paused: 0, failed_retrying: 0, failed_terminal: 0 } })
-    )
-    expect(result.remaining).toBe(0)
-    expect(result.enqueuedCount).toBe(0)
-    expect(result.inFlight).toBe(3)
+  it('never says a negative number waits', () => {
+    expect(broadcastProgress({ audience_total: 0 }, statsResult()).waiting).toBe(0)
+  })
+
+  it('counts the recipients without any email as not sent, and as ones a retry would send', () => {
+    const queue = { pending: 0, processing: 0, paused: 0, failed_retrying: 0, failed_terminal: 3, never_written_to: 52 }
+    const kept = broadcastProgress({ audience_total: 100 }, statsResult({}, { ...queue, recipients_kept: true }))
+    expect(kept).toMatchObject({ sent: 45, notSent: 55, waiting: 0, failed: 55, relaunchable: 55, recipientsKept: true })
+    const gone = broadcastProgress({ audience_total: 100 }, statsResult({}, { ...queue, recipients_kept: false }))
+    expect(gone).toMatchObject({ notSent: 55, relaunchable: 0, recipientsKept: false })
   })
 })
 
@@ -129,200 +80,179 @@ describe('statusPill', () => {
   it.each([
     ['draft', 'neutral', false, 'draft'],
     ['scheduled', 'info', false, 'scheduled'],
-    ['testing', 'primary', true, 'testing'],
-    ['test_completed', 'info', false, 'pickWinner'],
-    ['processing', 'primary', true, 'preparing'],
-    ['winner_selected', 'primary', true, 'winnerSending'],
+    ['sending', 'primary', true, 'sending'],
     ['paused', 'warning', false, 'paused'],
+    ['completed', 'success', false, 'sent'],
     ['cancelled', 'neutral', false, 'cancelled'],
     ['failed', 'danger', false, 'failed']
   ] as const)('%s is a %s pill', (status, tone, pulse, kind) => {
-    expect(statusPill(broadcast({ status }))).toMatchObject({ tone, pulse, kind })
+    expect(statusPill(broadcast({ status }))).toEqual({ tone, pulse, kind })
   })
 
-  it('follows the verdict for a followed processed row', () => {
-    const b = broadcast({ status: 'processed' })
-    expect(statusPill(b, { verdict: { kind: 'sending', remaining: 12 } })).toEqual({
-      tone: 'primary',
-      pulse: true,
+  it('names the step of an A/B test while it is sending', () => {
+    const at = (ab_phase: Broadcast['ab_phase'], auto = true) =>
+      statusPill(
+        broadcast({
+          status: 'sending',
+          ab_phase,
+          test_settings: { enabled: true, sample_percentage: 20, auto_send_winner: auto, variations: [] }
+        })
+      ).kind
+    expect(at('testing')).toBe('testing')
+    expect(at('waiting_winner')).toBe('waitingWinner')
+    expect(at('waiting_winner', false)).toBe('pickWinner')
+    expect(at('sending_winner')).toBe('winnerSending')
+  })
+
+  it('reads paused, not the step of the test, when a test is paused', () => {
+    expect(statusPill(broadcast({ status: 'paused', ab_phase: 'testing' })).kind).toBe('paused')
+  })
+
+  it('counts the emails still to go', () => {
+    expect(statusPill(broadcast({ status: 'sending' }), { progress: progress({ waiting: 12 }) })).toMatchObject({
       kind: 'sending',
       count: 12
     })
-    expect(statusPill(b, { verdict: { kind: 'complete' } })).toMatchObject({ tone: 'success', kind: 'sent' })
-    expect(statusPill(b, { verdict: { kind: 'completedWithFailures', failed: 4 } })).toEqual({
+  })
+
+  it('counts the emails that failed once completed, from its progress first', () => {
+    const b = broadcast({ status: 'completed' })
+    expect(statusPill(b, { progress: progress({ failed: 4 }), l2Failed: 9 })).toEqual({
       tone: 'warning',
       pulse: false,
       kind: 'someFailed',
       count: 4
     })
+    expect(statusPill(b, { l2Failed: 7 })).toMatchObject({ kind: 'someFailed', count: 7 })
+    expect(statusPill(b, { l2Failed: 0 }).kind).toBe('sent')
   })
 
-  it('reads the failures of another processed row from the 30-day stats', () => {
-    const b = broadcast({ status: 'processed' })
-    expect(statusPill(b, { l2Failed: 7 })).toEqual({ tone: 'warning', pulse: false, kind: 'someFailed', count: 7 })
-    expect(statusPill(b, { l2Failed: 0 })).toMatchObject({ tone: 'success', kind: 'sent' })
-    expect(statusPill(b)).toMatchObject({ tone: 'success', kind: 'sent' })
+  it('does not call an email left out a failure', () => {
+    expect(statusPill(broadcast({ status: 'completed' }), { progress: progress({ failed: 0, notSent: 6 }) }).kind).toBe('sent')
   })
 
-  it('uses the fallback rule for a followed row whose queue is not loaded yet', () => {
-    // No verdict yet: the rule of the other rows applies.
-    expect(statusPill(broadcast({ status: 'processed' }), { l2Failed: 2 })).toMatchObject({
-      kind: 'someFailed',
-      count: 2
-    })
+  it('has a neutral pill for a status it does not know', () => {
+    expect(statusPill(broadcast({ status: 'later' as BroadcastStatus }))).toMatchObject({ tone: 'neutral', kind: 'unknown' })
   })
 })
 
 describe('isFollowedRow and isLiveRow', () => {
   const now = dayjs('2026-11-12T12:00:00Z')
 
-  it.each(['testing', 'test_completed', 'processing', 'winner_selected', 'paused', 'failed'] as const)(
-    'follows a %s row',
-    (status) => {
-      expect(isFollowedRow(broadcast({ status }), now)).toBe(true)
-    }
-  )
+  it.each(['sending', 'paused', 'failed'] as const)('follows a %s row', (status) => {
+    expect(isFollowedRow(broadcast({ status }), now)).toBe(true)
+  })
 
   it.each(['draft', 'scheduled', 'cancelled'] as const)('does not follow a %s row', (status) => {
     expect(isFollowedRow(broadcast({ status }), now)).toBe(false)
   })
 
-  it('follows a processed row for three days after it completed', () => {
-    expect(
-      isFollowedRow(broadcast({ status: 'processed', completed_at: '2026-11-10T12:00:00Z' }), now)
-    ).toBe(true)
-    expect(
-      isFollowedRow(broadcast({ status: 'processed', completed_at: '2026-11-08T12:00:00Z' }), now)
-    ).toBe(false)
+  it('follows a completed row for three days', () => {
+    const completed = (completed_at?: string) => isFollowedRow(broadcast({ status: 'completed', completed_at }), now)
+    expect(completed('2026-11-10T12:00:00Z')).toBe(true)
+    expect(completed('2026-11-08T12:00:00Z')).toBe(false)
+    expect(completed()).toBe(true)
   })
 
-  it('follows a processed row without completed_at, which may still be draining', () => {
-    expect(isFollowedRow(broadcast({ status: 'processed' }), now)).toBe(true)
-  })
-
-  it('calls a row live while it is sending', () => {
-    expect(isLiveRow(broadcast({ status: 'testing' }))).toBe(true)
-    expect(isLiveRow(broadcast({ status: 'processing' }))).toBe(true)
-    expect(isLiveRow(broadcast({ status: 'winner_selected' }))).toBe(true)
-    expect(isLiveRow(broadcast({ status: 'processed' }), { kind: 'sending', remaining: 3 })).toBe(true)
-    expect(isLiveRow(broadcast({ status: 'processed' }), { kind: 'complete' })).toBe(false)
-    expect(isLiveRow(broadcast({ status: 'paused' }))).toBe(false)
+  it('calls a row live only while it is sending', () => {
+    expect(ALL_STATUSES.filter((status) => isLiveRow({ status }))).toEqual(['sending'])
   })
 })
 
 describe('getRemainingTestTime', () => {
   const now = dayjs('2026-11-12T12:00:00Z')
-  const testing = (over: Partial<Broadcast> = {}) =>
+  const waiting = (over: Partial<Broadcast> = {}) =>
     broadcast({
-      status: 'testing',
+      status: 'sending',
+      ab_phase: 'waiting_winner',
       test_sent_at: '2026-11-12T10:00:00Z',
-      test_settings: {
-        enabled: true,
-        sample_percentage: 20,
-        auto_send_winner: true,
-        test_duration_hours: 4,
-        variations: []
-      },
+      test_settings: { enabled: true, sample_percentage: 20, auto_send_winner: true, test_duration_hours: 4, variations: [] },
       ...over
     })
 
   it('returns the duration alone, with no sentence around it', () => {
-    expect(getRemainingTestTime(testing(), undefined, now)).toBe('2 hours')
+    expect(getRemainingTestTime(waiting(), now)).toBe('2 hours')
   })
 
-  it('prefers the start time of the test results', () => {
-    expect(getRemainingTestTime(testing(), { test_started_at: '2026-11-12T11:00:00Z' }, now)).toBe('3 hours')
+  it('adds the time the test spent paused', () => {
+    expect(getRemainingTestTime(waiting({ test_paused_seconds: 3600 }), now)).toBe('3 hours')
   })
 
-  it('returns null once the test has ended, or outside a test', () => {
-    expect(getRemainingTestTime(testing({ test_sent_at: '2026-11-12T06:00:00Z' }), undefined, now)).toBeNull()
-    expect(getRemainingTestTime(testing({ status: 'processing' }), undefined, now)).toBeNull()
-    expect(getRemainingTestTime(testing({ test_sent_at: undefined }), undefined, now)).toBeNull()
+  it('returns null once the time is over, or when nothing is chosen by itself', () => {
+    expect(getRemainingTestTime(waiting({ test_sent_at: '2026-11-12T06:00:00Z' }), now)).toBeNull()
+    expect(getRemainingTestTime(waiting({ test_sent_at: undefined }), now)).toBeNull()
+    expect(getRemainingTestTime(waiting({ ab_phase: 'testing' }), now)).toBeNull()
+    expect(getRemainingTestTime(waiting({ status: 'paused' }), now)).toBeNull()
+    expect(
+      getRemainingTestTime(
+        waiting({ test_settings: { enabled: true, sample_percentage: 20, auto_send_winner: false, test_duration_hours: 4, variations: [] } }),
+        now
+      )
+    ).toBeNull()
+  })
+})
+
+describe('nextRead', () => {
+  const now = Date.parse('2026-12-01T09:00:00Z')
+  const due = (scheduled_at?: string) => nextRead({ status: 'scheduled', scheduled_at }, now)
+
+  it('reads a scheduled broadcast again at its date, and one sent at once within seconds', () => {
+    expect(due('2026-12-01T09:00:00Z')).toBe(5_000)
+    expect(due('2026-12-01T08:59:50Z')).toBe(5_000)
+    expect(due('2026-12-01T09:02:00Z')).toBe(125_000)
+    // One that does not start is not asked for every five seconds for ever.
+    expect(due('2026-12-01T08:00:00Z')).toBe(30_000)
+    expect(due('2027-03-01T09:00:00Z')).toBe(300_000)
+    expect(due()).toBe(false)
+  })
+
+  it('reads a cancelled broadcast until it is over, and no other one at rest', () => {
+    expect(nextRead({ status: 'sending' }, now)).toBe(30_000)
+    expect(nextRead({ status: 'cancelled' }, now)).toBe(30_000)
+    expect(nextRead({ status: 'cancelled', completed_at: '2026-12-01T08:00:00Z' }, now)).toBe(false)
+    for (const status of ['draft', 'paused', 'completed', 'failed'] as const) expect(nextRead({ status }, now)).toBe(false)
   })
 })
 
 describe('availableActions', () => {
-  const sending = { kind: 'sending', remaining: 3 } as const
-  const failed = { kind: 'completedWithFailures', failed: 2 } as const
-  const progress = { remaining: 0, processed: 10, enqueuedCount: 10, sentCount: 8, failedCount: 2, inFlight: 0, failedTerminal: 2 }
-  const on = (set: ReturnType<typeof availableActions>) => Object.entries(set).filter(([, v]) => v).map(([k]) => k)
+  const started_at = '2026-11-15T09:00:00Z'
+  const on = (b: Pick<Broadcast, 'status' | 'started_at' | 'scheduled_at' | 'completed_at'>, p?: BroadcastProgress) =>
+    Object.entries(availableActions(b, p))
+      .filter(([, offered]) => offered)
+      .map(([name]) => name)
 
-  it('offers edit and delete on a draft', () => {
-    expect(on(availableActions({ status: 'draft' }))).toEqual(['edit', 'delete'])
+  it('offers the actions of each status', () => {
+    expect(on({ status: 'draft' })).toEqual(['edit', 'delete'])
+    expect(on({ status: 'scheduled' })).toEqual(['edit', 'cancel', 'unschedule'])
+    expect(on({ status: 'sending', started_at })).toEqual(['pause', 'cancel'])
+    expect(on({ status: 'paused', started_at })).toEqual(['resume', 'cancel'])
+    expect(on({ status: 'completed', started_at })).toEqual([])
+    expect(on({ status: 'cancelled', completed_at: started_at })).toEqual(['delete'])
+    expect(on({ status: 'cancelled' })).toEqual([])
+    expect(on({ status: 'failed', started_at }, progress({ recipientsKept: true }))).toEqual(['retryFailed', 'delete'])
   })
-  it('offers edit, cancel and back to draft on a scheduled broadcast that has not started', () => {
-    expect(on(availableActions({ status: 'scheduled' }))).toEqual(['edit', 'cancel', 'unschedule'])
+
+  it('offers back to draft on a paused or failed broadcast that sent nothing', () => {
+    expect(on({ status: 'paused', scheduled_at: started_at })).toEqual(['resume', 'cancel', 'unschedule'])
+    expect(on({ status: 'failed' })).toEqual(['unschedule', 'delete'])
   })
-  it('offers cancel, not back to draft, on a scheduled broadcast that has started sending', () => {
-    expect(on(availableActions({ status: 'scheduled', started_at: '2026-11-15T09:00:00Z' }))).toEqual(['edit', 'cancel'])
+
+  it('offers a retry once completed only when the server can send an email again', () => {
+    expect(on({ status: 'completed', started_at }, progress())).toEqual(['retryFailed'])
+    expect(on({ status: 'completed', started_at }, progress({ relaunchable: 0 }))).toEqual([])
+    expect(on({ status: 'completed', started_at }, progress({ relaunchable: undefined }))).toEqual([])
   })
-  it('offers cancel, not back to draft, on a scheduled broadcast with emails out but no start date', () => {
-    const out = { remaining: 9, processed: 0, enqueuedCount: 10, sentCount: 0, failedCount: 0, inFlight: 10 }
-    expect(on(availableActions({ status: 'scheduled' }, undefined, out))).toEqual(['edit', 'cancel'])
-    const sent = { remaining: 0, processed: 1, enqueuedCount: 0, sentCount: 1, failedCount: 0 }
-    expect(on(availableActions({ status: 'scheduled' }, undefined, sent))).toEqual(['edit', 'cancel'])
+
+  it('does not offer to resume a broadcast that never started and has no date', () => {
+    expect(on({ status: 'paused' })).toEqual(['cancel', 'unschedule'])
   })
-  it('keeps back to draft with an empty progress', () => {
-    const none = { remaining: 0, processed: 0, enqueuedCount: 0, sentCount: 0, failedCount: 0, inFlight: 0 }
-    expect(on(availableActions({ status: 'scheduled' }, undefined, none))).toEqual(['edit', 'cancel', 'unschedule'])
+
+  it('offers no retry once the list of its recipients is gone', () => {
+    expect(on({ status: 'failed', started_at }, progress({ recipientsKept: false }))).toEqual(['delete'])
+    expect(on({ status: 'failed', started_at })).toEqual(['delete'])
   })
-  it('offers back to draft on no other status', () => {
-    for (const status of ['draft', 'processing', 'testing', 'test_completed', 'winner_selected', 'paused', 'processed', 'failed', 'cancelled'] as const) {
-      expect(availableActions({ status }).unschedule).toBe(false)
-    }
-  })
-  it('offers pause and cancel while sending, whether processing or draining', () => {
-    expect(on(availableActions({ status: 'processing' }))).toEqual(['pause', 'cancel'])
-    expect(on(availableActions({ status: 'processed' }, sending))).toEqual(['pause', 'cancel'])
-  })
-  it('offers pause and cancel at every step of an A/B test', () => {
-    for (const status of ['testing', 'test_completed', 'winner_selected'] as const) {
-      expect(on(availableActions({ status, started_at: '2026-11-15T09:00:00Z' }))).toEqual(['pause', 'cancel'])
-    }
-  })
-  it('offers resume and cancel when paused', () => {
-    expect(on(availableActions({ status: 'paused' }))).toEqual(['resume', 'cancel'])
-  })
-  // The server deletes a draft, a cancelled or a failed broadcast once no email of it waits in the
-  // queue, whatever its status; a progress not read yet offers it and leaves the server to decide.
-  describe('delete', () => {
-    const statuses = [
-      'draft',
-      'scheduled',
-      'processing',
-      'paused',
-      'processed',
-      'cancelled',
-      'failed',
-      'testing',
-      'test_completed',
-      'winner_selected',
-      '',
-      'unknown'
-    ] as const
-    const deletable = new Set<string>(['draft', 'cancelled', 'failed'])
-    const progresses: Array<[string, ProgressStats | undefined, boolean]> = [
-      ['no progress read', undefined, true],
-      ['an empty queue', { ...progress, inFlight: 0 }, true],
-      ['no queue counts and recipients left', { remaining: 4, processed: 0, enqueuedCount: 4, sentCount: 0, failedCount: 0 }, true],
-      ['emails still in the queue', { ...progress, inFlight: 3 }, false]
-    ]
-    for (const status of statuses) {
-      for (const [label, read, allowed] of progresses) {
-        const expected = deletable.has(status) && allowed
-        it(`${expected ? 'offers' : 'does not offer'} delete on "${status}" with ${label}`, () => {
-          const verdict = read?.inFlight ? sending : undefined
-          expect(
-            availableActions({ status: status as BroadcastStatus }, verdict, read).delete
-          ).toBe(expected)
-        })
-      }
-    }
-  })
-  it('offers retry only for recipients given up on', () => {
-    expect(on(availableActions({ status: 'processed' }, failed, progress))).toEqual(['retryFailed'])
-    expect(on(availableActions({ status: 'failed' }, failed, progress))).toEqual(['retryFailed', 'delete'])
-    expect(on(availableActions({ status: 'processed' }, failed, { ...progress, failedTerminal: 0 }))).toEqual([])
-    expect(on(availableActions({ status: 'processed' }, { kind: 'complete' }, progress))).toEqual([])
+
+  it('offers nothing on a status it does not know', () => {
+    expect(on({ status: 'later' as BroadcastStatus })).toEqual([])
   })
 })

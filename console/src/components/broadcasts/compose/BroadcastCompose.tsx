@@ -20,6 +20,7 @@ import { BroadcastStatusPill } from '../BroadcastStatusPill'
 import { availableActions } from '../broadcastStatus'
 import { useBroadcastActions } from '../useBroadcastActions'
 import { workspaceTimezone } from '../access'
+import { hasRoleProvider } from '../../../lib/emailRoles'
 import { useComposeEstimate } from '../useAudienceEstimates'
 import { getMarketingSenders } from '../variationSender'
 import { AdvancedRow } from './AdvancedRow'
@@ -196,13 +197,15 @@ function ComposeEditor({ workspace, permissions, broadcast, onClose, onCreated, 
 
   const estimate = useComposeEstimate(
     ws,
-    { list: values.list, segments: values.segments, exclude_unsubscribed: values.excludeUnsubscribed },
+    { list: values.list, segments: values.segments },
+    values.commercial,
     permissions
   )
 
   const issue = validateDraft(values, context)
-  const hasProvider = !!workspace.settings?.marketing_email_provider_id
-  const checks = summaryChecks({ values, estimate, templates, hasMarketingProvider: hasProvider, senderIds, issue, booked: scheduled })
+  const hasProvider = hasRoleProvider(workspace, 'marketing')
+  const hasTransactionalProvider = hasRoleProvider(workspace, 'transactional')
+  const checks = summaryChecks({ values, estimate, templates, hasMarketingProvider: hasProvider, hasTransactionalProvider, senderIds, issue, booked: scheduled })
   const errors = errorCount(checks)
   const listName = lists.find((l) => l.id === values.list)?.name
   const segmentNames = values.segments.map((sid) => segments.find((s) => s.id === sid)?.name ?? sid)
@@ -321,8 +324,7 @@ function ComposeEditor({ workspace, permissions, broadcast, onClose, onCreated, 
               send_now: false,
               scheduled_date: values.scheduledDate,
               scheduled_time: values.scheduledTime,
-              timezone: values.timezone,
-              use_recipient_timezone: false
+              timezone: values.timezone
             }
       )
       const name = values.name.trim()
@@ -369,6 +371,8 @@ function ComposeEditor({ workspace, permissions, broadcast, onClose, onCreated, 
     ? t`You don't have write permission for broadcasts`
     : !hasProvider
     ? t`No marketing email provider`
+    : !hasTransactionalProvider
+    ? t`No transactional email provider`
     : errors > 0
       ? t`Fix ${plural(errors, { one: '# issue', other: '# issues' })} first`
       : !id
@@ -485,7 +489,7 @@ function ComposeEditor({ workspace, permissions, broadcast, onClose, onCreated, 
           <SendingCard
             values={values}
             onChange={update}
-            booked={scheduled ? broadcast?.schedule : undefined}
+            booked={scheduled ? broadcast?.scheduled_at : undefined}
             workspaceTimezone={workspaceTimezone(workspace)}
           />
           <TrackingCard values={values} onChange={update} />
@@ -530,7 +534,7 @@ function ComposeEditor({ workspace, permissions, broadcast, onClose, onCreated, 
         workspace={workspace}
         canReadLists={canReadLists}
         canReadContacts={!!permissions?.contacts?.read}
-        {...testEmailListProps({ audience: { list: values.list, exclude_unsubscribed: values.excludeUnsubscribed } } as Broadcast)}
+        {...testEmailListProps({ audience: { list: values.list }, commercial: values.commercial })}
       />
     </FullDrawer>
   )

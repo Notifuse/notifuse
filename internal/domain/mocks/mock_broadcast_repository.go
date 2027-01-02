@@ -8,7 +8,6 @@ import (
 	context "context"
 	sql "database/sql"
 	reflect "reflect"
-	time "time"
 
 	domain "github.com/Notifuse/notifuse/internal/domain"
 	gomock "github.com/golang/mock/gomock"
@@ -35,21 +34,6 @@ func NewMockBroadcastRepository(ctrl *gomock.Controller) *MockBroadcastRepositor
 // EXPECT returns an object that allows the caller to indicate expected use.
 func (m *MockBroadcastRepository) EXPECT() *MockBroadcastRepositoryMockRecorder {
 	return m.recorder
-}
-
-// AddTestPauseTx mocks base method.
-func (m *MockBroadcastRepository) AddTestPauseTx(arg0 context.Context, arg1 *sql.Tx, arg2, arg3 string, arg4 time.Time, arg5 int) (bool, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "AddTestPauseTx", arg0, arg1, arg2, arg3, arg4, arg5)
-	ret0, _ := ret[0].(bool)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// AddTestPauseTx indicates an expected call of AddTestPauseTx.
-func (mr *MockBroadcastRepositoryMockRecorder) AddTestPauseTx(arg0, arg1, arg2, arg3, arg4, arg5 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AddTestPauseTx", reflect.TypeOf((*MockBroadcastRepository)(nil).AddTestPauseTx), arg0, arg1, arg2, arg3, arg4, arg5)
 }
 
 // CreateBroadcast mocks base method.
@@ -80,34 +64,6 @@ func (mr *MockBroadcastRepositoryMockRecorder) CreateBroadcastTx(arg0, arg1, arg
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateBroadcastTx", reflect.TypeOf((*MockBroadcastRepository)(nil).CreateBroadcastTx), arg0, arg1, arg2)
 }
 
-// DeleteBroadcast mocks base method.
-func (m *MockBroadcastRepository) DeleteBroadcast(arg0 context.Context, arg1, arg2 string) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteBroadcast", arg0, arg1, arg2)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// DeleteBroadcast indicates an expected call of DeleteBroadcast.
-func (mr *MockBroadcastRepositoryMockRecorder) DeleteBroadcast(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteBroadcast", reflect.TypeOf((*MockBroadcastRepository)(nil).DeleteBroadcast), arg0, arg1, arg2)
-}
-
-// DeleteBroadcastTx mocks base method.
-func (m *MockBroadcastRepository) DeleteBroadcastTx(arg0 context.Context, arg1 *sql.Tx, arg2, arg3 string) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeleteBroadcastTx", arg0, arg1, arg2, arg3)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// DeleteBroadcastTx indicates an expected call of DeleteBroadcastTx.
-func (mr *MockBroadcastRepositoryMockRecorder) DeleteBroadcastTx(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteBroadcastTx", reflect.TypeOf((*MockBroadcastRepository)(nil).DeleteBroadcastTx), arg0, arg1, arg2, arg3)
-}
-
 // GetBroadcast mocks base method.
 func (m *MockBroadcastRepository) GetBroadcast(arg0 context.Context, arg1, arg2 string) (*domain.Broadcast, error) {
 	m.ctrl.T.Helper()
@@ -121,51 +77,6 @@ func (m *MockBroadcastRepository) GetBroadcast(arg0 context.Context, arg1, arg2 
 func (mr *MockBroadcastRepositoryMockRecorder) GetBroadcast(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBroadcast", reflect.TypeOf((*MockBroadcastRepository)(nil).GetBroadcast), arg0, arg1, arg2)
-}
-
-// GetBroadcastForUpdateTx mocks base method.
-func (m *MockBroadcastRepository) GetBroadcastForUpdateTx(arg0 context.Context, arg1 *sql.Tx, arg2, arg3 string) (*domain.Broadcast, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetBroadcastForUpdateTx", arg0, arg1, arg2, arg3)
-	ret0, _ := ret[0].(*domain.Broadcast)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetBroadcastForUpdateTx indicates an expected call of GetBroadcastForUpdateTx.
-func (mr *MockBroadcastRepositoryMockRecorder) GetBroadcastForUpdateTx(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBroadcastForUpdateTx", reflect.TypeOf((*MockBroadcastRepository)(nil).GetBroadcastForUpdateTx), arg0, arg1, arg2, arg3)
-}
-
-// GetBroadcastTx mocks base method.
-func (m *MockBroadcastRepository) GetBroadcastTx(arg0 context.Context, arg1 *sql.Tx, arg2, arg3 string) (*domain.Broadcast, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetBroadcastTx", arg0, arg1, arg2, arg3)
-	ret0, _ := ret[0].(*domain.Broadcast)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetBroadcastTx indicates an expected call of GetBroadcastTx.
-func (mr *MockBroadcastRepositoryMockRecorder) GetBroadcastTx(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBroadcastTx", reflect.TypeOf((*MockBroadcastRepository)(nil).GetBroadcastTx), arg0, arg1, arg2, arg3)
-}
-
-// HasSendActivityTx mocks base method.
-func (m *MockBroadcastRepository) HasSendActivityTx(arg0 context.Context, arg1 *sql.Tx, arg2 string) (bool, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "HasSendActivityTx", arg0, arg1, arg2)
-	ret0, _ := ret[0].(bool)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// HasSendActivityTx indicates an expected call of HasSendActivityTx.
-func (mr *MockBroadcastRepositoryMockRecorder) HasSendActivityTx(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasSendActivityTx", reflect.TypeOf((*MockBroadcastRepository)(nil).HasSendActivityTx), arg0, arg1, arg2)
 }
 
 // ListBroadcasts mocks base method.
@@ -196,92 +107,6 @@ func (m *MockBroadcastRepository) ListBroadcastsTx(arg0 context.Context, arg1 *s
 func (mr *MockBroadcastRepositoryMockRecorder) ListBroadcastsTx(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListBroadcastsTx", reflect.TypeOf((*MockBroadcastRepository)(nil).ListBroadcastsTx), arg0, arg1, arg2)
-}
-
-// MarkBroadcastStarted mocks base method.
-func (m *MockBroadcastRepository) MarkBroadcastStarted(arg0 context.Context, arg1, arg2 string, arg3 time.Time) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "MarkBroadcastStarted", arg0, arg1, arg2, arg3)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// MarkBroadcastStarted indicates an expected call of MarkBroadcastStarted.
-func (mr *MockBroadcastRepositoryMockRecorder) MarkBroadcastStarted(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkBroadcastStarted", reflect.TypeOf((*MockBroadcastRepository)(nil).MarkBroadcastStarted), arg0, arg1, arg2, arg3)
-}
-
-// StartScheduledBroadcast mocks base method.
-func (m *MockBroadcastRepository) StartScheduledBroadcast(arg0 context.Context, arg1, arg2 string, arg3 time.Time) (bool, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "StartScheduledBroadcast", arg0, arg1, arg2, arg3)
-	ret0, _ := ret[0].(bool)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// StartScheduledBroadcast indicates an expected call of StartScheduledBroadcast.
-func (mr *MockBroadcastRepositoryMockRecorder) StartScheduledBroadcast(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "StartScheduledBroadcast", reflect.TypeOf((*MockBroadcastRepository)(nil).StartScheduledBroadcast), arg0, arg1, arg2, arg3)
-}
-
-// UpdateBroadcast mocks base method.
-func (m *MockBroadcastRepository) UpdateBroadcast(arg0 context.Context, arg1 *domain.Broadcast) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdateBroadcast", arg0, arg1)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// UpdateBroadcast indicates an expected call of UpdateBroadcast.
-func (mr *MockBroadcastRepositoryMockRecorder) UpdateBroadcast(arg0, arg1 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateBroadcast", reflect.TypeOf((*MockBroadcastRepository)(nil).UpdateBroadcast), arg0, arg1)
-}
-
-// UpdateBroadcastStatusTx mocks base method.
-func (m *MockBroadcastRepository) UpdateBroadcastStatusTx(arg0 context.Context, arg1 *sql.Tx, arg2 *domain.Broadcast) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdateBroadcastStatusTx", arg0, arg1, arg2)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// UpdateBroadcastStatusTx indicates an expected call of UpdateBroadcastStatusTx.
-func (mr *MockBroadcastRepositoryMockRecorder) UpdateBroadcastStatusTx(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateBroadcastStatusTx", reflect.TypeOf((*MockBroadcastRepository)(nil).UpdateBroadcastStatusTx), arg0, arg1, arg2)
-}
-
-// UpdateBroadcastStatusUnless mocks base method.
-func (m *MockBroadcastRepository) UpdateBroadcastStatusUnless(arg0 context.Context, arg1 *domain.Broadcast, arg2 []domain.BroadcastStatus) (bool, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdateBroadcastStatusUnless", arg0, arg1, arg2)
-	ret0, _ := ret[0].(bool)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// UpdateBroadcastStatusUnless indicates an expected call of UpdateBroadcastStatusUnless.
-func (mr *MockBroadcastRepositoryMockRecorder) UpdateBroadcastStatusUnless(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateBroadcastStatusUnless", reflect.TypeOf((*MockBroadcastRepository)(nil).UpdateBroadcastStatusUnless), arg0, arg1, arg2)
-}
-
-// UpdateBroadcastTx mocks base method.
-func (m *MockBroadcastRepository) UpdateBroadcastTx(arg0 context.Context, arg1 *sql.Tx, arg2 *domain.Broadcast) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdateBroadcastTx", arg0, arg1, arg2)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// UpdateBroadcastTx indicates an expected call of UpdateBroadcastTx.
-func (mr *MockBroadcastRepositoryMockRecorder) UpdateBroadcastTx(arg0, arg1, arg2 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateBroadcastTx", reflect.TypeOf((*MockBroadcastRepository)(nil).UpdateBroadcastTx), arg0, arg1, arg2)
 }
 
 // WithTransaction mocks base method.

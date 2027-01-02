@@ -1,14 +1,14 @@
-import { Button, Tag, Tooltip } from 'antd'
+import { Button, Tag } from 'antd'
 import { useLingui } from '@lingui/react/macro'
-import { KeyValueList, Mono, Panel, Pill, useNumberFormat, type KeyValueItem, type PillTone } from '../../layout'
+import { KeyValueList, Mono, Panel, type KeyValueItem } from '../../layout'
 import type { Broadcast, BroadcastVariation } from '../../../services/api/broadcast'
 import type { List } from '../../../services/api/list'
 import type { Segment } from '../../../services/api/segment'
-import type { Task, TaskStatus } from '../../../services/api/task'
 import type { Workspace } from '../../../services/api/types'
 import TemplatePreviewDrawer from '../../templates/TemplatePreviewDrawer'
 import { workspaceTimezone } from '../access'
 import { useBroadcastDates } from '../useBroadcastDates'
+import { useBroadcastReasons } from '../useBroadcastReasons'
 import { asTemplate } from './asTemplate'
 import { resolveSenderOf, useSenderText } from './senderText'
 import { TemplatePreviewFrame } from './TemplatePreviewFrame'
@@ -18,32 +18,26 @@ export interface BroadcastAsideProps {
   broadcast: Broadcast
   lists: Pick<List, 'id' | 'name'>[]
   segments: Pick<Segment, 'id' | 'name' | 'color'>[]
-  /** The broadcast's sending task, when one of the workspace's last 100 is it. */
-  task?: Task | null
   /** The variant whose template the preview shows: the winner, else the first. */
   previewVariation?: BroadcastVariation
   /** Without Templates read the broadcast comes without its templates. */
   canReadTemplates?: boolean
 }
 
-/** The side column of the broadcast detail: preview, audience, tracking, task and history. */
+/** The side column of the broadcast detail: preview, audience, tracking and history. */
 export function BroadcastAside({
   workspace,
   broadcast,
   lists,
   segments,
-  task,
   previewVariation,
   canReadTemplates = true
 }: BroadcastAsideProps) {
   return (
     <div className="flex flex-col gap-3">
       <PreviewBlock workspace={workspace} broadcast={broadcast} variation={previewVariation} canReadTemplates={canReadTemplates} />
-      <AudienceBlock workspace={workspace} broadcast={broadcast} lists={lists} segments={segments} />
+      <AudienceBlock broadcast={broadcast} lists={lists} segments={segments} />
       <TrackingBlock broadcast={broadcast} />
-      {task ? (
-        <TaskBlock task={task} timezone={workspaceTimezone(workspace)} cancelled={broadcast.status === 'cancelled'} />
-      ) : null}
       <HistoryBlock broadcast={broadcast} timezone={workspaceTimezone(workspace)} />
     </div>
   )
@@ -119,12 +113,10 @@ function PreviewBlock({
 }
 
 function AudienceBlock({
-  workspace,
   broadcast,
   lists,
   segments
 }: {
-  workspace: Workspace
   broadcast: Broadcast
   lists: Pick<List, 'id' | 'name'>[]
   segments: Pick<Segment, 'id' | 'name' | 'color'>[]
@@ -133,7 +125,6 @@ function AudienceBlock({
   const listId = broadcast.audience?.list
   const list = listId ? lists.find((l) => l.id === listId) : undefined
   const chosen = broadcast.audience?.segments ?? []
-  const schedule = broadcast.schedule
   return (
     <Panel title={t`Audience`}>
       <KeyValueList
@@ -159,13 +150,7 @@ function AudienceBlock({
           },
           {
             label: t`Unsubscribed`,
-            value: broadcast.audience?.exclude_unsubscribed ? t`Excluded` : t`Included`
-          },
-          {
-            label: t`Schedule timezone`,
-            value: schedule?.use_recipient_timezone
-              ? t`Each recipient's timezone`
-              : schedule?.timezone || workspaceTimezone(workspace)
+            value: broadcast.commercial ? t`Excluded` : t`Included`
           }
         ]}
       />
@@ -201,82 +186,23 @@ function TrackingBlock({ broadcast }: { broadcast: Broadcast }) {
   )
 }
 
-const TASK_TONE: Record<TaskStatus, PillTone> = {
-  pending: 'info',
-  running: 'primary',
-  completed: 'success',
-  failed: 'danger',
-  cancelled: 'warning',
-  paused: 'warning'
-}
-
-function TaskBlock({ task, timezone, cancelled }: { task: Task; timezone: string; cancelled: boolean }) {
-  const { t } = useLingui()
-  const { int, percent } = useNumberFormat()
-  const dates = useBroadcastDates()
-  const labels: Record<TaskStatus, string> = {
-    pending: t`Pending`,
-    running: t`Running`,
-    completed: t`Completed`,
-    failed: t`Failed`,
-    cancelled: t`Cancelled`,
-    paused: t`Paused`
-  }
-  // A cancel ends the task as completed: the broadcast's own word says what happened to it.
-  const status: TaskStatus = cancelled && task.status === 'completed' ? 'cancelled' : task.status
-  const send = task.state?.send_broadcast
-  const progress = send
-    ? send.total_recipients > 0
-      ? send.enqueued_count / send.total_recipients
-      : null
-    : task.progress > 0
-      ? task.progress
-      : null
-  const failed = send?.failed_count ?? 0
-  const items: KeyValueItem[] = [
-    {
-      label: t`Status`,
-      value: (
-        <Pill tone={TASK_TONE[status] ?? 'neutral'} pulse={status === 'running'}>
-          {labels[status] ?? status}
-        </Pill>
-      )
-    },
-    {
-      label: t`Next run`,
-      value:
-        task.next_run_after && task.status !== 'completed' ? (
-          <Tooltip title={dates.dateTime(task.next_run_after, timezone)}>
-            <span className="cursor-help">{dates.relative(task.next_run_after)}</span>
-          </Tooltip>
-        ) : null
-    },
-    { label: t`Progress`, value: progress === null ? null : percent(Math.min(1, progress)) },
-    { label: t`Message`, value: task.state?.message },
-    { label: t`Failed`, value: send ? <span className={failed > 0 ? 'text-danger-fg' : undefined}>{int(failed)}</span> : null },
-    { label: t`Error`, value: task.error_message ? <span className="text-danger-fg">{task.error_message}</span> : null },
-    { label: t`Task type`, value: task.type ? <Mono>{task.type}</Mono> : null }
-  ]
-  return (
-    <Panel title={t`Sending task`}>
-      <KeyValueList labelWidth={96} items={items} />
-    </Panel>
-  )
-}
-
 function HistoryBlock({ broadcast, timezone }: { broadcast: Broadcast; timezone: string }) {
   const { t } = useLingui()
   const dates = useBroadcastDates()
+  const reasons = useBroadcastReasons()
   const row = (label: string, iso?: string, hint?: string): KeyValueItem | null =>
     iso ? { label, value: dates.dateTime(iso, timezone), hint } : null
   const items = [
     row(t`Created`, broadcast.created_at),
+    broadcast.status === 'draft' ? null : row(t`Scheduled for`, broadcast.scheduled_at),
     row(t`Started`, broadcast.started_at),
     row(t`Test sent`, broadcast.test_sent_at),
-    row(t({ message: 'Winner sent', context: 'newsletter A/B' }), broadcast.winner_sent_at),
-    row(t`Completed`, broadcast.completed_at),
-    row(t`Paused`, broadcast.paused_at, broadcast.pause_reason),
-    row(t`Cancelled`, broadcast.cancelled_at)
+    row(t({ message: 'Winner chosen', context: 'newsletter A/B' }), broadcast.winner_sent_at),
+    // The end of a cancelled broadcast is dated too, a moment after Cancelled.
+    broadcast.status === 'cancelled' ? null : row(t`Completed`, broadcast.completed_at),
+    row(t`Paused`, broadcast.paused_at, reasons.pause(broadcast)),
+    row(t`Cancelled`, broadcast.cancelled_at),
+    row(t`Failed`, broadcast.failed_at, reasons.failure(broadcast))
   ].filter((item): item is KeyValueItem => item !== null)
   return (
     <Panel title={t`History`}>

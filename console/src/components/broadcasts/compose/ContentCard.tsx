@@ -13,6 +13,7 @@ import { VariationSenderSelect } from '../VariationSenderSelect'
 import { getMarketingSenders } from '../variationSender'
 import { MAX_VARIANTS, VARIANT_LETTERS, type ComposeValues, type ComposeVariant, type WinnerMetric } from './composeValues'
 import type { ComposeUpdate } from './types'
+import { MAX_TEST_HOURS } from './validateDraft'
 
 // The card's padding ends it: its fields drop the bottom margin antd gives stacked labelled fields.
 const FLUSH_FORM_THEME = { components: { Form: { itemMarginBottom: 0 } } }
@@ -137,7 +138,9 @@ export function ContentCard({
             const template = variant.template_id ? templates[variant.template_id] : undefined
             const reused =
               !!variant.template_id && variants.some((other, i) => i !== index && other.template_id === variant.template_id)
-            const senderGone = !!variant.sender_id && !senderIds.includes(variant.sender_id)
+            // The variant's own sender, else its template's: the server refuses either once it is gone.
+            const senderId = variant.sender_id || template?.email?.sender_id || undefined
+            const senderGone = !!senderId && !senderIds.includes(senderId)
             const letter = letterOf(index)
             return (
               <div
@@ -210,9 +213,11 @@ export function ContentCard({
                   <Form.Item
                     validateStatus={senderGone ? 'error' : undefined}
                     help={
-                      senderGone
-                        ? t`This sender is no longer one of the marketing email integration's. Choose another one or clear the field to use the template's.`
-                        : undefined
+                      !senderGone
+                        ? undefined
+                        : variant.sender_id
+                          ? t`This sender is no longer one of the marketing email integration's. Choose another one or clear the field to use the template's.`
+                          : t`The template's sender is no longer one of the marketing email integration's. Choose another one.`
                     }
                     noStyle={!senderGone}
                   >
@@ -334,7 +339,7 @@ export function ContentCard({
                         <InputNumber
                           aria-label={t`Test duration (hours)`}
                           min={1}
-                          max={168}
+                          max={MAX_TEST_HOURS}
                           value={values.testDurationHours}
                           onChange={(hours) => onChange((v) => ({ ...v, testDurationHours: hours ?? undefined }))}
                         />

@@ -106,6 +106,14 @@ const (
 	// system emails fall back to the Notifuse identity, and the stored values are kept untouched
 	// for the day a licence returns. That second check is the one display gate in this file.
 	FeatureBranding Feature = "branding"
+
+	// FeatureFallback gates *configuring* the backups of a sending chain: adding a fallback
+	// provider to a role, and setting or raising the cap of an integration. Removing a fallback,
+	// reordering a chain, and lowering or removing a cap are never gated.
+	//
+	// Sending is never gated. A chain saved under a key keeps failing over, and its caps keep
+	// holding, after the key lapses.
+	FeatureFallback Feature = "fallback"
 )
 
 // IsValid reports whether the feature is one this build knows how to gate.
@@ -115,7 +123,7 @@ const (
 // point — and IsValid is how a caller filters it out.
 func (f Feature) IsValid() bool {
 	switch f {
-	case FeatureRBAC, FeatureSESTenant, FeatureSSO, FeatureAuditLogs, FeatureTemplateI18n, FeatureDataRetention, FeatureBranding:
+	case FeatureRBAC, FeatureSESTenant, FeatureSSO, FeatureAuditLogs, FeatureTemplateI18n, FeatureDataRetention, FeatureBranding, FeatureFallback:
 		return true
 	default:
 		return false
@@ -317,6 +325,12 @@ func NewFeatureNotLicensedError(f Feature) *ErrFeatureNotLicensed {
 			RequiredTier: tierAgency,
 			Message:      "Custom branding requires a Notifuse licence (Agency or above).",
 		}
+	case FeatureFallback:
+		return &ErrFeatureNotLicensed{
+			Feature:      f,
+			RequiredTier: tierStudio,
+			Message:      "Fallback email providers and sending caps require a Notifuse licence (Studio or above). A chain already saved keeps sending, and removing a fallback or a cap is always allowed.",
+		}
 	default:
 		return &ErrFeatureNotLicensed{
 			Feature:      f,
@@ -420,6 +434,9 @@ func (e *ErrWorkspaceQuotaReached) Error() string {
 //     the save sets or changes a branding value. Clearing a field, unticking the Help switch
 //     and sending the stored values back all pass, so a save of the SMTP settings never fails
 //     over a brand recorded earlier.
+//   - internal/service/workspace_service.go, UpdateWorkspace, CreateIntegration and
+//     UpdateIntegration (through checkSendingSettings) — FeatureFallback (G8), only when the save
+//     adds a fallback to a chain, or sets or raises a cap. The sending engine never asks.
 //
 // Readers — consumers that report the grant without refusing anything. They are listed
 // because "where is this consulted" is the question the list exists to answer, and an
@@ -467,16 +484,16 @@ func (e *ErrWorkspaceQuotaReached) Error() string {
 // applySESSendingContext, or anything else on the send path; WorkspaceSettings.ResolveEndpoint,
 // GetWorkspaceByCustomDomain or any other read that resolves a live tracking, unsubscribe or
 // blog URL; magic-code login, which stays available unconditionally and is what makes gating
-// SSO survivable; PauseBroadcast or PauseForCircuitBreaker; the MaxUsers seat check, which is
+// SSO survivable; the pause of a broadcast; the MaxUsers seat check, which is
 // never licensed; or any code path that deletes data.
 //
 // The audit recorder (G6) is reached from the HTTP audit middleware after a response is
 // written, and from the retention purge to record that it purged; it is not reached from any
-// of the paths above. PauseForCircuitBreaker in particular stays unrecorded for that reason:
-// it runs on the send path, and recording it would put a licence read there.
+// of the paths above. A broadcast that the sending engine pauses in particular stays unrecorded
+// for that reason: it does so on the send path, and recording it would put a licence read there.
 //
 // One indirect read may reach two of those paths, and it is allowed because it refuses
-// nothing: the system emails, the magic-code email and the broadcast-paused alert among them,
+// nothing: the system emails, the magic-code email and the alert about email integrations that stopped among them,
 // may print the brand name, which the mailer takes from the display gate at send time. That
 // read never fails and never blocks the send. It can wait, at most, for one bounded retry of
 // the licence key read, and only while that key could not be read; whatever happens, the

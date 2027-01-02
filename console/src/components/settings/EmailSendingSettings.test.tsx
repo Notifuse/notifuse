@@ -76,7 +76,9 @@ describe('EmailSendingSettings', () => {
       scrolled(this.id)
     }
     vi.mocked(api.get).mockReset()
-    vi.mocked(api.get).mockResolvedValue({ domains: [] })
+    vi.mocked(api.get).mockImplementation(async (path: string) =>
+      path.startsWith('/api/workspaces.sendingStatus') ? { integrations: {}, chains: {} } : { domains: [] }
+    )
   })
 
   it('shows its four sections in order, each with the id a link can open it at', async () => {

@@ -71,8 +71,11 @@ describe('describeTrigger', () => {
     expect(describeTrigger(trigger({ event_kind: '' }))).toBeNull()
   })
 
-  it('offers every event kind in the form options', () => {
+  // No list has these any more: an older automation still shows them, a new one cannot choose them.
+  it('offers every event kind in the form options, but a bounce or a complaint on a list', () => {
     const offered = EVENT_KIND_OPTIONS.flatMap((group) => (group.children ? group.children.map((c) => c.value) : [group.value]))
-    expect([...offered].sort()).toEqual([...VALID_EVENT_KINDS].sort())
+    expect([...offered].sort()).toEqual(
+      VALID_EVENT_KINDS.filter((kind) => kind !== 'list.bounced' && kind !== 'list.complained').sort()
+    )
   })
 })

@@ -34,6 +34,7 @@ func TestDoubleOptInConfirmationRecordsTheTemplateVersionSent(t *testing.T) {
 
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 	factory := suite.DataFactory
 	client := suite.APIClient
 	serverURL := suite.ServerManager.GetURL()

@@ -41,7 +41,7 @@ const (
 func newAcceptInvitationFixture(t *testing.T, maxUsers int) *acceptInvitationFixture {
 	ctrl := gomock.NewController(t)
 	f := &acceptInvitationFixture{
-		repo:     mocks.NewMockWorkspaceRepository(ctrl),
+		repo:     newWorkspaceRepo(ctrl),
 		userRepo: mocks.NewMockUserRepository(ctrl),
 		auth:     mocks.NewMockAuthService(ctrl),
 		tx:       &fakeTx{},

@@ -96,8 +96,6 @@ export interface ListStats {
   total_active: number
   total_pending: number
   total_unsubscribed: number
-  total_bounced: number
-  total_complained: number
 }
 
 export interface GetListStatsRequest {
@@ -110,7 +108,7 @@ export interface GetListStatsResponse {
   stats: ListStats
 }
 
-export type ContactListTotalType = 'pending' | 'unsubscribed' | 'bounced' | 'complained' | 'active'
+export type ContactListTotalType = 'pending' | 'unsubscribed' | 'active'
 
 export interface SubscribeToListsRequest {
   workspace_id: string

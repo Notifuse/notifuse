@@ -88,8 +88,8 @@ func newShutdownHarness(t *testing.T, nodeA, nodeB func(ctx context.Context, par
 			h.nodeExecutions = append(h.nodeExecutions, *ne)
 			return nil
 		}).AnyTimes()
-	repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), shutdownTestWorkspace, gomock.Any()).
-		DoAndReturn(func(ctx context.Context, _ string, ca *domain.ContactAutomation) (bool, error) {
+	repo.EXPECT().UpdateContactAutomationIfActive(gomock.Any(), shutdownTestWorkspace, gomock.Any(), gomock.Any()).
+		DoAndReturn(func(ctx context.Context, _ string, _ domain.JourneyPosition, ca *domain.ContactAutomation) (bool, error) {
 			if err := ctx.Err(); err != nil {
 				return false, err
 			}
@@ -118,7 +118,7 @@ func (h *shutdownHarness) claim(ids ...string) []*domain.ContactAutomationWithWo
 }
 
 func (h *shutdownHarness) expectRenewal(journey *domain.ContactAutomationWithWorkspace) *gomock.Call {
-	return h.repo.EXPECT().RenewContactAutomationClaim(gomock.Any(), shutdownTestWorkspace, journey.ID, *journey.ScheduledAt, inTickResumeLease).Return(true, nil)
+	return h.repo.EXPECT().RenewContactAutomationClaim(gomock.Any(), shutdownTestWorkspace, journey.ID, *journey.ScheduledAt, inTickResumeLease).Return(time.Now().Add(inTickResumeLease), true, nil)
 }
 
 func (h *shutdownHarness) landedWrites() []domain.ContactAutomation {
@@ -269,6 +269,8 @@ func TestAutomationExecutor_ProcessBatch_Shutdown(t *testing.T) {
 // A webhook node under way when the stop begins is not cut by the drain, whatever its endpoint
 // takes within the node's own timeout: cut, the journey would stay on the node and the endpoint
 // would be posted to again once the claim ends. Run at a hundredth of the production durations.
+//
+// Requirements: SEND-140.
 func TestAutomationExecutor_ProcessBatch_ShutdownLetsAWebhookNodeUseItsTimeout(t *testing.T) {
 	const scale = 100
 	drain, timeout := automationShutdownDrain/scale, WebhookNodeTimeout/scale
@@ -317,6 +319,8 @@ func TestAutomationExecutor_ProcessBatch_ShutdownLetsAWebhookNodeUseItsTimeout(t
 
 // The webhook node's call ends before the drain does, with room for the writes that start the
 // node after the stop (its execution row and its context).
+//
+// Requirements: SEND-140.
 func TestAutomationShutdownDrainCoversTheWebhookNode(t *testing.T) {
 	assert.Equal(t, 35*time.Second, automationShutdownDrain)
 	assert.Equal(t, 30*time.Second, WebhookNodeTimeout)

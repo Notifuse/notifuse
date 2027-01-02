@@ -533,18 +533,18 @@ func TestWebhookRegistrationService_UnregisterWebhooks(t *testing.T) {
 	}{
 		{
 			name:              "Successfully unregister webhooks",
-			emailProviderKind: domain.EmailProviderKindSparkPost,
+			emailProviderKind: domain.EmailProviderKindPostmark,
 			expectedError:     "",
 		},
 		{
 			name:              "Failed authentication",
-			emailProviderKind: domain.EmailProviderKindSparkPost,
+			emailProviderKind: domain.EmailProviderKindPostmark,
 			expectedError:     "failed to authenticate user: authentication error",
 			authError:         errors.New("authentication error"),
 		},
 		{
 			name:               "Failed to get workspace",
-			emailProviderKind:  domain.EmailProviderKindSparkPost,
+			emailProviderKind:  domain.EmailProviderKindPostmark,
 			expectedError:      "failed to get email provider configuration: failed to get workspace: workspace not found",
 			workspaceRepoError: errors.New("workspace not found"),
 		},
@@ -555,7 +555,7 @@ func TestWebhookRegistrationService_UnregisterWebhooks(t *testing.T) {
 		},
 		{
 			name:              "Provider error",
-			emailProviderKind: domain.EmailProviderKindSparkPost,
+			emailProviderKind: domain.EmailProviderKindPostmark,
 			expectedError:     "failed to unregister webhooks",
 			providerError:     errors.New("failed to unregister webhooks"),
 		},
@@ -565,7 +565,7 @@ func TestWebhookRegistrationService_UnregisterWebhooks(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Create a map of webhook providers
 			webhookProviders := map[domain.EmailProviderKind]domain.WebhookProvider{
-				domain.EmailProviderKindSparkPost: mockWebhookProvider,
+				domain.EmailProviderKindPostmark: mockWebhookProvider,
 			}
 
 			// Create service with the mocks
@@ -615,7 +615,7 @@ func TestWebhookRegistrationService_UnregisterWebhooks(t *testing.T) {
 						MaxTimes(1)
 
 					// Setup provider mock if we've passed workspace retrieval
-					if tt.emailProviderKind == domain.EmailProviderKindSparkPost {
+					if tt.emailProviderKind == domain.EmailProviderKindPostmark {
 						if tt.providerError != nil {
 							mockWebhookProvider.EXPECT().
 								UnregisterWebhooks(
@@ -680,18 +680,18 @@ func TestWebhookRegistrationService_GetEmailProviderConfig(t *testing.T) {
 	}{
 		{
 			name:                "Successfully get email provider config",
-			emailProviderKind:   domain.EmailProviderKindMailjet,
+			emailProviderKind:   domain.EmailProviderKindMailgun,
 			expectedErrorPrefix: "",
 		},
 		{
 			name:                "Failed to get workspace",
-			emailProviderKind:   domain.EmailProviderKindMailjet,
+			emailProviderKind:   domain.EmailProviderKindMailgun,
 			expectedErrorPrefix: "failed to get workspace",
 			workspaceRepoError:  errors.New("workspace not found"),
 		},
 		{
 			name:                "Integration not found",
-			emailProviderKind:   domain.EmailProviderKindMailjet,
+			emailProviderKind:   domain.EmailProviderKindMailgun,
 			expectedErrorPrefix: "integration with ID integration-not-found not found",
 			integrationMissing:  true,
 		},
@@ -767,10 +767,8 @@ func TestNewWebhookRegistrationService(t *testing.T) {
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
 
 	// Create provider mocks that implement WebhookProvider
-	mockSparkPostService := mocks.NewMockSparkPostServiceInterface(ctrl)
 	mockPostmarkService := mocks.NewMockPostmarkServiceInterface(ctrl)
 	mockMailgunService := mocks.NewMockMailgunServiceInterface(ctrl)
-	mockMailjetService := mocks.NewMockMailjetServiceInterface(ctrl)
 	mockSESService := mocks.NewMockSESServiceInterface(ctrl)
 	mockSendGridService := mocks.NewMockSendGridServiceInterface(ctrl)
 
@@ -783,8 +781,6 @@ func TestNewWebhookRegistrationService(t *testing.T) {
 		mockAuthService,
 		mockPostmarkService,
 		mockMailgunService,
-		mockMailjetService,
-		mockSparkPostService,
 		mockSESService,
 		mockSendGridService,
 		mockLogger,

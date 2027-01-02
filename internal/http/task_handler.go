@@ -24,15 +24,14 @@ const maxExecuteBodyBytes = 64 << 10
 // that owns it, in a stable order (tasks.list walks it).
 //
 // Tasks have no permission resource of their own: authorizing a task means
-// authorizing the thing the task acts on, so triggering a send_broadcast task
-// needs exactly what sending the broadcast needs. A type absent from this table
+// authorizing the thing the task acts on, so triggering a build_segment task
+// needs exactly what editing the segment needs. A type absent from this table
 // has no owner and therefore fails closed — a new task type is unreachable over
 // HTTP until it is mapped, rather than open to every member.
 var taskTypeResources = []struct {
 	taskType string
 	resource domain.PermissionResource
 }{
-	{"send_broadcast", domain.PermissionResourceBroadcasts},
 	{"build_segment", domain.PermissionResourceSegments},
 	{"check_segment_recompute", domain.PermissionResourceSegments},
 	{"process_contact_segment_queue", domain.PermissionResourceSegments},
@@ -199,7 +198,7 @@ func (h *TaskHandler) RegisterRoutes(mux *http.ServeMux) {
 
 	// tasks.create is retired: every legitimate task is created by a service that
 	// already gates its own resource. Creating one over HTTP meant naming a type
-	// and a state, which for send_broadcast is a draft's id and a send.
+	// and a state.
 	//
 	// Its path is owned rather than left unrouted, for the reason spelled out
 	// above: an unregistered /api/* answers 200 with an empty body, which a caller

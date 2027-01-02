@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"testing"
 	"time"
 
@@ -12,22 +11,23 @@ import (
 	"github.com/Notifuse/notifuse/internal/app"
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/tests/testutil"
+	"github.com/google/uuid"
+	shortuuid "github.com/lithammer/shortuuid/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// TestWebhookSubscriptionStatusE2E tests the end-to-end flow of:
-//  1. Webhook receiving bounce/complaint events
-//  2. Message history being updated with bounced_at/complained_at
-//  3. The webhook event service propagating bounce/complaint status to the
-//     contact's list memberships.
+// TestWebhookSubscriptionStatusE2E follows a report of a provider to what it changes: the email it
+// names is marked, the address stops receiving marketing emails, and the lists of the contact stay
+// as the contact chose them.
 //
-// Suppression semantics (since the soft-bounce-threshold work):
-//   - Hard bounces and complaints are contact-scoped: every contact_lists row
-//     for the recipient is flipped, regardless of which list_id the bouncing
-//     message belonged to (or even if the message had no list_id at all).
-//   - Soft bounces do not propagate until the consecutive-soft-bounce threshold
-//     is reached, at which point they're treated like a hard bounce.
+//   - A hard bounce or a complaint blocks the address whatever list the email was sent for, or
+//     with no list at all.
+//   - A soft bounce blocks nothing until as many emails as the limit have bounced.
+//
+// The next marketing email, for a list the reported email was not sent for, shows what the block does.
+//
+// Requirements: SEND-031, SEND-081.
 func TestWebhookSubscriptionStatusE2E(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -37,496 +37,116 @@ func TestWebhookSubscriptionStatusE2E(t *testing.T) {
 		return app.NewApp(cfg)
 	})
 	defer func() { suite.Cleanup() }()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 
 	client := suite.APIClient
 	factory := suite.DataFactory
 
-	// Create test user and workspace
 	user, err := factory.CreateUser()
 	require.NoError(t, err)
 	workspace, err := factory.CreateWorkspace()
 	require.NoError(t, err)
-
-	// Add user to workspace as owner
-	err = factory.AddUserToWorkspace(user.ID, workspace.ID, "owner")
+	require.NoError(t, factory.AddUserToWorkspace(user.ID, workspace.ID, "owner"))
+	_, err = factory.SetupWorkspaceWithSMTPProvider(workspace.ID)
 	require.NoError(t, err)
-
-	// Login to get auth token
-	err = client.Login(user.Email, "password")
-	require.NoError(t, err)
+	require.NoError(t, client.Login(user.Email, "password"))
 	client.SetWorkspaceID(workspace.ID)
 
-	t.Run("Hard Bounce Updates Contact List Status", func(t *testing.T) {
-		testHardBounceUpdatesContactListStatus(t, suite, client, factory, workspace.ID)
-	})
-
-	t.Run("Complaint Updates Contact List Status", func(t *testing.T) {
-		testComplaintUpdatesContactListStatus(t, suite, client, factory, workspace.ID)
-	})
-
-	t.Run("Soft Bounce Does Not Update Contact List Status", func(t *testing.T) {
-		testSoftBounceDoesNotUpdateContactListStatus(t, suite, client, factory, workspace.ID)
-	})
-
-	t.Run("Webhook Updates Multiple Lists", func(t *testing.T) {
-		testWebhookUpdatesMultipleLists(t, suite, client, factory, workspace.ID)
-	})
-
-	t.Run("Complaint Takes Priority Over Bounce", func(t *testing.T) {
-		testComplaintTakesPriorityOverBounce(t, suite, client, factory, workspace.ID)
-	})
-
-	t.Run("Webhook Without List ID Still Suppresses All Lists", func(t *testing.T) {
-		testWebhookWithoutListIDSuppressesAllLists(t, suite, client, factory, workspace.ID)
-	})
-}
-
-func testHardBounceUpdatesContactListStatus(t *testing.T, suite *testutil.IntegrationTestSuite, client *testutil.APIClient, factory *testutil.TestDataFactory, workspaceID string) {
-	// Create SES integration for webhook testing
-	integration, err := factory.CreateSESIntegration(workspaceID)
+	integration, err := factory.CreateSESIntegration(workspace.ID)
 	require.NoError(t, err)
-
-	// Create list
-	list, err := factory.CreateList(workspaceID)
+	webhookURL := fmt.Sprintf("/webhooks/email?provider=ses&workspace_id=%s&integration_id=%s", workspace.ID, integration.ID)
+	db, err := factory.GetWorkspaceDB(workspace.ID)
 	require.NoError(t, err)
-
-	// Create contact
-	contactEmail := fmt.Sprintf("bounce-test-%d@example.com", time.Now().UnixNano())
-	contact, err := factory.CreateContact(workspaceID, testutil.WithContactEmail(contactEmail))
+	template, err := factory.CreateTemplate(workspace.ID)
 	require.NoError(t, err)
+	require.Equal(t, "marketing", template.Category)
 
-	// Add contact to list with active status
-	_, err = factory.CreateContactList(workspaceID,
-		testutil.WithContactListEmail(contact.Email),
-		testutil.WithContactListListID(list.ID),
-		testutil.WithContactListStatus(domain.ContactListStatusActive))
+	sentFor, err := factory.CreateList(workspace.ID, testutil.WithListName("Sent for"))
 	require.NoError(t, err)
-
-	// Create broadcast
-	broadcast, err := factory.CreateBroadcast(workspaceID)
+	other, err := factory.CreateList(workspace.ID, testutil.WithListName("Other"))
 	require.NoError(t, err)
+	automationID, eventName := shortuuid.New(), "next_email_"+uuid.New().String()[:8]
+	createActiveAutomation(t, client, workspace.ID, automationID, other.ID, eventName, template.ID)
 
-	// Update broadcast audience to include the list
-	broadcast.Audience.List = list.ID
-	app := suite.ServerManager.GetApp()
-	broadcastRepo := app.GetBroadcastRepository()
-	err = broadcastRepo.UpdateBroadcast(context.Background(), broadcast)
-	require.NoError(t, err)
+	const hard, complaint = "hard_bounce:provider_webhook", "complaint:provider_webhook"
+	type reported struct{ bounced, complained bool }
+	for name, tt := range map[string]struct {
+		withoutList bool
+		reports     []func(messageID, recipientEmail string) string
+		blocks      string
+		marks       reported
+		next        string
+	}{
+		"Hard Bounce": {
+			reports: []func(string, string) string{createSESHardBouncePayload},
+			blocks:  hard, marks: reported{bounced: true}, next: "skipped:hard_bounce",
+		},
+		"Complaint": {
+			reports: []func(string, string) string{createSESComplaintPayload},
+			blocks:  complaint, marks: reported{complained: true}, next: "skipped:complaint",
+		},
+		"Soft Bounce": {
+			reports: []func(string, string) string{createSESSoftBouncePayload},
+			next:    "sent:",
+		},
+		"Complaint After A Bounce Keeps Both": {
+			reports: []func(string, string) string{createSESHardBouncePayload, createSESComplaintPayload},
+			blocks:  complaint + "," + hard, marks: reported{bounced: true, complained: true}, next: "skipped:hard_bounce",
+		},
+		"Hard Bounce Of An Email Without A List": {
+			withoutList: true,
+			reports:     []func(string, string) string{createSESHardBouncePayload},
+			blocks:      hard, marks: reported{bounced: true}, next: "skipped:hard_bounce",
+		},
+		"Complaint About An Email Without A List": {
+			withoutList: true,
+			reports:     []func(string, string) string{createSESComplaintPayload},
+			blocks:      complaint, marks: reported{complained: true}, next: "skipped:complaint",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			email := fmt.Sprintf("webhook-status-%s@example.com", uuid.New().String()[:8])
+			_, err := factory.CreateContact(workspace.ID, testutil.WithContactEmail(email))
+			require.NoError(t, err)
+			for _, list := range []string{sentFor.ID, other.ID} {
+				_, err = factory.CreateContactList(workspace.ID,
+					testutil.WithContactListEmail(email),
+					testutil.WithContactListListID(list),
+					testutil.WithContactListStatus(domain.ContactListStatusActive))
+				require.NoError(t, err)
+			}
+			options := []testutil.MessageHistoryOption{
+				testutil.WithMessageHistoryContactEmail(email),
+				testutil.WithMessageTemplate(template.ID),
+			}
+			if !tt.withoutList {
+				options = append(options, testutil.WithMessageListID(sentFor.ID))
+			}
+			message, err := factory.CreateMessageHistory(workspace.ID, options...)
+			require.NoError(t, err)
 
-	// Create message history with list_ids
-	messageID := fmt.Sprintf("msg-%d", time.Now().UnixNano())
-	template, err := factory.CreateTemplate(workspaceID)
-	require.NoError(t, err)
+			for _, report := range tt.reports {
+				before := appliedEvents(t, db)
+				postSESNotification(t, client, webhookURL, report(message.ID, email))
+				require.Equal(t, before+1, appliedEvents(t, db), "the report is applied")
+			}
 
-	message, err := factory.CreateMessageHistory(workspaceID,
-		testutil.WithMessageHistoryContactEmail(contact.Email),
-		testutil.WithMessageTemplate(template.ID),
-		testutil.WithMessageBroadcast(broadcast.ID),
-		func(m *domain.MessageHistory) {
-			m.ID = messageID
-			listID := list.ID
-			m.ListID = &listID
+			updated := fetchMessageByID(t, suite.ServerManager.GetApp(), workspace.ID, message.ID)
+			assert.Equal(t, tt.marks, reported{bounced: updated.BouncedAt != nil, complained: updated.ComplainedAt != nil})
+			assert.Equal(t, tt.blocks, addressBlocks(t, db, email))
+			for _, list := range []string{sentFor.ID, other.ID} {
+				assert.Equal(t, "active", subscriptionStatus(t, db, email, list), "the subscription says what the contact chose")
+			}
+
+			require.NoError(t, factory.CreateCustomEvent(workspace.ID, email, eventName, map[string]interface{}{}))
+			var next string
+			require.Eventually(t, func() bool {
+				return db.QueryRow(`SELECT status || ':' || COALESCE(cause, '') FROM message_history
+					WHERE contact_email = $1 AND automation_id = $2 AND status <> 'pending'`, email, automationID).Scan(&next) == nil
+			}, 20*time.Second, 50*time.Millisecond, "the next email should be decided")
+			assert.Equal(t, tt.next, next)
 		})
-	require.NoError(t, err)
-	require.NotNil(t, message.ListID)
-	require.Equal(t, list.ID, *message.ListID)
-
-	// Verify contact list status is initially active
-	contactListRepo := app.GetContactListRepository()
-	initialContactList, err := contactListRepo.GetContactListByIDs(context.Background(), workspaceID, contact.Email, list.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.ContactListStatusActive, initialContactList.Status)
-
-	// Send webhook with hard bounce
-	bouncePayload := createSESHardBouncePayload(messageID, contact.Email)
-	webhookURL := fmt.Sprintf("/webhooks/email?provider=ses&workspace_id=%s&integration_id=%s", workspaceID, integration.ID)
-
-	resp, err := client.PostRaw(webhookURL, bouncePayload)
-	require.NoError(t, err)
-	defer func() { _ = resp.Body.Close() }()
-
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-
-	// Give the database trigger time to process
-	time.Sleep(100 * time.Millisecond)
-
-	// Verify message history was updated with bounced_at
-	updatedMessage := fetchMessageByID(t, app, workspaceID, messageID)
-	assert.NotNil(t, updatedMessage.BouncedAt, "Message should have bounced_at set")
-
-	// Verify contact list status was updated to bounced by the trigger
-	updatedContactList, err := contactListRepo.GetContactListByIDs(context.Background(), workspaceID, contact.Email, list.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.ContactListStatusBounced, updatedContactList.Status, "Contact list status should be updated to bounced")
-}
-
-func testComplaintUpdatesContactListStatus(t *testing.T, suite *testutil.IntegrationTestSuite, client *testutil.APIClient, factory *testutil.TestDataFactory, workspaceID string) {
-	// Create SES integration for webhook testing
-	integration, err := factory.CreateSESIntegration(workspaceID)
-	require.NoError(t, err)
-
-	// Create list
-	list, err := factory.CreateList(workspaceID)
-	require.NoError(t, err)
-
-	// Create contact
-	contactEmail := fmt.Sprintf("complaint-test-%d@example.com", time.Now().UnixNano())
-	contact, err := factory.CreateContact(workspaceID, testutil.WithContactEmail(contactEmail))
-	require.NoError(t, err)
-
-	// Add contact to list with active status
-	_, err = factory.CreateContactList(workspaceID,
-		testutil.WithContactListEmail(contact.Email),
-		testutil.WithContactListListID(list.ID),
-		testutil.WithContactListStatus(domain.ContactListStatusActive))
-	require.NoError(t, err)
-
-	// Create broadcast
-	broadcast, err := factory.CreateBroadcast(workspaceID)
-	require.NoError(t, err)
-
-	// Update broadcast audience to include the list
-	broadcast.Audience.List = list.ID
-	app := suite.ServerManager.GetApp()
-	broadcastRepo := app.GetBroadcastRepository()
-	err = broadcastRepo.UpdateBroadcast(context.Background(), broadcast)
-	require.NoError(t, err)
-
-	// Create message history with list_ids
-	messageID := fmt.Sprintf("msg-%d", time.Now().UnixNano())
-	template, err := factory.CreateTemplate(workspaceID)
-	require.NoError(t, err)
-
-	_, err = factory.CreateMessageHistory(workspaceID,
-		testutil.WithMessageHistoryContactEmail(contact.Email),
-		testutil.WithMessageTemplate(template.ID),
-		testutil.WithMessageBroadcast(broadcast.ID),
-		func(m *domain.MessageHistory) {
-			m.ID = messageID
-			listID := list.ID
-			m.ListID = &listID
-		})
-	require.NoError(t, err)
-
-	// Send webhook with complaint
-	complaintPayload := createSESComplaintPayload(messageID, contact.Email)
-	webhookURL := fmt.Sprintf("/webhooks/email?provider=ses&workspace_id=%s&integration_id=%s", workspaceID, integration.ID)
-
-	resp, err := client.PostRaw(webhookURL, complaintPayload)
-	require.NoError(t, err)
-	defer func() { _ = resp.Body.Close() }()
-
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-
-	// Give the database trigger time to process
-	time.Sleep(100 * time.Millisecond)
-
-	// Verify message history was updated with complained_at
-	updatedMessage := fetchMessageByID(t, app, workspaceID, messageID)
-	assert.NotNil(t, updatedMessage.ComplainedAt, "Message should have complained_at set")
-
-	// Verify contact list status was updated to complained by the trigger
-	contactListRepo := app.GetContactListRepository()
-	updatedContactList, err := contactListRepo.GetContactListByIDs(context.Background(), workspaceID, contact.Email, list.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.ContactListStatusComplained, updatedContactList.Status, "Contact list status should be updated to complained")
-}
-
-func testSoftBounceDoesNotUpdateContactListStatus(t *testing.T, suite *testutil.IntegrationTestSuite, client *testutil.APIClient, factory *testutil.TestDataFactory, workspaceID string) {
-	// Create SES integration for webhook testing
-	integration, err := factory.CreateSESIntegration(workspaceID)
-	require.NoError(t, err)
-
-	// Create list
-	list, err := factory.CreateList(workspaceID)
-	require.NoError(t, err)
-
-	// Create contact
-	contactEmail := fmt.Sprintf("soft-bounce-test-%d@example.com", time.Now().UnixNano())
-	contact, err := factory.CreateContact(workspaceID, testutil.WithContactEmail(contactEmail))
-	require.NoError(t, err)
-
-	// Add contact to list with active status
-	_, err = factory.CreateContactList(workspaceID,
-		testutil.WithContactListEmail(contact.Email),
-		testutil.WithContactListListID(list.ID),
-		testutil.WithContactListStatus(domain.ContactListStatusActive))
-	require.NoError(t, err)
-
-	// Create broadcast
-	broadcast, err := factory.CreateBroadcast(workspaceID)
-	require.NoError(t, err)
-
-	// Update broadcast audience to include the list
-	broadcast.Audience.List = list.ID
-	app := suite.ServerManager.GetApp()
-	broadcastRepo := app.GetBroadcastRepository()
-	err = broadcastRepo.UpdateBroadcast(context.Background(), broadcast)
-	require.NoError(t, err)
-
-	// Create message history with list_ids
-	messageID := fmt.Sprintf("msg-%d", time.Now().UnixNano())
-	template, err := factory.CreateTemplate(workspaceID)
-	require.NoError(t, err)
-
-	_, err = factory.CreateMessageHistory(workspaceID,
-		testutil.WithMessageHistoryContactEmail(contact.Email),
-		testutil.WithMessageTemplate(template.ID),
-		testutil.WithMessageBroadcast(broadcast.ID),
-		func(m *domain.MessageHistory) {
-			m.ID = messageID
-			listID := list.ID
-			m.ListID = &listID
-		})
-	require.NoError(t, err)
-
-	// Send webhook with soft bounce
-	softBouncePayload := createSESSoftBouncePayload(messageID, contact.Email)
-	webhookURL := fmt.Sprintf("/webhooks/email?provider=ses&workspace_id=%s&integration_id=%s", workspaceID, integration.ID)
-
-	resp, err := client.PostRaw(webhookURL, softBouncePayload)
-	require.NoError(t, err)
-	defer func() { _ = resp.Body.Close() }()
-
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-
-	// Give time for any potential processing
-	time.Sleep(100 * time.Millisecond)
-
-	// Verify message history was NOT updated with bounced_at (soft bounces don't set it)
-	updatedMessage := fetchMessageByID(t, app, workspaceID, messageID)
-	assert.Nil(t, updatedMessage.BouncedAt, "Soft bounce should not set bounced_at")
-
-	// Verify contact list status remains active
-	contactListRepo := app.GetContactListRepository()
-	updatedContactList, err := contactListRepo.GetContactListByIDs(context.Background(), workspaceID, contact.Email, list.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.ContactListStatusActive, updatedContactList.Status, "Contact list status should remain active for soft bounces")
-}
-
-func testWebhookUpdatesMultipleLists(t *testing.T, suite *testutil.IntegrationTestSuite, client *testutil.APIClient, factory *testutil.TestDataFactory, workspaceID string) {
-	// Create SES integration for webhook testing
-	integration, err := factory.CreateSESIntegration(workspaceID)
-	require.NoError(t, err)
-
-	// Create multiple lists
-	list1, err := factory.CreateList(workspaceID, testutil.WithListName("List 1"))
-	require.NoError(t, err)
-	list2, err := factory.CreateList(workspaceID, testutil.WithListName("List 2"))
-	require.NoError(t, err)
-	list3, err := factory.CreateList(workspaceID, testutil.WithListName("List 3"))
-	require.NoError(t, err)
-
-	// Create contact
-	contactEmail := fmt.Sprintf("multi-list-test-%d@example.com", time.Now().UnixNano())
-	contact, err := factory.CreateContact(workspaceID, testutil.WithContactEmail(contactEmail))
-	require.NoError(t, err)
-
-	// Add contact to multiple lists
-	_, err = factory.CreateContactList(workspaceID,
-		testutil.WithContactListEmail(contact.Email),
-		testutil.WithContactListListID(list1.ID),
-		testutil.WithContactListStatus(domain.ContactListStatusActive))
-	require.NoError(t, err)
-
-	_, err = factory.CreateContactList(workspaceID,
-		testutil.WithContactListEmail(contact.Email),
-		testutil.WithContactListListID(list2.ID),
-		testutil.WithContactListStatus(domain.ContactListStatusActive))
-	require.NoError(t, err)
-
-	// Add to list3 (also not on the message) so we can verify contact-scoped suppression covers every list
-	_, err = factory.CreateContactList(workspaceID,
-		testutil.WithContactListEmail(contact.Email),
-		testutil.WithContactListListID(list3.ID),
-		testutil.WithContactListStatus(domain.ContactListStatusActive))
-	require.NoError(t, err)
-
-	// Create broadcast
-	broadcast, err := factory.CreateBroadcast(workspaceID)
-	require.NoError(t, err)
-
-	// Update broadcast audience to include list1 only
-	broadcast.Audience.List = list1.ID
-	app := suite.ServerManager.GetApp()
-	broadcastRepo := app.GetBroadcastRepository()
-	err = broadcastRepo.UpdateBroadcast(context.Background(), broadcast)
-	require.NoError(t, err)
-
-	// Create message history with list_id for list1
-	// Note: Since v17, messages are associated with a single list, not multiple lists
-	messageID := fmt.Sprintf("msg-%d", time.Now().UnixNano())
-	template, err := factory.CreateTemplate(workspaceID)
-	require.NoError(t, err)
-
-	_, err = factory.CreateMessageHistory(workspaceID,
-		testutil.WithMessageHistoryContactEmail(contact.Email),
-		testutil.WithMessageTemplate(template.ID),
-		testutil.WithMessageBroadcast(broadcast.ID),
-		func(m *domain.MessageHistory) {
-			m.ID = messageID
-			listID := list1.ID
-			m.ListID = &listID
-		})
-	require.NoError(t, err)
-
-	// Send webhook with hard bounce
-	bouncePayload := createSESHardBouncePayload(messageID, contact.Email)
-	webhookURL := fmt.Sprintf("/webhooks/email?provider=ses&workspace_id=%s&integration_id=%s", workspaceID, integration.ID)
-
-	resp, err := client.PostRaw(webhookURL, bouncePayload)
-	require.NoError(t, err)
-	defer func() { _ = resp.Body.Close() }()
-
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-
-	// Give the database trigger time to process
-	time.Sleep(100 * time.Millisecond)
-
-	// A hard bounce is contact-scoped: ContactRepository.MarkEmailsAsBounced
-	// flips every non-terminal contact_lists row for this email, regardless of
-	// which list_id was on the message that bounced. The recipient's address
-	// is treated as broken globally — same as the soft-bounce-threshold path.
-	contactListRepo := app.GetContactListRepository()
-
-	list1ContactList, err := contactListRepo.GetContactListByIDs(context.Background(), workspaceID, contact.Email, list1.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.ContactListStatusBounced, list1ContactList.Status, "List1 status should be bounced (list on the bounced message)")
-
-	list2ContactList, err := contactListRepo.GetContactListByIDs(context.Background(), workspaceID, contact.Email, list2.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.ContactListStatusBounced, list2ContactList.Status, "List2 status should also be bounced (contact-scoped suppression)")
-
-	list3ContactList, err := contactListRepo.GetContactListByIDs(context.Background(), workspaceID, contact.Email, list3.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.ContactListStatusBounced, list3ContactList.Status, "List3 status should also be bounced (contact-scoped suppression)")
-}
-
-func testComplaintTakesPriorityOverBounce(t *testing.T, suite *testutil.IntegrationTestSuite, client *testutil.APIClient, factory *testutil.TestDataFactory, workspaceID string) {
-	// Create SES integration for webhook testing
-	integration, err := factory.CreateSESIntegration(workspaceID)
-	require.NoError(t, err)
-
-	// Create list
-	list, err := factory.CreateList(workspaceID)
-	require.NoError(t, err)
-
-	// Create contact
-	contactEmail := fmt.Sprintf("priority-test-%d@example.com", time.Now().UnixNano())
-	contact, err := factory.CreateContact(workspaceID, testutil.WithContactEmail(contactEmail))
-	require.NoError(t, err)
-
-	// Add contact to list with bounced status
-	_, err = factory.CreateContactList(workspaceID,
-		testutil.WithContactListEmail(contact.Email),
-		testutil.WithContactListListID(list.ID),
-		testutil.WithContactListStatus(domain.ContactListStatusBounced))
-	require.NoError(t, err)
-
-	// Create broadcast
-	broadcast, err := factory.CreateBroadcast(workspaceID)
-	require.NoError(t, err)
-
-	// Update broadcast audience to include the list
-	broadcast.Audience.List = list.ID
-	app := suite.ServerManager.GetApp()
-	broadcastRepo := app.GetBroadcastRepository()
-	err = broadcastRepo.UpdateBroadcast(context.Background(), broadcast)
-	require.NoError(t, err)
-
-	// Create message history with list_ids
-	messageID := fmt.Sprintf("msg-%d", time.Now().UnixNano())
-	template, err := factory.CreateTemplate(workspaceID)
-	require.NoError(t, err)
-
-	_, err = factory.CreateMessageHistory(workspaceID,
-		testutil.WithMessageHistoryContactEmail(contact.Email),
-		testutil.WithMessageTemplate(template.ID),
-		testutil.WithMessageBroadcast(broadcast.ID),
-		func(m *domain.MessageHistory) {
-			m.ID = messageID
-			listID := list.ID
-			m.ListID = &listID
-		})
-	require.NoError(t, err)
-
-	// Send webhook with complaint
-	complaintPayload := createSESComplaintPayload(messageID, contact.Email)
-	webhookURL := fmt.Sprintf("/webhooks/email?provider=ses&workspace_id=%s&integration_id=%s", workspaceID, integration.ID)
-
-	resp, err := client.PostRaw(webhookURL, complaintPayload)
-	require.NoError(t, err)
-	defer func() { _ = resp.Body.Close() }()
-
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-
-	// Give the database trigger time to process
-	time.Sleep(100 * time.Millisecond)
-
-	// Verify contact list status was upgraded from bounced to complained
-	contactListRepo := app.GetContactListRepository()
-	updatedContactList, err := contactListRepo.GetContactListByIDs(context.Background(), workspaceID, contact.Email, list.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.ContactListStatusComplained, updatedContactList.Status, "Contact list status should be upgraded to complained")
-}
-
-func testWebhookWithoutListIDSuppressesAllLists(t *testing.T, suite *testutil.IntegrationTestSuite, client *testutil.APIClient, factory *testutil.TestDataFactory, workspaceID string) {
-	// Create SES integration for webhook testing
-	integration, err := factory.CreateSESIntegration(workspaceID)
-	require.NoError(t, err)
-
-	// Create list
-	list, err := factory.CreateList(workspaceID)
-	require.NoError(t, err)
-
-	// Create contact
-	contactEmail := fmt.Sprintf("no-list-test-%d@example.com", time.Now().UnixNano())
-	contact, err := factory.CreateContact(workspaceID, testutil.WithContactEmail(contactEmail))
-	require.NoError(t, err)
-
-	// Add contact to list with active status
-	_, err = factory.CreateContactList(workspaceID,
-		testutil.WithContactListEmail(contact.Email),
-		testutil.WithContactListListID(list.ID),
-		testutil.WithContactListStatus(domain.ContactListStatusActive))
-	require.NoError(t, err)
-
-	// Create message history WITHOUT list_ids (transactional email scenario)
-	messageID := fmt.Sprintf("msg-%d", time.Now().UnixNano())
-	template, err := factory.CreateTemplate(workspaceID)
-	require.NoError(t, err)
-
-	_, err = factory.CreateMessageHistory(workspaceID,
-		testutil.WithMessageHistoryContactEmail(contact.Email),
-		testutil.WithMessageTemplate(template.ID),
-		func(m *domain.MessageHistory) {
-			m.ID = messageID
-			m.ListID = nil // No list ID (transactional)
-		})
-	require.NoError(t, err)
-
-	// Send webhook with hard bounce
-	bouncePayload := createSESHardBouncePayload(messageID, contact.Email)
-	webhookURL := fmt.Sprintf("/webhooks/email?provider=ses&workspace_id=%s&integration_id=%s", workspaceID, integration.ID)
-
-	resp, err := client.PostRaw(webhookURL, bouncePayload)
-	require.NoError(t, err)
-	defer func() { _ = resp.Body.Close() }()
-
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-
-	// Give time for processing
-	time.Sleep(100 * time.Millisecond)
-
-	// Even though the bouncing message had no list_id (transactional), the
-	// recipient's address is still suppressed across every list they're on.
-	// ContactRepository.MarkEmailsAsBounced operates on the email, not the
-	// message's list_id, so list-membership is flipped to 'bounced'.
-	app := suite.ServerManager.GetApp()
-	contactListRepo := app.GetContactListRepository()
-	updatedContactList, err := contactListRepo.GetContactListByIDs(context.Background(), workspaceID, contact.Email, list.ID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.ContactListStatusBounced, updatedContactList.Status, "Contact list status should be bounced after a hard bounce, even when the message had no list_id (contact-scoped suppression)")
+	}
 }
 
 // Helper functions to create SES webhook payloads

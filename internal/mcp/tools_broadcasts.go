@@ -25,14 +25,11 @@ const maxReportLinks = 50
 var broadcastStatuses = []string{
 	string(domain.BroadcastStatusDraft),
 	string(domain.BroadcastStatusScheduled),
-	string(domain.BroadcastStatusProcessing),
+	string(domain.BroadcastStatusSending),
 	string(domain.BroadcastStatusPaused),
-	string(domain.BroadcastStatusProcessed),
+	string(domain.BroadcastStatusCompleted),
 	string(domain.BroadcastStatusCancelled),
 	string(domain.BroadcastStatusFailed),
-	string(domain.BroadcastStatusTesting),
-	string(domain.BroadcastStatusTestCompleted),
-	string(domain.BroadcastStatusWinnerSelected),
 }
 
 var broadcastsRead = Pair{Resource: domain.PermissionResourceBroadcasts, Verb: domain.PermissionTypeRead}
@@ -82,17 +79,8 @@ type listBroadcastsArgs struct {
 }
 
 type broadcastAudience struct {
-	List                string   `json:"list"`
-	Segments            []string `json:"segments"`
-	ExcludeUnsubscribed bool     `json:"exclude_unsubscribed"`
-}
-
-type broadcastSchedule struct {
-	IsScheduled          bool   `json:"is_scheduled"`
-	ScheduledDate        string `json:"scheduled_date"`
-	ScheduledTime        string `json:"scheduled_time"`
-	Timezone             string `json:"timezone"`
-	UseRecipientTimezone bool   `json:"use_recipient_timezone"`
+	List     string   `json:"list"`
+	Segments []string `json:"segments"`
 }
 
 type broadcastABTest struct {
@@ -101,27 +89,36 @@ type broadcastABTest struct {
 
 // broadcastTimes are the send timestamps every broadcast projection carries.
 type broadcastTimes struct {
+	ScheduledAt *time.Time `json:"scheduled_at"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 	StartedAt   *time.Time `json:"started_at"`
 	CompletedAt *time.Time `json:"completed_at"`
 	CancelledAt *time.Time `json:"cancelled_at"`
 	PausedAt    *time.Time `json:"paused_at"`
-	PauseReason *string    `json:"pause_reason"`
+	FailedAt    *time.Time `json:"failed_at"`
+}
+
+// broadcastProgress is where a broadcast is, and why it stopped.
+type broadcastProgress struct {
+	Status        string `json:"status"`
+	ABPhase       string `json:"ab_phase"`
+	PauseCause    string `json:"pause_cause,omitempty"`
+	FailureReason string `json:"failure_reason,omitempty"`
+	AudienceTotal int    `json:"audience_total"`
 }
 
 // broadcastSummary is the projection list_broadcasts returns. The data feed
 // and the metadata are left out: get_broadcast has them.
 type broadcastSummary struct {
-	ID            string            `json:"id"`
-	Name          string            `json:"name"`
-	Status        string            `json:"status"`
-	Audience      broadcastAudience `json:"audience"`
-	Schedule      broadcastSchedule `json:"schedule"`
-	ABTest        broadcastABTest   `json:"ab_test"`
-	TemplateIDs   []string          `json:"template_ids"`
-	TrackingMode  string            `json:"tracking_mode"`
-	EnqueuedCount int               `json:"enqueued_count"`
+	ID           string            `json:"id"`
+	Name         string            `json:"name"`
+	Commercial   bool              `json:"commercial"`
+	Audience     broadcastAudience `json:"audience"`
+	ABTest       broadcastABTest   `json:"ab_test"`
+	TemplateIDs  []string          `json:"template_ids"`
+	TrackingMode string            `json:"tracking_mode"`
+	broadcastProgress
 	broadcastTimes
 	Truncation
 }
@@ -201,14 +198,14 @@ func (s *Server) listBroadcasts(ctx context.Context, call *Call) (any, error) {
 
 func summarizeBroadcast(broadcast *domain.Broadcast) broadcastSummary {
 	out := broadcastSummary{
-		ID:            broadcast.ID,
-		Status:        string(broadcast.Status),
-		Audience:      projectAudience(broadcast.Audience),
-		Schedule:      projectSchedule(broadcast.Schedule),
-		ABTest:        broadcastABTest{Enabled: broadcast.TestSettings.Enabled},
-		TemplateIDs:   []string{},
-		TrackingMode:  broadcastTrackingMode(broadcast.TrackingMode),
-		EnqueuedCount: broadcast.EnqueuedCount,
+		ID:                broadcast.ID,
+		Commercial:        broadcast.Commercial,
+		Audience:          projectAudience(broadcast.Audience),
+		ABTest:            broadcastABTest{Enabled: broadcast.TestSettings.Enabled},
+		TemplateIDs:       []string{},
+		TrackingMode:      broadcastTrackingMode(broadcast.TrackingMode),
+		broadcastProgress: projectBroadcastProgress(broadcast),
+		broadcastTimes:    projectBroadcastTimes(broadcast),
 	}
 	out.Name = out.Text("name", broadcast.Name)
 	for _, variation := range broadcast.TestSettings.Variations {
@@ -216,7 +213,6 @@ func summarizeBroadcast(broadcast *domain.Broadcast) broadcastSummary {
 			out.TemplateIDs = append(out.TemplateIDs, variation.TemplateID)
 		}
 	}
-	out.broadcastTimes = projectBroadcastTimes(broadcast, &out.Truncation)
 	return out
 }
 
@@ -225,33 +221,27 @@ func projectAudience(audience domain.AudienceSettings) broadcastAudience {
 	if segments == nil {
 		segments = []string{}
 	}
-	return broadcastAudience{List: audience.List, Segments: segments, ExcludeUnsubscribed: audience.ExcludeUnsubscribed}
+	return broadcastAudience{List: audience.List, Segments: segments}
 }
 
-func projectSchedule(schedule domain.ScheduleSettings) broadcastSchedule {
-	return broadcastSchedule{
-		IsScheduled:          schedule.IsScheduled,
-		ScheduledDate:        schedule.ScheduledDate,
-		ScheduledTime:        schedule.ScheduledTime,
-		Timezone:             schedule.Timezone,
-		UseRecipientTimezone: schedule.UseRecipientTimezone,
+func projectBroadcastProgress(broadcast *domain.Broadcast) broadcastProgress {
+	return broadcastProgress{
+		Status: string(broadcast.Status), ABPhase: string(broadcast.ABPhase), PauseCause: string(broadcast.PauseCause),
+		FailureReason: string(broadcast.FailureReason), AudienceTotal: broadcast.AudienceTotal,
 	}
 }
 
-func projectBroadcastTimes(broadcast *domain.Broadcast, truncation *Truncation) broadcastTimes {
-	out := broadcastTimes{
+func projectBroadcastTimes(broadcast *domain.Broadcast) broadcastTimes {
+	return broadcastTimes{
+		ScheduledAt: broadcast.ScheduledAt,
 		CreatedAt:   broadcast.CreatedAt,
 		UpdatedAt:   broadcast.UpdatedAt,
 		StartedAt:   broadcast.StartedAt,
 		CompletedAt: broadcast.CompletedAt,
 		CancelledAt: broadcast.CancelledAt,
 		PausedAt:    broadcast.PausedAt,
+		FailedAt:    broadcast.FailedAt,
 	}
-	if broadcast.PauseReason != nil {
-		reason := truncation.Text("pause_reason", *broadcast.PauseReason)
-		out.PauseReason = &reason
-	}
-	return out
 }
 
 // broadcastTrackingMode names the stored "" as the console does: the
@@ -344,23 +334,20 @@ type broadcastDataFeed struct {
 }
 
 type broadcastDetail struct {
-	ID                        string                `json:"id"`
-	Name                      string                `json:"name"`
-	Status                    string                `json:"status"`
-	Audience                  broadcastAudience     `json:"audience"`
-	Schedule                  broadcastSchedule     `json:"schedule"`
-	TestSettings              broadcastTestSettings `json:"test_settings"`
-	UTMParameters             *broadcastUTM         `json:"utm_parameters"`
-	TrackingMode              string                `json:"tracking_mode"`
-	DataFeed                  *broadcastDataFeed    `json:"data_feed"`
-	Metadata                  any                   `json:"metadata"`
-	WinningTemplate           *string               `json:"winning_template"`
-	TestSentAt                *time.Time            `json:"test_sent_at"`
-	WinnerSentAt              *time.Time            `json:"winner_sent_at"`
-	TestPhaseRecipientCount   int                   `json:"test_phase_recipient_count"`
-	WinnerPhaseRecipientCount int                   `json:"winner_phase_recipient_count"`
-	TestPausedSeconds         int                   `json:"test_paused_seconds"`
-	EnqueuedCount             int                   `json:"enqueued_count"`
+	ID                string                `json:"id"`
+	Name              string                `json:"name"`
+	Commercial        bool                  `json:"commercial"`
+	Audience          broadcastAudience     `json:"audience"`
+	TestSettings      broadcastTestSettings `json:"test_settings"`
+	UTMParameters     *broadcastUTM         `json:"utm_parameters"`
+	TrackingMode      string                `json:"tracking_mode"`
+	DataFeed          *broadcastDataFeed    `json:"data_feed"`
+	Metadata          any                   `json:"metadata"`
+	WinningTemplate   *string               `json:"winning_template"`
+	TestSentAt        *time.Time            `json:"test_sent_at"`
+	WinnerSentAt      *time.Time            `json:"winner_sent_at"`
+	TestPausedSeconds int                   `json:"test_paused_seconds"`
+	broadcastProgress
 	broadcastTimes
 	Truncation
 }
@@ -392,10 +379,9 @@ func (s *Server) getBroadcast(ctx context.Context, call *Call) (any, error) {
 func projectBroadcast(broadcast *domain.Broadcast) broadcastDetail {
 	settings := broadcast.TestSettings
 	out := broadcastDetail{
-		ID:       broadcast.ID,
-		Status:   string(broadcast.Status),
-		Audience: projectAudience(broadcast.Audience),
-		Schedule: projectSchedule(broadcast.Schedule),
+		ID:         broadcast.ID,
+		Commercial: broadcast.Commercial,
+		Audience:   projectAudience(broadcast.Audience),
 		TestSettings: broadcastTestSettings{
 			Enabled:              settings.Enabled,
 			SamplePercentage:     settings.SamplePercentage,
@@ -404,14 +390,13 @@ func projectBroadcast(broadcast *domain.Broadcast) broadcastDetail {
 			TestDurationHours:    settings.TestDurationHours,
 			Variations:           []broadcastVariation{},
 		},
-		TrackingMode:              broadcastTrackingMode(broadcast.TrackingMode),
-		WinningTemplate:           broadcast.WinningTemplate,
-		TestSentAt:                broadcast.TestSentAt,
-		WinnerSentAt:              broadcast.WinnerSentAt,
-		TestPhaseRecipientCount:   broadcast.TestPhaseRecipientCount,
-		WinnerPhaseRecipientCount: broadcast.WinnerPhaseRecipientCount,
-		TestPausedSeconds:         broadcast.TestPausedSeconds,
-		EnqueuedCount:             broadcast.EnqueuedCount,
+		TrackingMode:      broadcastTrackingMode(broadcast.TrackingMode),
+		WinningTemplate:   broadcast.WinningTemplate,
+		TestSentAt:        broadcast.TestSentAt,
+		WinnerSentAt:      broadcast.WinnerSentAt,
+		TestPausedSeconds: broadcast.TestPausedSeconds,
+		broadcastProgress: projectBroadcastProgress(broadcast),
+		broadcastTimes:    projectBroadcastTimes(broadcast),
 	}
 	out.Name = out.Text("name", broadcast.Name)
 	for i, variation := range settings.Variations {
@@ -449,7 +434,6 @@ func projectBroadcast(broadcast *domain.Broadcast) broadcastDetail {
 	if len(broadcast.Metadata) > 0 {
 		out.Metadata = out.JSON("metadata", map[string]any(broadcast.Metadata))
 	}
-	out.broadcastTimes = projectBroadcastTimes(broadcast, &out.Truncation)
 	return out
 }
 
@@ -470,7 +454,7 @@ func (s *Server) getBroadcastReportTool() *Tool {
 		Name:  "get_broadcast_report",
 		Title: "Get broadcast report",
 		Description: "Reports how a broadcast performed. " +
-			"It counts messages sent, delivered, bounced, complained, failed, opened, clicked and unsubscribed, and how many were tracked for opens and clicks (the denominators of the open and click rates). " +
+			"It counts messages sent, delivered, bounced, complained, failed, expired, skipped, cancelled, opened, clicked and unsubscribed, and how many were tracked for opens and clicks (the denominators of the open and click rates). " +
 			"It shows what the broadcast's queue still holds, which is absent when the queue could not be read. " +
 			"It gives the same numbers for each A/B variation. It lists the clicked links, at most 50, most clicked first. " +
 			"links_truncated is true when more links exist. template_id limits the links to one variation.",
@@ -503,6 +487,9 @@ type reportTotals struct {
 	Bounced       int `json:"bounced"`
 	Complained    int `json:"complained"`
 	Failed        int `json:"failed"`
+	Expired       int `json:"expired"`
+	Skipped       int `json:"skipped"`
+	Cancelled     int `json:"cancelled"`
 	Opened        int `json:"opened"`
 	Clicked       int `json:"clicked"`
 	Unsubscribed  int `json:"unsubscribed"`
@@ -516,6 +503,7 @@ type reportQueue struct {
 	Paused         int64 `json:"paused"`
 	FailedRetrying int64 `json:"failed_retrying"`
 	FailedTerminal int64 `json:"failed_terminal"`
+	NeverWrittenTo int64 `json:"never_written_to"`
 }
 
 type reportVariation struct {
@@ -579,6 +567,7 @@ func (s *Server) getBroadcastReport(ctx context.Context, call *Call) (any, error
 			out.Queue = &reportQueue{
 				Pending: queue.Pending, Processing: queue.Processing, Paused: queue.Paused,
 				FailedRetrying: queue.FailedRetrying, FailedTerminal: queue.FailedTerminal,
+				NeverWrittenTo: queue.NeverWrittenTo,
 			}
 		}
 	}
@@ -631,7 +620,7 @@ func projectTotals(sum *domain.MessageHistoryStatusSum) reportTotals {
 	}
 	return reportTotals{
 		Sent: sum.TotalSent, Delivered: sum.TotalDelivered, Bounced: sum.TotalBounced, Complained: sum.TotalComplained,
-		Failed: sum.TotalFailed, Opened: sum.TotalOpened, Clicked: sum.TotalClicked, Unsubscribed: sum.TotalUnsubscribed,
+		Failed: sum.TotalFailed, Expired: sum.TotalExpired, Skipped: sum.TotalSkipped, Cancelled: sum.TotalCancelled, Opened: sum.TotalOpened, Clicked: sum.TotalClicked, Unsubscribed: sum.TotalUnsubscribed,
 		OpensTracked: sum.TotalOpensTracked, ClicksTracked: sum.TotalClicksTracked,
 	}
 }
@@ -696,7 +685,7 @@ func abTestSchema(description string) map[string]any {
 				"description": "Pick the winner on its own once test_duration_hours have passed, and send it to the rest of the audience. Without it, pick the winner with select_broadcast_winner.",
 			},
 			"auto_send_winner_metric": map[string]any{"type": "string", "enum": []string{string(domain.TestWinnerMetricOpenRate), string(domain.TestWinnerMetricClickRate)}, "description": "What picks the winner. Required with auto_send_winner."},
-			"test_duration_hours":     map[string]any{"type": "integer", "description": "1 to 168. Required with auto_send_winner."},
+			"test_duration_hours":     map[string]any{"type": "integer", "description": fmt.Sprintf("1 to %d. Required with auto_send_winner.", domain.MaxABTestHours)},
 			"variations": map[string]any{
 				"type": "array",
 				"items": map[string]any{
@@ -779,7 +768,7 @@ func (s *Server) createBroadcastTool() *Tool {
 		Title: "Create broadcast",
 		Description: "Creates a draft broadcast (an email campaign) for a list. It sends nothing: schedule_broadcast sends it. " +
 			"Give template_id to send one template, or ab_test to test several templates on part of the audience first. " +
-			"By default the list's unsubscribed contacts are left out. Set exclude_unsubscribed to false only for a notice every member must get, such as a security or legal notice. " +
+			"By default the list's unsubscribed contacts are left out. Set commercial to false only for a notice every member must get, such as a security or legal notice. " +
 			"The list, segments and templates are not checked here: a wrong ID only shows when the broadcast sends. " +
 			"The broadcast gets a new ID on every call, so calling it again creates a second draft.",
 		Class:       ClassWrite,
@@ -793,9 +782,9 @@ func (s *Server) createBroadcastTool() *Tool {
 				"name":         map[string]any{"type": "string", "description": "1 to 255 bytes."},
 				"list_id":      map[string]any{"type": "string", "description": "List ID from list_lists: the audience."},
 				"segment_ids":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Only the list's contacts in these segments. Default: the whole list."},
-				"exclude_unsubscribed": map[string]any{
+				"commercial": map[string]any{
 					"type":        "boolean",
-					"description": "Default true. false also sends to the list's unsubscribed contacts and leaves out the one-click unsubscribe header. Use false only for a notice every member must get.",
+					"description": "Default true. false also sends to the list's unsubscribed contacts and to the addresses blocked after a complaint or soft bounces, and leaves out the one-click unsubscribe header. Use false only for a notice every member must get.",
 				},
 				"template_id":    map[string]any{"type": "string", "description": "Template ID from list_templates, sent to the whole audience. Give template_id or ab_test, not both."},
 				"ab_test":        abTestSchema("A/B test of several templates. Give template_id or ab_test, not both."),
@@ -824,13 +813,7 @@ func (s *Server) createBroadcast(ctx context.Context, call *Call) (any, error) {
 		return nil, toolErr
 	}
 
-	// exclude_unsubscribed is always written: an omitted key mails the list's
-	// unsubscribed contacts in a request filled field by field.
-	excludeUnsubscribed := true
-	if value, ok := args["exclude_unsubscribed"].(bool); ok {
-		excludeUnsubscribed = value
-	}
-	audience := map[string]any{"list": args["list_id"], "exclude_unsubscribed": excludeUnsubscribed}
+	audience := map[string]any{"list": args["list_id"]}
 	copyArgs(args, audience, map[string]string{"segment_ids": "segments"})
 	testSettings, _ := testSettingsFromArgs(args, nil)
 	fields := map[string]any{
@@ -839,7 +822,7 @@ func (s *Server) createBroadcast(ctx context.Context, call *Call) (any, error) {
 		"audience":      audience,
 		"test_settings": testSettings,
 	}
-	copyArgs(args, fields, map[string]string{"utm_parameters": "utm_parameters", "tracking_mode": "tracking_mode", "metadata": "metadata"})
+	copyArgs(args, fields, map[string]string{"commercial": "commercial", "utm_parameters": "utm_parameters", "tracking_mode": "tracking_mode", "metadata": "metadata"})
 
 	var req domain.CreateBroadcastRequest
 	if err := requestFromJSON(fields, &req); err != nil {
@@ -862,10 +845,10 @@ func (s *Server) updateBroadcastTool() *Tool {
 	return &Tool{
 		Name:  "update_broadcast",
 		Title: "Update broadcast",
-		Description: "Changes the fields you give on a broadcast that is a draft, scheduled or paused, and keeps the others: the schedule, the audience keys and the templates you leave out stay as they are. " +
+		Description: "Changes the fields you give on a broadcast that is a draft, scheduled, paused or failed, and keeps the others: the schedule, the audience keys and the templates you leave out stay as they are. " +
 			"A scheduled or paused broadcast sends the new settings, so confirm the change with the user first. " +
 			"template_id replaces the templates with that one and turns any A/B test off; ab_test replaces the whole test. " +
-			"exclude_unsubscribed and tracking_mode can change only before the broadcast starts sending. " +
+			"The audience, commercial, tracking_mode and the settings of the A/B test can change only before the broadcast starts sending: after that, only its name, its metadata and its templates can, those of an A/B test through ab_test. Another template is sent from its own sender, unless the broadcast already chose one for it. " +
 			"The schedule is not changed here: use schedule_broadcast. " +
 			"The broadcast is read then written, so a change saved by someone else in between can be overwritten. " +
 			"Calling it again with the same arguments changes nothing more.",
@@ -881,9 +864,9 @@ func (s *Server) updateBroadcastTool() *Tool {
 				"name":         map[string]any{"type": "string", "description": "1 to 255 bytes."},
 				"list_id":      map[string]any{"type": "string", "description": "List ID from list_lists: the new audience. The segments stay unless you give segment_ids."},
 				"segment_ids":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Replaces the segments. An empty array sends to the whole list."},
-				"exclude_unsubscribed": map[string]any{
+				"commercial": map[string]any{
 					"type":        "boolean",
-					"description": "false also sends to the list's unsubscribed contacts and leaves out the one-click unsubscribe header. Use false only for a notice every member must get.",
+					"description": "false also sends to the list's unsubscribed contacts and to the addresses blocked after a complaint or soft bounces, and leaves out the one-click unsubscribe header. Use false only for a notice every member must get.",
 				},
 				"template_id":    map[string]any{"type": "string", "description": "Template ID from list_templates. Replaces the templates and turns the A/B test off. Give template_id or ab_test, not both."},
 				"ab_test":        abTestSchema("Replaces the templates and the A/B test settings. Give template_id or ab_test, not both."),
@@ -896,11 +879,6 @@ func (s *Server) updateBroadcastTool() *Tool {
 		},
 		Handler: s.updateBroadcast,
 	}
-}
-
-// updatableBroadcastStatuses are the statuses broadcasts.update accepts.
-var updatableBroadcastStatuses = []domain.BroadcastStatus{
-	domain.BroadcastStatusDraft, domain.BroadcastStatusScheduled, domain.BroadcastStatusPaused,
 }
 
 func (s *Server) updateBroadcast(ctx context.Context, call *Call) (any, error) {
@@ -929,11 +907,8 @@ func (s *Server) updateBroadcast(ctx context.Context, call *Call) (any, error) {
 		return nil, toolErr
 	}
 
-	// The service checks the request against the broadcast under its lock, but
-	// answers its refusals untyped. The same checks run here first on the row
-	// as it stands, so a refusal comes back as invalid_state or validation. The
-	// row also gives the name, which the request requires even when unchanged,
-	// and the senders the stored variations chose.
+	// The broadcast gives the name, which the request requires even when
+	// unchanged, and the senders the stored variations chose.
 	stored, err := s.deps.BroadcastRows.GetBroadcast(ctx, call.WorkspaceID, id)
 	if err != nil {
 		return nil, err
@@ -942,15 +917,12 @@ func (s *Server) updateBroadcast(ctx context.Context, call *Call) (any, error) {
 		return nil, &domain.ErrBroadcastNotFound{ID: id}
 	}
 	call.Audit.SetTarget("", "", stored.Name)
-	if !slices.Contains(updatableBroadcastStatuses, stored.Status) {
-		return nil, domain.NewInvalidStateError("broadcast", stored.ID, "update", string(stored.Status))
-	}
 
 	fields := map[string]any{"workspace_id": call.WorkspaceID, "id": id, "name": stored.Name}
-	copyArgs(args, fields, map[string]string{"name": "name", "utm_parameters": "utm_parameters", "tracking_mode": "tracking_mode", "metadata": "metadata"})
+	copyArgs(args, fields, map[string]string{"name": "name", "commercial": "commercial", "utm_parameters": "utm_parameters", "tracking_mode": "tracking_mode", "metadata": "metadata"})
 	// Only the audience keys given are sent: the request keeps the others.
 	audience := map[string]any{}
-	copyArgs(args, audience, map[string]string{"list_id": "list", "segment_ids": "segments", "exclude_unsubscribed": "exclude_unsubscribed"})
+	copyArgs(args, audience, map[string]string{"list_id": "list", "segment_ids": "segments"})
 	if len(audience) > 0 {
 		fields["audience"] = audience
 	}
@@ -963,15 +935,10 @@ func (s *Server) updateBroadcast(ctx context.Context, call *Call) (any, error) {
 	if testSettings, ok := testSettingsFromArgs(args, senders); ok {
 		fields["test_settings"] = testSettings
 	}
-	// The schedule is never sent: an empty one would clear it.
 
 	var req domain.UpdateBroadcastRequest
 	if err := requestFromJSON(fields, &req); err != nil {
 		return nil, validationError("invalid arguments: %v", err)
-	}
-	check := *stored
-	if _, err := req.Validate(&check); err != nil {
-		return nil, validationError("%v", err)
 	}
 	broadcast, err := s.deps.Broadcasts.UpdateBroadcast(ctx, &req)
 	if err != nil {
@@ -1131,7 +1098,7 @@ func (s *Server) scheduleBroadcastTool() *Tool {
 		Description: "Sends a draft broadcast to its audience, now or at a set time, through the marketing email integration. " +
 			"This emails every contact of the audience, so confirm the broadcast, its audience and the time with the user first. " +
 			"when is \"now\" or an RFC 3339 time in the future, kept to the minute: the seconds are dropped, and the schedule is stored in UTC. " +
-			"Sending at each contact's own local time (use_recipient_timezone in the API) is not offered. " +
+			"Every contact is sent the broadcast at the same moment, whatever their own time zone. " +
 			"Only a draft can be scheduled: calling it again answers invalid_state with the broadcast's status, and sends nothing more. " +
 			"To stop a scheduled or sending broadcast, use pause_broadcast or cancel_broadcast.",
 		Class:       ClassSend,
@@ -1204,10 +1171,9 @@ func (s *Server) scheduleBroadcast(ctx context.Context, call *Call) (any, error)
 	if err := s.deps.Broadcasts.ScheduleBroadcast(ctx, &req); err != nil {
 		return nil, err
 	}
-	s.auditBroadcastAudience(ctx, call, id)
 	status := domain.BroadcastStatusScheduled
-	if req.SendNow {
-		status = domain.BroadcastStatusProcessing
+	if broadcast := s.auditBroadcastAudience(ctx, call, id); broadcast != nil {
+		status = broadcast.Status
 	}
 	return scheduleBroadcastOutput{Workspace: call.WorkspaceRef(), BroadcastID: id, Status: string(status), ScheduledAt: scheduledAt}, nil
 }
@@ -1255,9 +1221,12 @@ func (s *Server) selectBroadcastWinner(ctx context.Context, call *Call) (any, er
 	if err := s.deps.Broadcasts.SelectWinner(ctx, call.WorkspaceID, id, templateID); err != nil {
 		return nil, err
 	}
-	s.auditBroadcastAudience(ctx, call, id)
+	status := domain.BroadcastStatusSending
+	if broadcast := s.auditBroadcastAudience(ctx, call, id); broadcast != nil {
+		status = broadcast.Status
+	}
 	return selectBroadcastWinnerOutput{
-		Workspace: call.WorkspaceRef(), BroadcastID: id, WinningTemplate: templateID, Status: string(domain.BroadcastStatusWinnerSelected),
+		Workspace: call.WorkspaceRef(), BroadcastID: id, WinningTemplate: templateID, Status: string(status),
 	}, nil
 }
 
@@ -1282,10 +1251,10 @@ func (s *Server) pauseBroadcastTool() *Tool {
 	return &Tool{
 		Name:  "pause_broadcast",
 		Title: "Pause broadcast",
-		Description: "Pauses a broadcast that is sending: emails not yet sent wait until resume_broadcast. " +
+		Description: "Pauses a broadcast that is scheduled or sending: emails not yet sent wait until resume_broadcast. " +
 			"Emails already sent are not recalled. " +
 			"A broadcast already paused answers success with already set to true, so calling it again is safe. " +
-			"A broadcast that is not sending, such as a draft or a scheduled one, answers invalid_state: use cancel_broadcast for a scheduled one.",
+			"A broadcast in any other status, such as a draft, answers invalid_state.",
 		Class:       ClassWrite,
 		Idempotent:  boolPtr(true),
 		Pairs:       []Pair{broadcastsWrite},
@@ -1397,11 +1366,11 @@ func (s *Server) unscheduleBroadcastTool() *Tool {
 	return &Tool{
 		Name:  "unschedule_broadcast",
 		Title: "Unschedule broadcast",
-		Description: "Sends a scheduled broadcast back to draft and removes its send task, so it sends nothing. " +
+		Description: "Sends a broadcast that is scheduled, paused or failed back to draft, so it sends nothing. " +
 			"It keeps its date and time, and can be edited, then scheduled again with schedule_broadcast. " +
 			"A broadcast that is already a draft answers success with already set to true, whether or not it was ever scheduled, so calling it again is safe: check status in the result. " +
-			"Once its sending has started, it answers a validation error: cancel it with cancel_broadcast instead. " +
-			"Any other status, such as cancelled, answers a validation error too.",
+			"Once one of its emails exists, it answers invalid_state: a scheduled or paused one can be stopped for good with cancel_broadcast instead. " +
+			"Any other status, such as cancelled, answers invalid_state too.",
 		Class:       ClassWrite,
 		Idempotent:  boolPtr(true),
 		Pairs:       []Pair{broadcastsWrite},
@@ -1421,13 +1390,10 @@ func (s *Server) unscheduleBroadcast(ctx context.Context, call *Call) (any, erro
 		return nil, validationError("invalid arguments: %v", err)
 	}
 	out := broadcastStateOutput{Workspace: call.WorkspaceRef(), BroadcastID: id, Status: string(domain.BroadcastStatusDraft)}
-	// The service reads the status under the broadcast's row lock, and refuses a
-	// draft without a send task with its own error type. It cannot tell a replay
-	// from a draft that was never scheduled, so both answer already.
+	// A draft that was never scheduled cannot be told from a replay: both answer already.
 	err := s.deps.Broadcasts.UnscheduleBroadcast(ctx, &req)
-	var notScheduled *domain.BroadcastNotScheduledError
 	switch {
-	case errors.As(err, &notScheduled):
+	case alreadyIn(err, domain.BroadcastStatusDraft):
 		out.Already = true
 		call.Audit.AddMetadata("already", true)
 	case err != nil:
@@ -1441,8 +1407,8 @@ func (s *Server) deleteBroadcastTool() *Tool {
 		Name:  "delete_broadcast",
 		Title: "Delete broadcast",
 		Description: "Deletes a broadcast for good. Messages already sent keep their history. This cannot be undone, so confirm with the user first. " +
-			"A broadcast that is sending, paused or in an A/B test answers invalid_state, and so does one whose queue still holds emails to send: cancel it with cancel_broadcast first. " +
-			"A scheduled broadcast answers invalid_state too: send it back to draft first with unschedule_broadcast, which removes its send task, or cancel it with cancel_broadcast. " +
+			"A broadcast that is sending or paused answers invalid_state: cancel it with cancel_broadcast first. " +
+			"A scheduled broadcast answers invalid_state too: send it back to draft first with unschedule_broadcast, or cancel it with cancel_broadcast. " +
 			"Returns not_found for a broadcast that does not exist, which is also what a repeated call answers.",
 		Class:       ClassDestructive,
 		Pairs:       []Pair{broadcastsWrite},
@@ -1471,9 +1437,6 @@ func (s *Server) deleteBroadcast(ctx context.Context, call *Call) (any, error) {
 		return nil, &domain.ErrBroadcastNotFound{ID: id}
 	}
 	call.Audit.SetTarget("", "", broadcast.Name)
-	// The service refuses a broadcast that can still send, or whose queue still
-	// holds emails, under the broadcast's row lock: its InvalidStateError answers
-	// invalid_state with the status it read.
 	var req domain.DeleteBroadcastRequest
 	if err := requestFromJSON(map[string]any{"workspace_id": call.WorkspaceID, "id": id}, &req); err != nil {
 		return nil, validationError("invalid arguments: %v", err)
@@ -1486,7 +1449,7 @@ func (s *Server) deleteBroadcast(ctx context.Context, call *Call) (any, error) {
 			return nil, &ToolError{
 				Code:    CodeInvalidState,
 				Status:  invalid.Status,
-				Message: fmt.Sprintf("cannot delete broadcast %s: it is scheduled. Send it back to draft with unschedule_broadcast, which removes its send task, or cancel it with cancel_broadcast.", id),
+				Message: fmt.Sprintf("cannot delete broadcast %s: it is scheduled. Send it back to draft with unschedule_broadcast, or cancel it with cancel_broadcast.", id),
 			}
 		}
 		return nil, err

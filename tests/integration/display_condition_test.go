@@ -72,6 +72,7 @@ func TestDisplayCondition_TransactionalE2E(t *testing.T) {
 
 	suite := testutil.NewIntegrationTestSuite(t, appFactory)
 	defer func() { suite.Cleanup() }()
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(context.Background()))
 	client := suite.APIClient
 	factory := suite.DataFactory
 
@@ -200,12 +201,12 @@ func TestDisplayCondition_BroadcastE2E(t *testing.T) {
 	broadcast, err := factory.CreateBroadcast(workspace.ID,
 		testutil.WithBroadcastName("Conditions Broadcast"),
 		testutil.WithBroadcastTemplateID("cond-vip"),
-		testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID, ExcludeUnsubscribed: true}))
+		testutil.WithBroadcastAudience(domain.AudienceSettings{List: list.ID}))
 	require.NoError(t, err)
 	resp, err := client.ScheduleBroadcast(map[string]interface{}{"workspace_id": workspace.ID, "id": broadcast.ID, "send_now": true})
 	require.NoError(t, err)
 	_ = resp.Body.Close()
-	_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, broadcast.ID, []string{"processed", "completed", "sent"}, 60*time.Second)
+	_, err = testutil.WaitForBroadcastStatus(t, client, broadcast.ID, []string{"completed"}, 60*time.Second)
 	require.NoError(t, err)
 
 	vipEmail, err := testutil.WaitForMailpitMessageByRecipient(t, vip, 30*time.Second)

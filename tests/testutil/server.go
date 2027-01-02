@@ -10,8 +10,9 @@ import (
 
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/internal/service"
-	"github.com/Notifuse/notifuse/internal/service/queue"
+	"github.com/Notifuse/notifuse/internal/service/sending"
 	pkgDatabase "github.com/Notifuse/notifuse/pkg/database"
 	"github.com/Notifuse/notifuse/pkg/logger"
 )
@@ -70,14 +71,13 @@ type AppInterface interface {
 	GetMessageHistoryRepository() domain.MessageHistoryRepository
 	GetContactListRepository() domain.ContactListRepository
 	GetTransactionalNotificationRepository() domain.TransactionalNotificationRepository
-	GetEmailQueueRepository() domain.EmailQueueRepository
+	GetSendingRepository() *repository.SendingRepository
 	GetTaskRepository() domain.TaskRepository
 
 	// Service getters for testing
 	GetAuthService() interface{} // Returns *service.AuthService but defined as interface{} to avoid import cycle
 	GetTransactionalNotificationService() domain.TransactionalNotificationService
-	GetEmailQueueWorker() *queue.EmailQueueWorker
-	// GetEmailService lets a test build a second queue worker on the same database.
+	GetSendingWorker() *sending.Worker
 	GetEmailService() domain.EmailServiceInterface
 	GetAutomationScheduler() *service.AutomationScheduler
 	GetTaskScheduler() *service.TaskScheduler
@@ -127,18 +127,10 @@ func NewServerManager(appFactory func(*config.Config) AppInterface, dbManager *D
 			FromEmail: "test@example.com",
 			FromName:  "Test Notifuse",
 		},
-		Broadcast: config.BroadcastConfig{
-			DefaultRateLimit: 6000, // 6000 per minute = 100 per second (no rate limiting for tests)
-		},
 		// The file storage suite's selfhost_s3 runs on localhost, a private address.
 		FileStorage: config.FileStorageConfig{AllowPrivateHosts: true},
 		TaskScheduler: config.TaskSchedulerConfig{
 			Enabled: false, // Disable task scheduler and autoExecuteImmediate to prevent background goroutines
-			// Production makes a send-now task wait so the broadcast commits first;
-			// every test broadcast would wait it out. A shorter margin keeps the
-			// tests in the order production runs (see TaskService.SetSendNowDelay
-			// for what an early pick costs).
-			SendNowDelay: time.Second,
 			// Every ExecutePendingTasks would otherwise give each test workspace a segment
 			// queue task, which holds the pass for close to a minute; the tests that need the
 			// restore call TaskRepository.RestorePermanentTasks themselves.
@@ -258,7 +250,7 @@ func (sm *ServerManager) Start() error {
 
 // StartLive brings up the server with APIEndpoint populated before
 // app.Initialize so TaskService wires its HTTP-dispatch branch, then starts
-// the real TaskScheduler ticker and the email queue worker. This is the
+// the real TaskScheduler ticker and the sending engine. This is the
 // opposite of Start(): Start() keeps APIEndpoint="" and leaves workers off by
 // default; StartLive drives the full pipeline.
 //
@@ -328,7 +320,7 @@ func (sm *ServerManager) StartLive(ctx context.Context) error {
 		scheduler.Start(ctx)
 	}
 
-	// 6. Start background workers (email queue worker, automation scheduler).
+	// 6. Start background workers (sending worker, automation scheduler).
 	if err := sm.StartBackgroundWorkers(ctx); err != nil {
 		cleanup()
 		return fmt.Errorf("failed to start background workers: %w", err)
@@ -416,14 +408,11 @@ func (sm *ServerManager) StartLiveDirect(ctx context.Context) error {
 	return nil
 }
 
-// StartBackgroundWorkers starts the email queue worker and other background services
-// Call this after Start() when you need workers to process queued items
+// StartBackgroundWorkers starts the worker that sends the emails, and the other background services.
+// Call this after Start() when a test needs its emails to leave.
 func (sm *ServerManager) StartBackgroundWorkers(ctx context.Context) error {
-	worker := sm.app.GetEmailQueueWorker()
-	if worker != nil {
-		if err := worker.Start(ctx); err != nil {
-			return fmt.Errorf("failed to start email queue worker: %w", err)
-		}
+	if err := sm.app.GetSendingWorker().Start(ctx); err != nil {
+		return fmt.Errorf("failed to start the sending worker: %w", err)
 	}
 
 	// Start automation scheduler for tests (no delay since config has Delay=0)

@@ -67,52 +67,19 @@ func newSMTPConnection(conn net.Conn) *smtpConnection {
 	}
 }
 
+// readResponse reads a reply to its last line, and returns the text of all its lines. Any reply
+// can have several: a line left unread would be taken for the reply to the next command.
 func (c *smtpConnection) readResponse() (int, string, error) {
-	line, err := c.reader.ReadString('\n')
+	code, lines, err := c.readMultilineResponseWithLines()
 	if err != nil {
 		return 0, "", err
 	}
-
-	if len(line) < 4 {
-		return 0, "", fmt.Errorf("short response: %s", line)
-	}
-
-	code := 0
-	if _, err := fmt.Sscanf(line[:3], "%d", &code); err != nil {
-		return 0, "", fmt.Errorf("invalid response code: %s", line)
-	}
-
-	return code, strings.TrimSpace(line[4:]), nil
+	return code, smtpReplyText(lines), nil
 }
 
-func (c *smtpConnection) readMultilineResponse() (int, error) {
-	for {
-		line, err := c.reader.ReadString('\n')
-		if err != nil {
-			return 0, err
-		}
-
-		if len(line) < 4 {
-			return 0, fmt.Errorf("short response: %s", line)
-		}
-
-		code := 0
-		if _, err := fmt.Sscanf(line[:3], "%d", &code); err != nil {
-			return 0, fmt.Errorf("invalid response code: %s", line)
-		}
-
-		// If the 4th char is a space, it's the last line
-		if line[3] == ' ' {
-			return code, nil
-		}
-		// If it's a dash, continue reading
-	}
-}
-
-// readMultilineResponseWithLines is like readMultilineResponse but also returns
-// every text line of a multiline reply (the part after the status code/separator).
-// It is used to parse advertised ESMTP capabilities, in particular the AUTH
-// mechanisms a server supports.
+// readMultilineResponseWithLines reads a reply and returns its text line by line (the part
+// after the status code and its separator). The lines of the EHLO reply are the advertised
+// ESMTP capabilities, in particular the AUTH mechanisms a server supports.
 func (c *smtpConnection) readMultilineResponseWithLines() (int, []string, error) {
 	var lines []string
 	for {
@@ -132,11 +99,11 @@ func (c *smtpConnection) readMultilineResponseWithLines() (int, []string, error)
 
 		lines = append(lines, strings.TrimSpace(line[4:]))
 
-		// If the 4th char is a space, it's the last line
-		if line[3] == ' ' {
+		// A dash after the code announces another line. Anything else ends the reply: a
+		// space, or the end of the line when the server sends the code alone.
+		if line[3] != '-' {
 			return code, lines, nil
 		}
-		// If it's a dash, continue reading
 	}
 }
 
@@ -222,12 +189,12 @@ func sortedKeys(m map[string]bool) []string {
 func smtpAuthPlain(c *smtpConnection, username, password string) error {
 	authString := fmt.Sprintf("\x00%s\x00%s", username, password)
 	encoded := base64.StdEncoding.EncodeToString([]byte(authString))
-	code, _, err := c.sendCommand("AUTH PLAIN " + encoded)
+	code, reply, err := c.sendCommand("AUTH PLAIN " + encoded)
 	if err != nil {
-		return fmt.Errorf("AUTH failed: %w", err)
+		return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("AUTH failed: %w", err))
 	}
 	if code != 235 {
-		return fmt.Errorf("authentication failed with code: %d", code)
+		return repliedAttempt(smtpStageAuth, code, reply, "", fmt.Errorf("authentication failed with code: %d", code))
 	}
 	return nil
 }
@@ -237,26 +204,26 @@ func smtpAuthPlain(c *smtpConnection, username, password string) error {
 // (which are server-specific and may be localized). This is required for servers
 // that advertise only AUTH LOGIN, such as Azure Communication Services.
 func smtpAuthLogin(c *smtpConnection, username, password string) error {
-	code, _, err := c.sendCommand("AUTH LOGIN")
+	code, reply, err := c.sendCommand("AUTH LOGIN")
 	if err != nil {
-		return fmt.Errorf("AUTH LOGIN failed: %w", err)
+		return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("AUTH LOGIN failed: %w", err))
 	}
 	if code != 334 {
-		return fmt.Errorf("authentication failed with code: %d", code)
+		return repliedAttempt(smtpStageAuth, code, reply, "", fmt.Errorf("authentication failed with code: %d", code))
 	}
-	code, _, err = c.sendCommand(base64.StdEncoding.EncodeToString([]byte(username)))
+	code, reply, err = c.sendCommand(base64.StdEncoding.EncodeToString([]byte(username)))
 	if err != nil {
-		return fmt.Errorf("AUTH LOGIN username failed: %w", err)
+		return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("AUTH LOGIN username failed: %w", err))
 	}
 	if code != 334 {
-		return fmt.Errorf("authentication failed (username) with code: %d", code)
+		return repliedAttempt(smtpStageAuth, code, reply, "", fmt.Errorf("authentication failed (username) with code: %d", code))
 	}
-	code, _, err = c.sendCommand(base64.StdEncoding.EncodeToString([]byte(password)))
+	code, reply, err = c.sendCommand(base64.StdEncoding.EncodeToString([]byte(password)))
 	if err != nil {
-		return fmt.Errorf("AUTH LOGIN password failed: %w", err)
+		return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("AUTH LOGIN password failed: %w", err))
 	}
 	if code != 235 {
-		return fmt.Errorf("authentication failed with code: %d", code)
+		return repliedAttempt(smtpStageAuth, code, reply, "", fmt.Errorf("authentication failed with code: %d", code))
 	}
 	return nil
 }
@@ -275,14 +242,14 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 		err = withContextCause(ctx, err, deadline, hasDeadline)
 	}()
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return fmt.Errorf("failed to connect: %w", ctxErr)
+		return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("failed to connect: %w", ctxErr))
 	}
 
 	// Connect to SMTP server with configurable timeout
 	dialer := &net.Dialer{Timeout: getSMTPDialTimeout()}
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return fmt.Errorf("failed to connect: %w", err)
+		return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("failed to connect: %w", err))
 	}
 	// The TCP connection itself: closing it also ends a TLS session over it, and conn is
 	// replaced by the TLS connection below.
@@ -304,7 +271,7 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 		_ = conn.SetDeadline(handshakeDeadline(deadline))
 		if err := tlsConn.Handshake(); err != nil {
 			conn.Close()
-			return fmt.Errorf("implicit TLS handshake failed: %w", err)
+			return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("implicit TLS handshake failed: %w", err))
 		}
 		_ = conn.SetDeadline(deadline)
 		conn = tlsConn
@@ -314,12 +281,12 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 	defer smtpConn.Close()
 
 	// Read greeting (use multiline to handle RFC 5321 multi-line banners - issue #183)
-	code, err := smtpConn.readMultilineResponse()
+	code, greeting, err := smtpConn.readMultilineResponseWithLines()
 	if err != nil {
-		return fmt.Errorf("failed to read greeting: %w", err)
+		return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("failed to read greeting: %w", err))
 	}
 	if code != 220 {
-		return fmt.Errorf("unexpected greeting code: %d", code)
+		return repliedAttempt(smtpStageConnect, code, smtpReplyText(greeting), "", fmt.Errorf("unexpected greeting code: %s", smtpReplyDetail(code, smtpReplyText(greeting))))
 	}
 
 	// Send EHLO - use configured hostname, fall back to from-email domain, then SMTP host
@@ -334,10 +301,10 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 	}
 	code, ehloLines, err := smtpConn.sendCommandMultilineWithLines(fmt.Sprintf("EHLO %s", hostname))
 	if err != nil {
-		return fmt.Errorf("EHLO failed: %w", err)
+		return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("EHLO failed: %w", err))
 	}
 	if code != 250 {
-		return fmt.Errorf("EHLO rejected with code %s", smtpReplyDetail(code, strings.Join(ehloLines, " ")))
+		return repliedAttempt(smtpStageConnect, code, smtpReplyText(ehloLines), "", fmt.Errorf("EHLO rejected with code %s", smtpReplyDetail(code, strings.Join(ehloLines, " "))))
 	}
 	// Advertised AUTH mechanisms. On STARTTLS connections this is replaced by the
 	// post-TLS EHLO below, since many servers only advertise AUTH after STARTTLS.
@@ -348,17 +315,17 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 		var startTLSResp string
 		code, startTLSResp, err = smtpConn.sendCommand("STARTTLS")
 		if err != nil {
-			return fmt.Errorf("STARTTLS command failed: %w", err)
+			return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("STARTTLS command failed: %w", err))
 		}
 		if code != 220 {
-			return fmt.Errorf("STARTTLS rejected with code %s", smtpReplyDetail(code, startTLSResp))
+			return repliedAttempt(smtpStageConnect, code, startTLSResp, "", fmt.Errorf("STARTTLS rejected with code %s", smtpReplyDetail(code, startTLSResp)))
 		}
 
 		// Upgrade connection to TLS, bounding the handshake like the dial
 		tlsConn := tls.Client(conn, smtpTLSConfig(settings.Host))
 		_ = conn.SetDeadline(handshakeDeadline(deadline))
 		if err := tlsConn.Handshake(); err != nil {
-			return fmt.Errorf("TLS handshake failed: %w", err)
+			return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("TLS handshake failed: %w", err))
 		}
 		_ = conn.SetDeadline(deadline)
 
@@ -372,10 +339,10 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 		var tlsEhloLines []string
 		code, tlsEhloLines, err = smtpConn.sendCommandMultilineWithLines(fmt.Sprintf("EHLO %s", hostname))
 		if err != nil {
-			return fmt.Errorf("EHLO after TLS failed: %w", err)
+			return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("EHLO after TLS failed: %w", err))
 		}
 		if code != 250 {
-			return fmt.Errorf("EHLO after TLS rejected with code %s", smtpReplyDetail(code, strings.Join(tlsEhloLines, " ")))
+			return repliedAttempt(smtpStageConnect, code, smtpReplyText(tlsEhloLines), "", fmt.Errorf("EHLO after TLS rejected with code %s", smtpReplyDetail(code, strings.Join(tlsEhloLines, " "))))
 		}
 		authMechs = parseAuthMechanisms(tlsEhloLines)
 	}
@@ -384,12 +351,12 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 	if settings.AuthType == "oauth2" {
 		// OAuth2 XOAUTH2 authentication
 		if oauth2Provider == nil {
-			return fmt.Errorf("OAuth2 authentication requires a token provider")
+			return refusedAttempt(domain.RefusalTargetAccount, fmt.Errorf("OAuth2 authentication requires a token provider"))
 		}
 
 		accessToken, err := oauth2Provider.GetAccessToken(ctx, settings)
 		if err != nil {
-			return fmt.Errorf("failed to get OAuth2 token: %w", err)
+			return refusedAttempt(oauth2RefusalTarget(err), fmt.Errorf("failed to get OAuth2 token: %w", err))
 		}
 
 		// XOAUTH2 format: base64("user=" + email + "\x01auth=Bearer " + token + "\x01\x01")
@@ -400,7 +367,7 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 
 		code, response, err := smtpConn.sendCommand(fmt.Sprintf("AUTH XOAUTH2 %s", encoded))
 		if err != nil {
-			return fmt.Errorf("XOAUTH2 AUTH failed: %w", err)
+			return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("XOAUTH2 AUTH failed: %w", err))
 		}
 		if code != 235 {
 			// Try refresh once if this looks like a token expiry (535)
@@ -409,8 +376,11 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 				if newToken, retryErr := oauth2Provider.GetAccessToken(ctx, settings); retryErr == nil {
 					retryXoauth2 := fmt.Sprintf("user=%s\x01auth=Bearer %s\x01\x01", from, newToken)
 					retryEncoded := base64.StdEncoding.EncodeToString([]byte(retryXoauth2))
-					if retryCode, _, retryErr := smtpConn.sendCommand(fmt.Sprintf("AUTH XOAUTH2 %s", retryEncoded)); retryErr == nil && retryCode == 235 {
-						goto authComplete
+					if retryCode, retryResponse, retryErr := smtpConn.sendCommand(fmt.Sprintf("AUTH XOAUTH2 %s", retryEncoded)); retryErr == nil {
+						if retryCode == 235 {
+							goto authComplete
+						}
+						code, response = retryCode, retryResponse
 					}
 				}
 			}
@@ -421,13 +391,13 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 				responseToTry = parts[1] // Try the part after the status code
 			}
 			if decoded, decodeErr := base64.StdEncoding.DecodeString(responseToTry); decodeErr == nil && len(decoded) > 0 {
-				return fmt.Errorf("XOAUTH2 authentication failed: %s", string(decoded))
+				return repliedAttempt(smtpStageAuth, code, response, "", fmt.Errorf("XOAUTH2 authentication failed: %s", string(decoded)))
 			}
 			// Also try the full response in case it's just base64
 			if decoded, decodeErr := base64.StdEncoding.DecodeString(response); decodeErr == nil && len(decoded) > 0 {
-				return fmt.Errorf("XOAUTH2 authentication failed: %s", string(decoded))
+				return repliedAttempt(smtpStageAuth, code, response, "", fmt.Errorf("XOAUTH2 authentication failed: %s", string(decoded)))
 			}
-			return fmt.Errorf("XOAUTH2 authentication failed with code: %d, response: %s", code, response)
+			return repliedAttempt(smtpStageAuth, code, response, "", fmt.Errorf("XOAUTH2 authentication failed with code: %d, response: %s", code, response))
 		}
 	authComplete:
 	} else {
@@ -449,7 +419,7 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 				// blind-fire AUTH PLAIN: on a plaintext connection that would leak
 				// credentials, and otherwise it only reproduces the opaque error
 				// this negotiation exists to avoid. Fail with a diagnostic instead.
-				return fmt.Errorf("SMTP server advertised no supported AUTH mechanism (PLAIN/LOGIN); offered: [%s]", strings.Join(sortedKeys(authMechs), " "))
+				return refusedAttempt(domain.RefusalTargetAccount, fmt.Errorf("SMTP server advertised no supported AUTH mechanism (PLAIN/LOGIN); offered: [%s]", strings.Join(sortedKeys(authMechs), " ")))
 			}
 		}
 	}
@@ -457,10 +427,10 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 	// MAIL FROM - without any extensions (this is the key fix for issue #172)
 	code, mailFromResp, err := smtpConn.sendCommand(fmt.Sprintf("MAIL FROM:<%s>", from))
 	if err != nil {
-		return fmt.Errorf("MAIL FROM failed: %w", err)
+		return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("MAIL FROM failed: %w", err))
 	}
 	if code != 250 {
-		return fmt.Errorf("MAIL FROM rejected with code %s", smtpReplyDetail(code, mailFromResp))
+		return repliedAttempt(smtpStageMailFrom, code, mailFromResp, "", fmt.Errorf("MAIL FROM rejected with code %s", smtpReplyDetail(code, mailFromResp)))
 	}
 
 	// RCPT TO for each recipient
@@ -471,10 +441,10 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 		var rcptResp string
 		code, rcptResp, err = smtpConn.sendCommand(fmt.Sprintf("RCPT TO:<%s>", recipient))
 		if err != nil {
-			return fmt.Errorf("RCPT TO failed for %s: %w", recipient, err)
+			return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("RCPT TO failed for %s: %w", recipient, err))
 		}
 		if code != 250 && code != 251 {
-			return fmt.Errorf("RCPT TO rejected for %s with code %s", recipient, smtpReplyDetail(code, rcptResp))
+			return repliedAttempt(smtpStageRecipient, code, rcptResp, recipient, fmt.Errorf("RCPT TO rejected for %s with code %s", recipient, smtpReplyDetail(code, rcptResp)))
 		}
 	}
 
@@ -482,10 +452,10 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 	var dataResp string
 	code, dataResp, err = smtpConn.sendCommand("DATA")
 	if err != nil {
-		return fmt.Errorf("DATA command failed: %w", err)
+		return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("DATA command failed: %w", err))
 	}
 	if code != 354 {
-		return fmt.Errorf("DATA rejected with code %s", smtpReplyDetail(code, dataResp))
+		return repliedAttempt(smtpStageData, code, dataResp, "", fmt.Errorf("DATA rejected with code %s", smtpReplyDetail(code, dataResp)))
 	}
 
 	// Send message body using textproto.DotWriter for automatic dot-stuffing
@@ -499,20 +469,20 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 	dw := tw.DotWriter()
 	if _, err := dw.Write(msg); err != nil {
 		dw.Close()
-		return fmt.Errorf("failed to write message: %w", err)
+		return unansweredAttempt(fmt.Errorf("failed to write message: %w", err))
 	}
 	if err := dw.Close(); err != nil {
-		return fmt.Errorf("failed to close message: %w", err)
+		return unansweredAttempt(fmt.Errorf("failed to close message: %w", err))
 	}
 
 	// Read response after DATA
 	var sendResp string
 	code, sendResp, err = smtpConn.readResponse()
 	if err != nil {
-		return fmt.Errorf("failed to read DATA response: %w", err)
+		return unansweredAttempt(fmt.Errorf("failed to read DATA response: %w", err))
 	}
 	if code != 250 {
-		return fmt.Errorf("message rejected with code %s", smtpReplyDetail(code, sendResp))
+		return rejectedMessageAttempt(from, code, sendResp, fmt.Errorf("message rejected with code %s", smtpReplyDetail(code, sendResp)))
 	}
 
 	// QUIT
@@ -596,11 +566,11 @@ func (s *SMTPService) SetOAuth2Provider(provider OAuth2TokenProvider) {
 func (s *SMTPService) SendEmail(ctx context.Context, request domain.SendEmailProviderRequest) error {
 	// Validate the request
 	if err := request.Validate(); err != nil {
-		return fmt.Errorf("invalid request: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("invalid request: %w", err))
 	}
 
 	if request.Provider.SMTP == nil {
-		return fmt.Errorf("SMTP settings required")
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("SMTP settings required"))
 	}
 
 	smtpSettings := request.Provider.SMTP
@@ -615,14 +585,23 @@ func (s *SMTPService) SendEmail(ctx context.Context, request domain.SendEmailPro
 	msg := mail.NewMsg(mail.WithNoDefaultUserAgent())
 
 	if err := msg.FromFormat(request.FromName, request.FromAddress); err != nil {
-		return fmt.Errorf("invalid sender: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("invalid sender: %w", err))
 	}
-	if err := msg.To(request.To); err != nil {
-		return fmt.Errorf("invalid recipient: %w", err)
+	if request.To == "" {
+		// Only copies are left. A message needs a visible recipient field, and this is the
+		// one that names nobody (RFC 5322, appendix A.1.3).
+		if !hasAddress(request.EmailOptions.CC) {
+			msg.SetGenHeaderPreformatted("To", "undisclosed-recipients:;")
+		}
+	} else if err := msg.To(request.To); err != nil {
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("invalid recipient: %w", err))
 	}
 
 	// Collect all recipients for SMTP envelope
-	recipients := []string{request.To}
+	var recipients []string
+	if request.To != "" {
+		recipients = append(recipients, request.To)
+	}
 
 	// Add CC recipients if specified (filter out empty strings)
 	if len(request.EmailOptions.CC) > 0 {
@@ -634,7 +613,7 @@ func (s *SMTPService) SendEmail(ctx context.Context, request domain.SendEmailPro
 		}
 		if len(validCC) > 0 {
 			if err := msg.Cc(validCC...); err != nil {
-				return fmt.Errorf("invalid CC recipients: %w", err)
+				return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("invalid CC recipients: %w", err))
 			}
 			recipients = append(recipients, validCC...)
 		}
@@ -650,7 +629,7 @@ func (s *SMTPService) SendEmail(ctx context.Context, request domain.SendEmailPro
 		}
 		if len(validBCC) > 0 {
 			if err := msg.Bcc(validBCC...); err != nil {
-				return fmt.Errorf("invalid BCC recipients: %w", err)
+				return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("invalid BCC recipients: %w", err))
 			}
 			recipients = append(recipients, validBCC...)
 		}
@@ -659,8 +638,16 @@ func (s *SMTPService) SendEmail(ctx context.Context, request domain.SendEmailPro
 	// Add Reply-To if specified
 	if request.EmailOptions.ReplyTo != "" {
 		if err := msg.ReplyTo(request.EmailOptions.ReplyTo); err != nil {
-			return fmt.Errorf("invalid reply-to address: %w", err)
+			return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("invalid reply-to address: %w", err))
 		}
+	}
+
+	if len(request.EnvelopeRecipients) > 0 {
+		recipients = request.EnvelopeRecipients
+	}
+
+	if request.SMTPMessageID != "" {
+		msg.SetMessageIDWithValue(strings.Trim(request.SMTPMessageID, "<>"))
 	}
 
 	// Add message ID tracking header
@@ -687,7 +674,7 @@ func (s *SMTPService) SendEmail(ctx context.Context, request domain.SendEmailPro
 		// Decode base64 content
 		content, err := att.DecodeContent()
 		if err != nil {
-			return fmt.Errorf("attachment %d: failed to decode content: %w", i, err)
+			return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("attachment %d: failed to decode content: %w", i, err))
 		}
 
 		// Prepare file options for go-mail
@@ -709,11 +696,11 @@ func (s *SMTPService) SendEmail(ctx context.Context, request domain.SendEmailPro
 			contentID := att.EffectiveContentID()
 			fileOpts = append(fileOpts, mail.WithFileContentID("<"+contentID+">"))
 			if err := msg.EmbedReader(att.Filename, bytes.NewReader(content), fileOpts...); err != nil {
-				return fmt.Errorf("attachment %d: failed to embed inline: %w", i, err)
+				return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("attachment %d: failed to embed inline: %w", i, err))
 			}
 		} else {
 			if err := msg.AttachReader(att.Filename, bytes.NewReader(content), fileOpts...); err != nil {
-				return fmt.Errorf("attachment %d: failed to attach: %w", i, err)
+				return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("attachment %d: failed to attach: %w", i, err))
 			}
 		}
 	}
@@ -721,7 +708,7 @@ func (s *SMTPService) SendEmail(ctx context.Context, request domain.SendEmailPro
 	// Write the composed message to a buffer
 	var buf bytes.Buffer
 	if _, err := msg.WriteTo(&buf); err != nil {
-		return fmt.Errorf("failed to write message: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to write message: %w", err))
 	}
 
 	// Sign last, over the exact bytes sent. go-mail encodes every part in 7 bits
@@ -729,7 +716,7 @@ func (s *SMTPService) SendEmail(ctx context.Context, request domain.SendEmailPro
 	message := buf.Bytes()
 	if request.DKIM != nil {
 		if domain.EmailDomain(request.FromAddress) != request.DKIM.Domain {
-			return fmt.Errorf("%w: the key of %s cannot sign for %s", dkim.ErrSign, request.DKIM.Domain, request.FromAddress)
+			return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("%w: the key of %s cannot sign for %s", dkim.ErrSign, request.DKIM.Domain, request.FromAddress))
 		}
 		signed, err := dkim.Sign(message, dkim.SignParams{
 			Domain:   request.DKIM.Domain,
@@ -737,7 +724,7 @@ func (s *SMTPService) SendEmail(ctx context.Context, request domain.SendEmailPro
 			Key:      request.DKIM.Key,
 		})
 		if err != nil {
-			return err
+			return refusedAttempt(domain.RefusalTargetContent, err)
 		}
 		message = signed
 	}
@@ -776,4 +763,24 @@ func asciiEmailDomain(address string) string {
 		}
 	}
 	return address
+}
+
+// hasAddress reports whether one of the addresses is not empty.
+func hasAddress(addresses []string) bool {
+	for _, address := range addresses {
+		if address != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// oauth2RefusalTarget tells a token the identity provider refuses, which only a change of the
+// account settles, from one it could not give now.
+func oauth2RefusalTarget(err error) domain.RefusalTarget {
+	var refused *oauth2TokenRefusedError
+	if errors.As(err, &refused) {
+		return domain.RefusalTargetAccount
+	}
+	return domain.RefusalTargetProvider
 }

@@ -30,6 +30,8 @@ import (
 // - Webhook handling for "before user created" that upserts contacts and subscribes to lists
 // - Proper payload structure validation matching JSON schema specs
 // - Webhook signature validation
+//
+// Requirements: SEND-094.
 func TestSupabaseIntegrationE2E(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()

@@ -7,6 +7,7 @@ package mocks
 import (
 	context "context"
 	reflect "reflect"
+	time "time"
 
 	domain "github.com/Notifuse/notifuse/internal/domain"
 	gomock "github.com/golang/mock/gomock"
@@ -63,4 +64,19 @@ func (m *MockDataFeedFetcher) FetchRecipient(arg0 context.Context, arg1 *domain.
 func (mr *MockDataFeedFetcherMockRecorder) FetchRecipient(arg0, arg1, arg2 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FetchRecipient", reflect.TypeOf((*MockDataFeedFetcher)(nil).FetchRecipient), arg0, arg1, arg2)
+}
+
+// FetchRecipientOnce mocks base method.
+func (m *MockDataFeedFetcher) FetchRecipientOnce(arg0 context.Context, arg1 *domain.RecipientFeedSettings, arg2 *domain.RecipientFeedRequestPayload, arg3 time.Duration) (map[string]interface{}, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FetchRecipientOnce", arg0, arg1, arg2, arg3)
+	ret0, _ := ret[0].(map[string]interface{})
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FetchRecipientOnce indicates an expected call of FetchRecipientOnce.
+func (mr *MockDataFeedFetcherMockRecorder) FetchRecipientOnce(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FetchRecipientOnce", reflect.TypeOf((*MockDataFeedFetcher)(nil).FetchRecipientOnce), arg0, arg1, arg2, arg3)
 }

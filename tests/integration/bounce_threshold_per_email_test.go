@@ -19,6 +19,8 @@ import (
 // TestBounceThresholdPerEmail: the soft bounce threshold counts the emails that bounced
 // since the address was last delivered to, not the provider's reports, and Postmark
 // reports that say nothing of whether the address can be reached do not count.
+//
+// Requirements: SEND-029, SEND-031, SEND-088.
 func TestBounceThresholdPerEmail(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -41,7 +43,6 @@ func TestBounceThresholdPerEmail(t *testing.T) {
 	require.NoError(t, err)
 	list, err := factory.CreateList(workspace.ID)
 	require.NoError(t, err)
-	contactListRepo := suite.ServerManager.GetApp().GetContactListRepository()
 
 	sender := []domain.EmailSender{domain.NewEmailSender("test@example.com", "Test Sender")}
 	webhookURL := func(t *testing.T, provider domain.EmailProvider) string {
@@ -73,28 +74,22 @@ func TestBounceThresholdPerEmail(t *testing.T) {
 		t.Helper()
 		return sentEmailID(t, factory, workspace.ID, template.ID, email)
 	}
-	statusOf := func(t *testing.T, email string) domain.ContactListStatus {
+	blocksOf := func(t *testing.T, email string) string {
 		t.Helper()
-		row, err := contactListRepo.GetContactListByIDs(bg, workspace.ID, email, list.ID)
-		require.NoError(t, err)
-		return row.Status
+		require.Equal(t, "active", subscriptionStatus(t, db, email, list.ID), "a bounce does not change the subscription")
+		return addressBlocks(t, db, email)
 	}
-	storedFor := func(t *testing.T, messageID string) int {
-		t.Helper()
-		var stored int
-		require.NoError(t, db.QueryRowContext(bg, `SELECT COUNT(*) FROM inbound_webhook_events WHERE message_id = $1`, messageID).Scan(&stored))
-		return stored
-	}
-	// post sends the report and checks it was stored, so that a contact left active means
+	const hard, soft = "hard_bounce:provider_webhook", "soft_bounce:soft_bounce_threshold"
+	// post sends the report and checks it was applied, so that an address left open means
 	// the report was read and did not count
-	post := func(t *testing.T, url, messageID, body string) {
+	post := func(t *testing.T, url, body string) {
 		t.Helper()
-		before := storedFor(t, messageID)
+		before := appliedEvents(t, db)
 		resp, err := client.PostRaw(url, body)
 		require.NoError(t, err)
 		defer func() { _ = resp.Body.Close() }()
 		require.Equal(t, http.StatusOK, resp.StatusCode, "webhook POST must return 200")
-		require.Equal(t, before+1, storedFor(t, messageID), "the report must be stored")
+		require.Equal(t, before+1, appliedEvents(t, db), "the report must be applied")
 	}
 	at := time.Now().UTC().Truncate(time.Second)
 	mailgunTemporaryFailure := func(messageID, email string) string {
@@ -105,16 +100,16 @@ func TestBounceThresholdPerEmail(t *testing.T) {
 		return postmarkBouncePayload(messageID, email, postmarkType, numericID(uuid.New().String()), at)
 	}
 
-	t.Run("SMTP: a hard bounce marks the first message and the subscription immediately", func(t *testing.T) {
+	t.Run("SMTP: a hard bounce marks the message and blocks the address immediately", func(t *testing.T) {
 		smtpURL := webhookURL(t, domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, Senders: sender,
 			SMTP: &domain.SMTPSettings{Host: "localhost", Port: 1025}})
 		email := newContact(t)
 		messageID := sendTo(t, email)
-		require.Equal(t, domain.ContactListStatusActive, statusOf(t, email))
-		post(t, smtpURL, messageID, fmt.Sprintf(`{"event":"bounce","timestamp":%q,"message_id":%q,"recipient":%q,"bounce_category":"hardbounce","diagnostic_code":"550 5.1.1 User unknown"}`,
+		require.Empty(t, blocksOf(t, email))
+		post(t, smtpURL, fmt.Sprintf(`{"event":"bounce","timestamp":%q,"message_id":%q,"recipient":%q,"bounce_category":"hardbounce","diagnostic_code":"550 5.1.1 User unknown"}`,
 			at.Format(time.RFC3339), messageID, email))
 
-		assert.Equal(t, domain.ContactListStatusBounced, statusOf(t, email))
+		assert.Equal(t, hard, blocksOf(t, email))
 		var bouncedAt time.Time
 		require.NoError(t, db.QueryRowContext(bg, `SELECT bounced_at FROM message_history WHERE id = $1`, messageID).Scan(&bouncedAt))
 		assert.True(t, at.Equal(bouncedAt))
@@ -123,54 +118,54 @@ func TestBounceThresholdPerEmail(t *testing.T) {
 	t.Run("Mailgun: each attempt to deliver one email counts as one bounce", func(t *testing.T) {
 		email := newContact(t)
 		retried := sendTo(t, email)
-		for i := 0; i < domain.DefaultSoftBounceThreshold; i++ {
-			post(t, mailgunURL, retried, mailgunTemporaryFailure(retried, email))
+		for i := 0; i < softBounceLimit; i++ {
+			post(t, mailgunURL, mailgunTemporaryFailure(retried, email))
 		}
-		require.Equal(t, domain.ContactListStatusActive, statusOf(t, email))
+		require.Empty(t, blocksOf(t, email))
 
-		for i := 1; i < domain.DefaultSoftBounceThreshold-1; i++ {
+		for i := 1; i < softBounceLimit-1; i++ {
 			messageID := sendTo(t, email)
-			post(t, mailgunURL, messageID, mailgunTemporaryFailure(messageID, email))
-			require.Equalf(t, domain.ContactListStatusActive, statusOf(t, email), "after %d emails that bounced", i+1)
+			post(t, mailgunURL, mailgunTemporaryFailure(messageID, email))
+			require.Emptyf(t, blocksOf(t, email), "after %d emails that bounced", i+1)
 		}
 		messageID := sendTo(t, email)
-		post(t, mailgunURL, messageID, mailgunTemporaryFailure(messageID, email))
-		assert.Equal(t, domain.ContactListStatusBounced, statusOf(t, email))
+		post(t, mailgunURL, mailgunTemporaryFailure(messageID, email))
+		assert.Equal(t, soft, blocksOf(t, email))
 	})
 
 	t.Run("Postmark: auto-replies do not count, soft bounces do", func(t *testing.T) {
 		email := newContact(t)
-		for i := 0; i < domain.DefaultSoftBounceThreshold; i++ {
+		for i := 0; i < softBounceLimit; i++ {
 			messageID := sendTo(t, email)
-			post(t, postmarkURL, messageID, postmarkBounce(messageID, email, "AutoResponder"))
+			post(t, postmarkURL, postmarkBounce(messageID, email, "AutoResponder"))
 		}
-		for i := 0; i < domain.DefaultSoftBounceThreshold-1; i++ {
+		for i := 0; i < softBounceLimit-1; i++ {
 			messageID := sendTo(t, email)
-			post(t, postmarkURL, messageID, postmarkBounce(messageID, email, "SoftBounce"))
+			post(t, postmarkURL, postmarkBounce(messageID, email, "SoftBounce"))
 		}
-		require.Equal(t, domain.ContactListStatusActive, statusOf(t, email))
+		require.Empty(t, blocksOf(t, email))
 
 		messageID := sendTo(t, email)
-		post(t, postmarkURL, messageID, postmarkBounce(messageID, email, "SoftBounce"))
-		assert.Equal(t, domain.ContactListStatusBounced, statusOf(t, email))
+		post(t, postmarkURL, postmarkBounce(messageID, email, "SoftBounce"))
+		assert.Equal(t, soft, blocksOf(t, email))
 	})
 
 	t.Run("Postmark: an ISP block counts as a soft bounce", func(t *testing.T) {
 		email := newContact(t)
-		for i := 1; i < domain.DefaultSoftBounceThreshold; i++ {
+		for i := 1; i < softBounceLimit; i++ {
 			messageID := sendTo(t, email)
-			post(t, postmarkURL, messageID, postmarkBounce(messageID, email, "Blocked"))
-			require.Equalf(t, domain.ContactListStatusActive, statusOf(t, email), "after %d blocks", i)
+			post(t, postmarkURL, postmarkBounce(messageID, email, "Blocked"))
+			require.Emptyf(t, blocksOf(t, email), "after %d blocks", i)
 		}
 		messageID := sendTo(t, email)
-		post(t, postmarkURL, messageID, postmarkBounce(messageID, email, "Blocked"))
-		assert.Equal(t, domain.ContactListStatusBounced, statusOf(t, email))
+		post(t, postmarkURL, postmarkBounce(messageID, email, "Blocked"))
+		assert.Equal(t, soft, blocksOf(t, email))
 	})
 
 	t.Run("Postmark: an invalid address is a hard bounce", func(t *testing.T) {
 		email := newContact(t)
 		messageID := sendTo(t, email)
-		post(t, postmarkURL, messageID, postmarkBounce(messageID, email, "BadEmailAddress"))
-		assert.Equal(t, domain.ContactListStatusBounced, statusOf(t, email))
+		post(t, postmarkURL, postmarkBounce(messageID, email, "BadEmailAddress"))
+		assert.Equal(t, hard, blocksOf(t, email))
 	})
 }

@@ -521,7 +521,7 @@ type ListService interface {
 	SubscribeToLists(ctx context.Context, payload *SubscribeToListsRequest, hasBearerToken bool) error
 
 	// UnsubscribeFromLists unsubscribes a contact from a list
-	UnsubscribeFromLists(ctx context.Context, payload *UnsubscribeFromListsRequest, hasBearerToken bool) error
+	UnsubscribeFromLists(ctx context.Context, payload *UnsubscribeFromListsRequest) error
 
 	// CreateList creates a new list
 	CreateList(ctx context.Context, workspaceID string, list *List) error

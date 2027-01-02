@@ -552,6 +552,14 @@ async function setupApiMocks(page: Page, config: MockConfig = {}) {
       return route.fulfill(jsonResponse(mockSuccessResponse))
     }
 
+    // No address is blocked, and every provider can send
+    if (url.includes('/api/suppressions.get')) {
+      return route.fulfill(jsonResponse({ suppressions: [] }))
+    }
+    if (url.includes('/api/workspaces.sendingStatus')) {
+      return route.fulfill(jsonResponse({ integrations: {}, chains: {} }))
+    }
+
     // ============================================
     // SETTINGS & INTEGRATIONS
     // ============================================

@@ -18,7 +18,6 @@ import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 import { HelpMenu } from './HelpMenu'
 import { AccountMenu, type AccountRole } from './AccountMenu'
 import type { MenuItem } from './menuItems'
-import type { MenuTarget } from './MenuLink'
 
 export interface AppSidebarProps {
   /** Pinned, the sidebar is open in the page flow; unpinned, it is the folded rail. */
@@ -42,8 +41,6 @@ export interface AppSidebarProps {
   onOpenAccountSecurity?: () => void
   /** Switches a phone that chose the full console back to the mobile view. */
   onMobileView?: () => void
-  /** Where the logo leads, and its name; the workspace dashboard without one. */
-  home?: { target: MenuTarget; label: string }
 }
 
 type SidebarMenu = 'workspace' | 'help' | 'account'
@@ -72,8 +69,7 @@ export function AppSidebar({
   role,
   onSignout,
   onOpenAccountSecurity,
-  onMobileView,
-  home
+  onMobileView
 }: AppSidebarProps) {
   const { t } = useLingui()
   const asideRef = useRef<HTMLElement>(null)
@@ -220,11 +216,12 @@ export function AppSidebar({
         setPointerInside(true)
         setPressedOn(navigationKey)
       }}
-      onFocus={() => {
+      onFocus={(event) => {
         window.clearTimeout(blurTimerRef.current)
         // A hold taken while pinned does not outlive it: unpinning with the pin decides the hold
         // anew, and a navigation (Contacts unpins) clears it.
-        if (!pressingRef.current) setFocusHeld(true)
+        // Inside a menu, the open menu holds the sidebar: its search field takes the focus after the press.
+        if (!pressingRef.current && !(event.target as Element).closest('.ant-dropdown')) setFocusHeld(true)
       }}
       onBlur={() => {
         // Where the focus went is only known once it has landed: relatedTarget is null for a click
@@ -252,8 +249,9 @@ export function AppSidebar({
       >
         <Link
           ref={logoRef}
-          {...(home?.target ?? { to: '/console/workspace/$workspaceId', params: { workspaceId } })}
-          aria-label={home?.label ?? t`Dashboard`}
+          // The workspaces and, for a root user, the settings of the instance.
+          to="/console"
+          aria-label={t`Select workspace`}
           className={`min-w-0 rounded-sm ${focusRing}`}
         >
           {expanded ? (

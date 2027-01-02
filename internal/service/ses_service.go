@@ -12,6 +12,7 @@ import (
 	"mime/quotedprintable"
 	"net/textproto"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,18 +20,19 @@ import (
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/logger"
+	awsv2 "github.com/aws/aws-sdk-go-v2/aws"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
+	credentialsv2 "github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/sesv2"
+	sesv2types "github.com/aws/aws-sdk-go-v2/service/sesv2/types"
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/aws/awserr"
 	"github.com/aws/aws-sdk-go/aws/credentials"
 	"github.com/aws/aws-sdk-go/aws/session"
 	"github.com/aws/aws-sdk-go/service/ses"
 	"github.com/aws/aws-sdk-go/service/sns"
-	awsv2 "github.com/aws/aws-sdk-go-v2/aws"
-	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
-	credentialsv2 "github.com/aws/aws-sdk-go-v2/credentials"
-	"github.com/aws/aws-sdk-go-v2/service/sesv2"
-	sesv2types "github.com/aws/aws-sdk-go-v2/service/sesv2/types"
 	"github.com/aws/smithy-go"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 	"golang.org/x/net/idna"
 	"golang.org/x/sync/singleflight"
 )
@@ -200,9 +202,9 @@ func NewSESServiceWithClients(
 // connections are pooled across sends.
 func newSESv2Client(config domain.AmazonSESSettings) domain.SESv2Client {
 	return sesv2.NewFromConfig(awsv2.Config{
-		Region:           config.Region,
-		Credentials:      credentialsv2.NewStaticCredentialsProvider(config.AccessKey, config.SecretKey, ""),
-		HTTPClient: sharedSESHTTPClient,
+		Region:      config.Region,
+		Credentials: credentialsv2.NewStaticCredentialsProvider(config.AccessKey, config.SecretKey, ""),
+		HTTPClient:  sharedSESHTTPClient,
 		// v1 defaulted to 3 RETRIES (aws/client/default_retryer.go:40), i.e. 4 attempts, while
 		// v2 counts total ATTEMPTS. Using 4 keeps the send path exactly as resilient to SES
 		// throttling as it was before the migration.
@@ -352,7 +354,7 @@ func (s *SESService) CreateSNSTopic(ctx context.Context, config domain.AmazonSES
 	topicARN := *createResult.TopicArn
 
 	// Configure the SNS subscription for the webhook endpoint
-	_, err = snsClient.SubscribeWithContext(ctx, &sns.SubscribeInput{
+	_, err = subscribeToSNS(ctx, snsClient, sns.SubscribeInput{
 		Protocol: aws.String(topicConfig.Protocol),
 		TopicArn: aws.String(topicARN),
 		Endpoint: aws.String(topicConfig.NotificationEndpoint),
@@ -363,6 +365,23 @@ func (s *SESService) CreateSNSTopic(ctx context.Context, config domain.AmazonSES
 	}
 
 	return topicARN, nil
+}
+
+// snsDeliveryPolicy makes SNS deliver a refused message again for an hour, the longest it allows:
+// 3 times after 20 seconds, then 56 times a minute apart. Its own policy gives up in under a minute.
+const snsDeliveryPolicy = `{"healthyRetryPolicy":{"minDelayTarget":20,"maxDelayTarget":60,"numRetries":59,"numMinDelayRetries":3,"numNoDelayRetries":0,"numMaxDelayRetries":56,"backoffFunction":"linear"}}`
+
+// subscribeToSNS subscribes an endpoint with snsDeliveryPolicy. AWS refuses to change the attributes
+// of a subscription that exists, which is then left as it is.
+func subscribeToSNS(ctx context.Context, client domain.SNSWebhookClient, input sns.SubscribeInput) (*sns.SubscribeOutput, error) {
+	withPolicy := input
+	withPolicy.Attributes = map[string]*string{"DeliveryPolicy": aws.String(snsDeliveryPolicy)}
+	output, err := client.SubscribeWithContext(ctx, &withPolicy)
+	var refused awserr.Error
+	if errors.As(err, &refused) && refused.Code() == sns.ErrCodeInvalidParameterException {
+		return client.SubscribeWithContext(ctx, &input)
+	}
+	return output, err
 }
 
 // DeleteSNSTopic deletes an SNS topic
@@ -585,6 +604,26 @@ func configurationSetFor(cfg *domain.AmazonSESSettings, integrationID string) (n
 	return fmt.Sprintf("notifuse-%s", integrationID), true
 }
 
+// eventTopicName names the topic that delivers the events of an integration.
+func eventTopicName(integrationID string) string { return "notifuse-ses-" + integrationID }
+
+// EnsureEventTopic implements domain.EventTopicProvider. AWS answers the topic that exists when
+// there is one of this name.
+func (s *SESService) EnsureEventTopic(ctx context.Context, integrationID string, providerConfig *domain.EmailProvider) (string, error) {
+	if providerConfig == nil || providerConfig.SES == nil {
+		return "", ErrInvalidSESConfig
+	}
+	_, client, err := s.getClients(*providerConfig.SES)
+	if err != nil {
+		return "", err
+	}
+	topic, err := client.CreateTopicWithContext(ctx, &sns.CreateTopicInput{Name: aws.String(eventTopicName(integrationID))})
+	if err != nil {
+		return "", fmt.Errorf("failed to create SNS topic: %w", err)
+	}
+	return aws.StringValue(topic.TopicArn), nil
+}
+
 // RegisterWebhooks implements the domain.WebhookProvider interface for SES
 func (s *SESService) RegisterWebhooks(
 	ctx context.Context,
@@ -621,7 +660,7 @@ func (s *SESService) RegisterWebhooks(
 
 	// First, create the SNS topic that will receive the events
 	topicConfig := domain.SESTopicConfig{
-		TopicName:            fmt.Sprintf("notifuse-ses-%s", integrationID),
+		TopicName:            eventTopicName(integrationID),
 		Protocol:             "https",
 		NotificationEndpoint: webhookURL,
 	}
@@ -665,9 +704,9 @@ func (s *SESService) RegisterWebhooks(
 			"integration_id":            integrationID,
 			"workspace_id":              workspaceID,
 			"aws_region":                providerConfig.SES.Region,
-			"delivery_topic":    topicARN,
-			"bounce_topic":      topicARN,
-			"complaint_topic":   topicARN,
+			"delivery_topic":            topicARN,
+			"bounce_topic":              topicARN,
+			"complaint_topic":           topicARN,
 		},
 	}
 
@@ -980,7 +1019,7 @@ func (s *SESService) EnsureInboundRoute(ctx context.Context, providerConfig *dom
 	}
 	// Subscribe the inbound endpoint. SNS dedups by protocol+endpoint, so this is idempotent;
 	// the parser confirms the subscription (signature-verified) on the first delivery.
-	if _, err := snsClient.SubscribeWithContext(ctx, &sns.SubscribeInput{
+	if _, err := subscribeToSNS(ctx, snsClient, sns.SubscribeInput{
 		Protocol: aws.String("https"),
 		TopicArn: aws.String(topicARN),
 		Endpoint: aws.String(inboundURL),
@@ -1301,16 +1340,16 @@ func wrapSESError(err error, action string) error {
 func (s *SESService) SendEmail(ctx context.Context, request domain.SendEmailProviderRequest) error {
 	// Validate the request
 	if err := request.Validate(); err != nil {
-		return fmt.Errorf("invalid request: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("invalid request: %w", err))
 	}
 
 	if request.Provider.SES == nil {
-		return fmt.Errorf("SES provider is not configured")
+		return refusedAttempt(domain.RefusalTargetAccount, fmt.Errorf("SES provider is not configured"))
 	}
 
 	// Make sure we have credentials
 	if request.Provider.SES.AccessKey == "" || request.Provider.SES.SecretKey == "" {
-		return ErrInvalidAWSCredentials
+		return refusedAttempt(domain.RefusalTargetAccount, ErrInvalidAWSCredentials)
 	}
 
 	// Get the SES v2 client using the factory method for testability. Sending runs on v2
@@ -1320,20 +1359,20 @@ func (s *SESService) SendEmail(ctx context.Context, request domain.SendEmailProv
 	// Format the "From" header with name and email (RFC 2047 encoded for non-ASCII)
 	fromHeader, err := formatFromHeader(request.FromName, request.FromAddress)
 	if err != nil {
-		return fmt.Errorf("failed to encode from header: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to encode from header: %w", err))
 	}
 
 	// Encode the To address (Punycode for international domains)
 	encodedTo, err := encodeEmailAddress(request.To)
 	if err != nil {
-		return fmt.Errorf("failed to encode recipient: %w", err)
+		return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to encode recipient: %w", err))
 	}
 
 	// Build the envelope. Every recipient class must be represented here, including CC:
 	// with raw content SES takes its recipients from this struct, not from the MIME headers.
 	destination, err := buildSESDestination(encodedTo, request.EmailOptions.CC, request.EmailOptions.BCC)
 	if err != nil {
-		return err
+		return refusedAttempt(domain.RefusalTargetContent, err)
 	}
 
 	// Resolve the sending context once, from settings wherever possible. Neither of these
@@ -1379,22 +1418,14 @@ func (s *SESService) SendEmail(ctx context.Context, request domain.SendEmailProv
 	if request.EmailOptions.ReplyTo != "" {
 		encodedReplyTo, err := encodeEmailAddress(request.EmailOptions.ReplyTo)
 		if err != nil {
-			return fmt.Errorf("failed to encode reply-to address: %w", err)
+			return refusedAttempt(domain.RefusalTargetContent, fmt.Errorf("failed to encode reply-to address: %w", err))
 		}
 		input.ReplyToAddresses = []string{encodedReplyTo}
 	}
 
 	applySESSendingContext(input, configSetName, tenantName, request.MessageID)
 
-	// Send the email
-	out, err := sesEmailClient.SendEmail(ctx, input)
-	if err != nil {
-		return wrapSESError(err, "send email")
-	}
-	// SES overwrites the Message-ID; capture the returned one for stop-on-reply matching.
-	captureSESMessageID(request, out.MessageId)
-
-	return nil
+	return deliverSESEmail(ctx, sesEmailClient, input, request, "send email")
 }
 
 // buildSESDestination encodes every recipient class into an SES v2 envelope. CC belongs here as
@@ -1457,22 +1488,31 @@ func captureSESMessageID(request domain.SendEmailProviderRequest, messageID *str
 }
 
 // sendRawEmail sends email using SendRawEmail for attachments or custom headers
+func (s *SESService) sendRawEmail(ctx context.Context, sesClient domain.SESv2Client, request domain.SendEmailProviderRequest, configSetName, tenantName string) error {
+	rawInput, err := buildSESRawInput(request, configSetName, tenantName)
+	if err != nil {
+		return refusedAttempt(domain.RefusalTargetContent, err)
+	}
+	return deliverSESEmail(ctx, sesClient, rawInput, request, "send raw email")
+}
+
+// buildSESRawInput builds an email with attachments or custom headers.
 // Following AWS SES raw MIME message construction as documented at:
 // https://docs.aws.amazon.com/ses/latest/dg/attachments.html
-func (s *SESService) sendRawEmail(ctx context.Context, sesClient domain.SESv2Client, request domain.SendEmailProviderRequest, configSetName, tenantName string) error {
+func buildSESRawInput(request domain.SendEmailProviderRequest, configSetName, tenantName string) (*sesv2.SendEmailInput, error) {
 	var buf bytes.Buffer
 
 	// Encode From header (RFC 2047 for non-ASCII names, Punycode for domains)
 	fromHeader, err := formatFromHeader(request.FromName, request.FromAddress)
 	if err != nil {
-		return fmt.Errorf("failed to encode from header: %w", err)
+		return nil, fmt.Errorf("failed to encode from header: %w", err)
 	}
 	buf.WriteString(fmt.Sprintf("From: %s\r\n", fromHeader))
 
 	// Encode To address
 	encodedTo, err := encodeEmailAddress(request.To)
 	if err != nil {
-		return fmt.Errorf("failed to encode recipient: %w", err)
+		return nil, fmt.Errorf("failed to encode recipient: %w", err)
 	}
 	buf.WriteString(fmt.Sprintf("To: %s\r\n", encodedTo))
 
@@ -1483,7 +1523,7 @@ func (s *SESService) sendRawEmail(ctx context.Context, sesClient domain.SESv2Cli
 			if cc != "" {
 				encodedCC, err := encodeEmailAddress(cc)
 				if err != nil {
-					return fmt.Errorf("failed to encode CC recipient: %w", err)
+					return nil, fmt.Errorf("failed to encode CC recipient: %w", err)
 				}
 				encodedCCs = append(encodedCCs, encodedCC)
 			}
@@ -1497,7 +1537,7 @@ func (s *SESService) sendRawEmail(ctx context.Context, sesClient domain.SESv2Cli
 	if request.EmailOptions.ReplyTo != "" {
 		encodedReplyTo, err := encodeEmailAddress(request.EmailOptions.ReplyTo)
 		if err != nil {
-			return fmt.Errorf("failed to encode reply-to address: %w", err)
+			return nil, fmt.Errorf("failed to encode reply-to address: %w", err)
 		}
 		buf.WriteString(fmt.Sprintf("Reply-To: %s\r\n", encodedReplyTo))
 	}
@@ -1655,34 +1695,34 @@ func (s *SESService) sendRawEmail(ctx context.Context, sesClient domain.SESv2Cli
 		alternativeHeader.Set("Content-Type", fmt.Sprintf("multipart/alternative; boundary=\"%s\"", alternativeBoundary))
 		alternativePart, err := writer.CreatePart(alternativeHeader)
 		if err != nil {
-			return fmt.Errorf("failed to create alternative part: %w", err)
+			return nil, fmt.Errorf("failed to create alternative part: %w", err)
 		}
 		alternative := multipart.NewWriter(alternativePart)
 		if err := alternative.SetBoundary(alternativeBoundary); err != nil {
-			return fmt.Errorf("failed to set alternative boundary: %w", err)
+			return nil, fmt.Errorf("failed to set alternative boundary: %w", err)
 		}
 		if err := writeTextualPart(alternative, "text/plain", request.TextContent, "text"); err != nil {
-			return err
+			return nil, err
 		}
 		if err := writeHTMLOrRelated(alternative); err != nil {
-			return err
+			return nil, err
 		}
 		if err := alternative.Close(); err != nil {
-			return fmt.Errorf("failed to close alternative writer: %w", err)
+			return nil, fmt.Errorf("failed to close alternative writer: %w", err)
 		}
 	} else if err := writeHTMLOrRelated(writer); err != nil {
-		return err
+		return nil, err
 	}
 
 	// Regular (non-inline) attachments at the top level
 	for i, att := range regularAtts {
 		if err := writeAttachmentPart(writer, att, false); err != nil {
-			return fmt.Errorf("attachment %d: %w", i, err)
+			return nil, fmt.Errorf("attachment %d: %w", i, err)
 		}
 	}
 
 	if err := writer.Close(); err != nil {
-		return fmt.Errorf("failed to close multipart writer: %w", err)
+		return nil, fmt.Errorf("failed to close multipart writer: %w", err)
 	}
 
 	// Build the envelope explicitly. BCC stays out of the MIME headers for privacy but must be
@@ -1691,7 +1731,7 @@ func (s *SESService) sendRawEmail(ctx context.Context, sesClient domain.SESv2Cli
 	// with both CC and BCC never reached its CC recipients.
 	destination, err := buildSESDestination(encodedTo, request.EmailOptions.CC, request.EmailOptions.BCC)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	rawInput := &sesv2.SendEmailInput{
@@ -1705,15 +1745,7 @@ func (s *SESService) sendRawEmail(ctx context.Context, sesClient domain.SESv2Cli
 	// header in the raw MIME, exactly as the v1 SendRawEmail path behaved.
 	applySESSendingContext(rawInput, configSetName, tenantName, request.MessageID)
 
-	// Send the raw email
-	out, err := sesClient.SendEmail(ctx, rawInput)
-	if err != nil {
-		return wrapSESError(err, "send raw email")
-	}
-	// SES overwrites the Message-ID; capture the returned one for stop-on-reply matching.
-	captureSESMessageID(request, out.MessageId)
-
-	return nil
+	return rawInput, nil
 }
 
 // sesTextBody is the plain-text body of a simple SES send, or nil when there is none.
@@ -1725,4 +1757,98 @@ func sesTextBody(text string) *sesv2types.Content {
 		Charset: awsv2.String("UTF-8"),
 		Data:    awsv2.String(text),
 	}
+}
+
+// deliverSESEmail makes the call that gives an email to SES. The SDK tries again by itself,
+// unless the caller wants the exact outcome: an email can be taken by a call that fails.
+func deliverSESEmail(ctx context.Context, client domain.SESv2Client, input *sesv2.SendEmailInput, request domain.SendEmailProviderRequest, action string) error {
+	var options []func(*sesv2.Options)
+	if request.ExactOutcome {
+		options = append(options, func(o *sesv2.Options) { o.RetryMaxAttempts = 1 })
+	}
+	ctx, sent := traceDeparture(ctx)
+	out, err := client.SendEmail(ctx, input, options...)
+	if err != nil {
+		return sesFailure(err, sent, request, wrapSESError(err, action))
+	}
+	if request.ExactOutcome && awsv2.ToString(out.MessageId) == "" {
+		return unansweredAttempt(fmt.Errorf("failed to %s: SES answered without a message ID", action))
+	}
+	// SES overwrites the Message-ID; capture the returned one for stop-on-reply matching.
+	captureSESMessageID(request, out.MessageId)
+
+	return nil
+}
+
+// sesFailure types the error of a call to SES. wrapped is the error to return.
+func sesFailure(err error, sent *departure, request domain.SendEmailProviderRequest, wrapped error) error {
+	var answer httpAnswer
+	var respErr *smithyhttp.ResponseError
+	if errors.As(err, &respErr) && respErr.Response != nil && respErr.Response.Response != nil {
+		// The SDK read the body: what it says is in err.
+		answer = httpAnswer{status: respErr.HTTPStatusCode(), header: respErr.Response.Header}
+	}
+	var apiErr smithy.APIError
+	if !errors.As(err, &apiErr) {
+		if answer.status < 400 {
+			// No answer, or an acceptance that cannot be read.
+			return sent.failure(wrapped)
+		}
+		answer.readErr = err
+		return answer.result(true, answer.byStatus(), wrapped)
+	}
+	attempt := readSESError(answer, apiErr, request)
+	if milliseconds, parseErr := strconv.ParseInt(answer.header.Get("X-Amz-Retry-After"), 10, 64); parseErr == nil {
+		attempt.RetryAfter = delayOf(milliseconds, time.Millisecond)
+	}
+	return answer.result(true, attempt, wrapped)
+}
+
+// readSESError reads what SES says of an email. The code of the error decides: SES answers
+// status 400 to an account it suspended as well as to an invalid email.
+func readSESError(answer httpAnswer, apiErr smithy.APIError, request domain.SendEmailProviderRequest) domain.SendAttemptError {
+	if answer.lost() {
+		return answer.byStatus()
+	}
+	text := apiErr.ErrorMessage()
+	lower := strings.ToLower(text)
+	switch strings.TrimSuffix(apiErr.ErrorCode(), "Exception") {
+	case "Throttling", "TooManyRequests":
+		if strings.Contains(lower, "daily message quota exceeded") {
+			return refusal(domain.RefusalTargetDailyQuota)
+		}
+		return refusal(domain.RefusalTargetRate)
+	case "MessageRejected":
+		if !strings.Contains(lower, "not verified") {
+			return refusal(domain.RefusalTargetContent)
+		}
+		// While an account is in the sandbox, its recipients have to be verified too.
+		if namesAddress(text, request.FromAddress) || namesDomain(text, request.FromAddress) {
+			return refusal(domain.RefusalTargetAccount)
+		}
+		return recipientRefusal(namedRecipient(request, text))
+	case "AccountSuspended", "SendingPaused", "MailFromDomainNotVerified", "NotFound",
+		"AccessDenied", "ExpiredToken", "IncompleteSignature", "InvalidSignature", "SignatureDoesNotMatch",
+		"UnrecognizedClient", "InvalidClientTokenId", "MissingAuthenticationToken", "OptInRequired", "NotAuthorized":
+		// NotFound is the configuration set, or the tenant, of the integration.
+		return refusal(domain.RefusalTargetAccount)
+	case "BadRequest", "Validation", "ValidationError", "MalformedHttpRequest", "RequestEntityTooLarge":
+		return refusal(domain.RefusalTargetContent)
+	case "RequestAborted", "RequestTimeout", "InternalFailure", "InternalServiceError", "ServiceUnavailable":
+		return domain.SendAttemptError{Phase: domain.AttemptPhaseNoAnswer}
+	case "LimitExceeded":
+		return refusal(domain.RefusalTargetUnknown)
+	}
+	attempt := answer.byStatus()
+	if attempt.Target == domain.RefusalTargetContent {
+		// A code we do not know says nothing about the email.
+		attempt.Target = domain.RefusalTargetUnknown
+	}
+	return attempt
+}
+
+// namesDomain reports whether a text holds the domain of an address on its own.
+func namesDomain(text, address string) bool {
+	_, domainPart, found := strings.Cut(asciiEmailDomain(address), "@")
+	return found && holdsName(text, domainPart)
 }

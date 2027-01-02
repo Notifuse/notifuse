@@ -23,14 +23,11 @@
 //     SoftCount. Other `Transient/*` and `Undetermined` → SoftCount.
 //   - Mailgun    — `hardbounce`/`permanent` → Hard. `softbounce`/`temporary` →
 //     SoftCount.
-//   - Mailjet    — `hardbounce` → Hard. `softbounce` → SoftCount.
 //   - Postmark   — `HardBounce`, `BadEmailAddress`, or any value containing "hard" →
 //     Hard. Reports that say nothing of the address (`AutoResponder`,
 //     `AddressChange`, `SpamNotification`, `DMARCPolicy`, … and the message-level
 //     `MessageContent`/`RuleBlocked`) → SoftIgnore. `Blocked` (an ISP block),
 //     `SoftBounce`, `Transient`, `DnsError` and other values → SoftCount.
-//   - SparkPost  — bounce class codes 10/30/90 → Hard. 1/20-25/40/50-54/60/70/
-//     80/100 → SoftCount.
 //   - SendGrid   — `bounce` or category "invalid address" → Hard.
 //     `blocked`/`dropped` and the documented temporary categories → SoftCount.
 //   - SMTP       — `hardbounce` in type or category → Hard, otherwise SoftCount.
@@ -131,14 +128,6 @@ func ClassifyBounce(in BounceInput) BounceClassification {
 			return BounceClassificationSoftCount
 		}
 
-	case EmailProviderKindMailjet:
-		if bounceType == "hardbounce" {
-			return BounceClassificationHard
-		}
-		if bounceType == "softbounce" {
-			return BounceClassificationSoftCount
-		}
-
 	case EmailProviderKindPostmark:
 		// Reports that say nothing of whether the address can be reached: replies,
 		// notices, and rejections of the message or of the sender. countConsecutiveSoftBouncesSQL
@@ -153,23 +142,13 @@ func ClassifyBounce(in BounceInput) BounceClassification {
 			return BounceClassificationHard
 		case "blocked":
 			// An ISP blocking the email for its content or the sender's reputation: counted,
-			// as SendGrid's and Mailjet's blocks are, so that repeated blocks still escalate
+			// as SendGrid's blocks are, so that repeated blocks still escalate
 			return BounceClassificationSoftCount
 		}
 		if strings.Contains(bounceType, "hard") || strings.Contains(subtype, "hard") {
 			return BounceClassificationHard
 		}
 		if strings.Contains(bounceType, "soft") || strings.Contains(subtype, "soft") {
-			return BounceClassificationSoftCount
-		}
-
-	case EmailProviderKindSparkPost:
-		switch subtype {
-		case "10", "30", "90":
-			return BounceClassificationHard
-		case "1", "20", "21", "22", "23", "24", "25",
-			"40", "50", "51", "52", "53", "54",
-			"60", "70", "80", "100":
 			return BounceClassificationSoftCount
 		}
 

@@ -128,25 +128,28 @@ func TestErasureRequestIsClosedByALaterRun(t *testing.T) {
 		assert.Equal(t, 1, f.hashes(t, email))
 	})
 
-	// The hashes at the address may no longer be those of the contact named.
+	// The refusals at the address may no longer be those of the contact named.
 	t.Run("a deleted contact named by its id does not make the opt-outs of a later holder forgotten", func(t *testing.T) {
 		id, email := f.newContact(t, "earlier-holder")
 		remove(t, map[string]interface{}{"contact_id": id, "forget_opt_outs": true})
 		laterID, _ := f.newContactAt(t, email)
-		f.subscribe(t, laterID, "complained")
+		f.subscribe(t, laterID, "unsubscribed")
+		f.leaveComplaint(t, email)
 		remove(t, map[string]interface{}{"contact_id": laterID})
 		require.Equal(t, 1, f.hashes(t, email))
 
 		code, raw := f.delete(t, map[string]interface{}{"contact_id": id, "forget_opt_outs": true})
 		assert.Equal(t, http.StatusNotFound, code, raw)
 		require.Equal(t, 1, f.hashes(t, email))
+		assert.Equal(t, 1, f.activeComplaints(t, email))
 		thirdID, _ := f.newContactAt(t, email)
-		assert.Equal(t, "complained", f.listStatus(t, thirdID))
+		assert.Equal(t, "unsubscribed", f.listStatus(t, thirdID))
 
 		// Whoever names the address asks for all of them.
 		remove(t, map[string]interface{}{"contact_id": thirdID})
 		remove(t, map[string]interface{}{"email": email, "forget_opt_outs": true})
 		assert.Zero(t, f.hashes(t, email))
+		assert.Zero(t, f.activeComplaints(t, email))
 	})
 
 	// More requests than one page of the queue, all enqueued at the same instant: the cursor

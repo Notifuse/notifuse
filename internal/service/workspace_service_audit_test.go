@@ -35,7 +35,7 @@ func newWorkspaceAuditFixture(t *testing.T) *workspaceAuditFixture {
 	mockLogger.EXPECT().Info(gomock.Any()).AnyTimes()
 
 	f := &workspaceAuditFixture{
-		repo:     mocks.NewMockWorkspaceRepository(ctrl),
+		repo:     newWorkspaceRepo(ctrl),
 		userRepo: mocks.NewMockUserRepository(ctrl),
 		auth:     mocks.NewMockAuthService(ctrl),
 	}

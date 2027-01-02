@@ -24,27 +24,12 @@ type HTTPClient interface {
 type EmailProviderKind string
 
 const (
-	EmailProviderKindSMTP      EmailProviderKind = "smtp"
-	EmailProviderKindSES       EmailProviderKind = "ses"
-	EmailProviderKindSparkPost EmailProviderKind = "sparkpost"
-	EmailProviderKindPostmark  EmailProviderKind = "postmark"
-	EmailProviderKindMailgun   EmailProviderKind = "mailgun"
-	EmailProviderKindMailjet   EmailProviderKind = "mailjet"
-	EmailProviderKindSendGrid  EmailProviderKind = "sendgrid"
+	EmailProviderKindSMTP     EmailProviderKind = "smtp"
+	EmailProviderKindSES      EmailProviderKind = "ses"
+	EmailProviderKindPostmark EmailProviderKind = "postmark"
+	EmailProviderKindMailgun  EmailProviderKind = "mailgun"
+	EmailProviderKindSendGrid EmailProviderKind = "sendgrid"
 )
-
-// transactionalOnlyProviderKinds lists provider kinds that may only be used for
-// transactional emails (notifications, password resets, etc.) and cannot be
-// assigned as a marketing provider for broadcasts or campaigns.
-var transactionalOnlyProviderKinds = map[EmailProviderKind]bool{
-	EmailProviderKindMailjet: true,
-}
-
-// IsTransactionalOnly reports whether the provider kind is restricted to
-// transactional emails and cannot be used as a marketing email provider.
-func (k EmailProviderKind) IsTransactionalOnly() bool {
-	return transactionalOnlyProviderKinds[k]
-}
 
 // EmailSender represents an email sender with name and email address
 type EmailSender struct {
@@ -69,10 +54,8 @@ type EmailProvider struct {
 	Kind               EmailProviderKind  `json:"kind"`
 	SES                *AmazonSESSettings `json:"ses,omitempty"`
 	SMTP               *SMTPSettings      `json:"smtp,omitempty"`
-	SparkPost          *SparkPostSettings `json:"sparkpost,omitempty"`
 	Postmark           *PostmarkSettings  `json:"postmark,omitempty"`
 	Mailgun            *MailgunSettings   `json:"mailgun,omitempty"`
-	Mailjet            *MailjetSettings   `json:"mailjet,omitempty"`
 	SendGrid           *SendGridSettings  `json:"sendgrid,omitempty"`
 	Senders            []EmailSender      `json:"senders"`
 	RateLimitPerMinute int                `json:"rate_limit_per_minute"`
@@ -124,11 +107,6 @@ func (e *EmailProvider) Validate(passphrase string) error {
 			return fmt.Errorf("SES settings required when email provider kind is ses")
 		}
 		return e.SES.Validate(passphrase)
-	case EmailProviderKindSparkPost:
-		if e.SparkPost == nil {
-			return fmt.Errorf("SparkPost settings required when email provider kind is sparkpost")
-		}
-		return e.SparkPost.Validate(passphrase)
 	case EmailProviderKindPostmark:
 		if e.Postmark == nil {
 			return fmt.Errorf("postmark settings required when email provider kind is postmark")
@@ -139,11 +117,6 @@ func (e *EmailProvider) Validate(passphrase string) error {
 			return fmt.Errorf("mailgun settings required when email provider kind is mailgun")
 		}
 		return e.Mailgun.Validate(passphrase)
-	case EmailProviderKindMailjet:
-		if e.Mailjet == nil {
-			return fmt.Errorf("mailjet settings required when email provider kind is mailjet")
-		}
-		return e.Mailjet.Validate(passphrase)
 	case EmailProviderKindSendGrid:
 		if e.SendGrid == nil {
 			return fmt.Errorf("sendgrid settings required when email provider kind is sendgrid")
@@ -240,13 +213,6 @@ func (e *EmailProvider) EncryptSecretKeys(passphrase string) error {
 		}
 	}
 
-	if e.Kind == EmailProviderKindSparkPost && e.SparkPost != nil && e.SparkPost.APIKey != "" {
-		if err := e.SparkPost.EncryptAPIKey(passphrase); err != nil {
-			return err
-		}
-		e.SparkPost.APIKey = ""
-	}
-
 	if e.Kind == EmailProviderKindPostmark && e.Postmark != nil && e.Postmark.ServerToken != "" {
 		if err := e.Postmark.EncryptServerToken(passphrase); err != nil {
 			return err
@@ -259,22 +225,6 @@ func (e *EmailProvider) EncryptSecretKeys(passphrase string) error {
 			return err
 		}
 		e.Mailgun.APIKey = ""
-	}
-
-	if e.Kind == EmailProviderKindMailjet && e.Mailjet != nil {
-		if e.Mailjet.APIKey != "" {
-			if err := e.Mailjet.EncryptAPIKey(passphrase); err != nil {
-				return err
-			}
-			e.Mailjet.APIKey = ""
-		}
-
-		if e.Mailjet.SecretKey != "" {
-			if err := e.Mailjet.EncryptSecretKey(passphrase); err != nil {
-				return err
-			}
-			e.Mailjet.SecretKey = ""
-		}
 	}
 
 	if e.Kind == EmailProviderKindSendGrid && e.SendGrid != nil && e.SendGrid.APIKey != "" {
@@ -318,12 +268,6 @@ func (e *EmailProvider) DecryptSecretKeys(passphrase string) error {
 		}
 	}
 
-	if e.Kind == EmailProviderKindSparkPost && e.SparkPost != nil && e.SparkPost.EncryptedAPIKey != "" {
-		if err := e.SparkPost.DecryptAPIKey(passphrase); err != nil {
-			return err
-		}
-	}
-
 	if e.Kind == EmailProviderKindPostmark && e.Postmark != nil && e.Postmark.EncryptedServerToken != "" {
 		if err := e.Postmark.DecryptServerToken(passphrase); err != nil {
 			return err
@@ -333,20 +277,6 @@ func (e *EmailProvider) DecryptSecretKeys(passphrase string) error {
 	if e.Kind == EmailProviderKindMailgun && e.Mailgun != nil && e.Mailgun.EncryptedAPIKey != "" {
 		if err := e.Mailgun.DecryptAPIKey(passphrase); err != nil {
 			return err
-		}
-	}
-
-	if e.Kind == EmailProviderKindMailjet && e.Mailjet != nil {
-		if e.Mailjet.EncryptedAPIKey != "" {
-			if err := e.Mailjet.DecryptAPIKey(passphrase); err != nil {
-				return err
-			}
-		}
-
-		if e.Mailjet.EncryptedSecretKey != "" {
-			if err := e.Mailjet.DecryptSecretKey(passphrase); err != nil {
-				return err
-			}
 		}
 	}
 
@@ -425,6 +355,20 @@ type SendEmailProviderRequest struct {
 	// chain. nil for providers/callers that don't need it.
 	CapturedMessageID *string
 
+	// SMTPMessageID, when set, is the Message-ID header the SMTP and Mailgun transports write, without its
+	// angle brackets, instead of one of its own. The other providers choose theirs.
+	SMTPMessageID string `json:"-"`
+
+	// EnvelopeRecipients, when set, are the only addresses the SMTP transport delivers to: To
+	// and the copies then only fill the headers. To can be empty with them, when the main
+	// recipient cannot be written to and only copies are left.
+	EnvelopeRecipients []string `json:"-"`
+
+	// ExactOutcome asks for one call to the provider and for an error that tells whether it
+	// took the email (SendAttemptError). Without it, a transport may retry on its own, and an
+	// answer that cannot be read counts as an acceptance.
+	ExactOutcome bool `json:"-"`
+
 	// DKIMSnapshot, when non-nil, holds the workspace's DKIM keys as already read by the
 	// caller for this send or batch. A non-nil empty slice means "read, no key": no
 	// lookup is made. nil means EmailService reads them (through its cache).
@@ -451,7 +395,7 @@ func (r *SendEmailProviderRequest) Validate() error {
 	if r.FromName == "" {
 		return fmt.Errorf("from name is required")
 	}
-	if r.To == "" {
+	if r.To == "" && len(r.EnvelopeRecipients) == 0 {
 		return fmt.Errorf("to address is required")
 	}
 	if r.Subject == "" {
@@ -514,7 +458,6 @@ func (r *SendEmailRequest) Validate() error {
 type EmailServiceInterface interface {
 	TestEmailProvider(ctx context.Context, workspaceID string, integrationID string, provider EmailProvider, to string) error
 	SendEmail(ctx context.Context, request SendEmailProviderRequest, isMarketing bool) error
-	SendEmailForTemplate(ctx context.Context, request SendEmailRequest) error
 	VisitLink(ctx context.Context, messageID string, workspaceID string, clickedURL string, ownHosts []string, verified bool) error
 	OpenEmail(ctx context.Context, messageID string, workspaceID string) error
 }

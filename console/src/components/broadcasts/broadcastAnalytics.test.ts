@@ -23,6 +23,7 @@ describe('pageStatsQuery (L2)', () => {
       measures: [
         'count_sent',
         'count_failed',
+        'count_expired',
         'count_opened',
         'count_opens_tracked',
         'count_clicked',
@@ -38,12 +39,12 @@ describe('pageStatsQuery (L2)', () => {
 
   it('reads rows into numbers by broadcast', () => {
     const map = statsByBroadcast([
-      { broadcast_id: 'b1', count_sent: '100', count_failed: 2, count_opened: 40, count_opens_tracked: 80 },
+      { broadcast_id: 'b1', count_sent: '100', count_failed: 2, count_expired: '3', count_opened: 40, count_opens_tracked: 80 },
       { broadcast_id: null, count_sent: 5 }
     ])
     expect(map.get('b1')).toEqual({
       sent: 100,
-      failed: 2,
+      failed: 5,
       opened: 40,
       opensTracked: 80,
       clicked: 0,

@@ -10,7 +10,10 @@ const stats = (over: Partial<MessageHistoryStatusSum> = {}): MessageHistoryStatu
     total_delivered: 40,
     total_opened: 10,
     total_clicked: 4,
-    total_failed: 23,
+    total_failed: 20,
+    total_expired: 1,
+    total_skipped: 2,
+    total_cancelled: 0,
     total_bounced: 2,
     total_complained: 0,
     total_unsubscribed: 1,
@@ -28,6 +31,11 @@ describe('BroadcastFunnel', () => {
     expect(cell('Opened')).toHaveTextContent('22.2%')
   })
 
+  it('counts the recipients without any email in Not sent', () => {
+    render(<BroadcastFunnel stats={stats()} neverWrittenTo={12} smtp={false} untracked={false} onSelect={vi.fn()} />)
+    expect(screen.getByText('Not sent').closest('button')).toHaveTextContent('35')
+  })
+
   it('selects the step of each cell and incident', () => {
     const onSelect = vi.fn()
     render(<BroadcastFunnel stats={stats()} smtp={false} untracked={false} onSelect={onSelect} />)
@@ -38,7 +46,7 @@ describe('BroadcastFunnel', () => {
     fireEvent.click(screen.getByText('Bounces'))
     fireEvent.click(screen.getByText('Complaints'))
     fireEvent.click(screen.getByText('Unsubscribed'))
-    fireEvent.click(screen.getByText('Failed'))
+    fireEvent.click(screen.getByText('Not sent'))
     expect(onSelect.mock.calls.map(([step]) => step)).toEqual([
       'sent',
       'delivered',
@@ -47,7 +55,7 @@ describe('BroadcastFunnel', () => {
       'bounced',
       'complained',
       'unsubscribed',
-      'failed'
+      'notSent'
     ])
   })
 
@@ -64,11 +72,11 @@ describe('BroadcastFunnel', () => {
     expect(screen.getByText('Bounces').closest('button')).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('counts the failed share over sent plus failed', () => {
+  it('counts every email that did not leave, over those sent and not sent', () => {
     render(<BroadcastFunnel stats={stats()} smtp={false} untracked={false} onSelect={vi.fn()} />)
     // 23 / (45 + 23)
-    expect(screen.getByText('Failed').closest('button')).toHaveTextContent('23 · 33.8%')
-    expect(screen.getByText('Failed').closest('button')!.querySelector('.text-danger-fg')).not.toBeNull()
+    expect(screen.getByText('Not sent').closest('button')).toHaveTextContent('23 · 33.8%')
+    expect(screen.getByText('Not sent').closest('button')!.querySelector('.text-danger-fg')).not.toBeNull()
   })
 
   it('computes rates over the tracked emails, with the hint', async () => {

@@ -38,6 +38,22 @@ Forbidden:
           value:
             error: You do not have access to this workspace
 
+SendingBusy:
+  description: |
+    Too many emails are waiting, or the workspace is being upgraded. Nothing was stored: send the same
+    request again after the number of seconds in `Retry-After`. With an `external_id`, a second call
+    never sends the email twice.
+  headers:
+    Retry-After:
+      description: Seconds to wait
+      schema:
+        type: integer
+      example: 10
+  content:
+    application/json:
+      schema:
+        $ref: './schemas/common.yaml#/ErrorResponse'
+
 ServerError:
   description: Internal server error
   content:

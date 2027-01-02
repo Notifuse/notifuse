@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -82,13 +83,13 @@ func TestDemoService_CreateDemoWorkspace_CreateRefused(t *testing.T) {
 	assert.ErrorIs(t, err, sentinel)
 }
 
-func TestDemoService_CreateDemoSMTPIntegration_AuthFailure(t *testing.T) {
+func TestDemoService_CreateDemoSMTPIntegrations_AuthFailure(t *testing.T) {
 	svc, _, _, authService := demoGraph(t)
 	sentinel := errors.New("session expired")
 	authService.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws-1").
 		Return(context.Background(), nil, nil, sentinel).Times(1)
 
-	err := svc.createDemoSMTPIntegration(context.Background(), "ws-1")
+	err := svc.createDemoSMTPIntegrations(context.Background(), "ws-1")
 	require.ErrorContains(t, err, "failed to create SMTP integration:")
 	require.ErrorContains(t, err, "failed to authenticate user:")
 	assert.ErrorIs(t, err, sentinel)
@@ -120,4 +121,74 @@ func TestDemoService_CreateDemoWorkspace_AlreadyExists(t *testing.T) {
 	err := svc.createDemoWorkspace(context.Background())
 	require.ErrorContains(t, err, "failed to create demo workspace:")
 	require.ErrorContains(t, err, "workspace already exists")
+}
+
+func TestDemoService_CreateDemoSMTPIntegrations(t *testing.T) {
+	create := func(t *testing.T, entitlements domain.EntitlementProvider, usage func(sqlmock.Sqlmock)) (*domain.Workspace, error) {
+		ctx := context.Background()
+		f := newBotProtectionFixture(t)
+		f.auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), botProtectionWorkspaceID).
+			Return(ctx, &domain.User{ID: "o"}, &domain.UserWorkspace{UserID: "o", WorkspaceID: botProtectionWorkspaceID, Role: "owner"}, nil).AnyTimes()
+		f.service.entitlements = entitlements
+		stored := &domain.Workspace{
+			ID: botProtectionWorkspaceID, Name: "Demo",
+			Settings: domain.WorkspaceSettings{Timezone: "UTC", DefaultLanguage: "en", Languages: []string{"en"}},
+		}
+		f.repo.EXPECT().GetByID(gomock.Any(), botProtectionWorkspaceID).DoAndReturn(func(context.Context, string) (*domain.Workspace, error) {
+			read := *stored
+			read.Settings.SecretKey = "0123456789abcdef"
+			read.Integrations = append(domain.Integrations{}, stored.Integrations...)
+			return &read, nil
+		}).AnyTimes()
+		f.repo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, workspace *domain.Workspace) error {
+			stored = workspace
+			return nil
+		}).AnyTimes()
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = db.Close() })
+		usage(mock)
+		f.repo.EXPECT().GetConnection(gomock.Any(), botProtectionWorkspaceID).Return(db, nil).AnyTimes()
+
+		svc := &DemoService{logger: logger.NewLoggerWithLevel("disabled"), workspaceService: f.service, workspaceRepo: f.repo}
+		err = svc.createDemoSMTPIntegrations(ctx, botProtectionWorkspaceID)
+		require.NoError(t, mock.ExpectationsWereMet())
+		return stored, err
+	}
+
+	t.Run("with the licence, a capped integration and its backup send both kinds of email", func(t *testing.T) {
+		workspace, err := create(t, nil, func(mock sqlmock.Sqlmock) {
+			mock.ExpectExec("INSERT INTO integration_cap_buckets").WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), demoMainCap24h).
+				WillReturnResult(sqlmock.NewResult(0, 1))
+		})
+		require.NoError(t, err)
+		for _, role := range domain.SendRoles {
+			chain := workspace.SendChain(role)
+			require.Len(t, chain, 2, role)
+			assert.Equal(t, demoMainIntegrationName, chain[0].Name)
+			assert.Equal(t, domain.IntegrationSending{Cap24h: demoMainCap24h, CapMonth: demoMainCapMonth}, chain[0].SendingSettings())
+			assert.Equal(t, demoBackupIntegrationName, chain[1].Name)
+			assert.Equal(t, domain.IntegrationSending{Cap24h: demoBackupCap24h, CapMonth: demoBackupCapMonth}, chain[1].SendingSettings())
+		}
+	})
+
+	t.Run("without it, one integration sends them, without a cap", func(t *testing.T) {
+		workspace, err := create(t, &switchableEntitlements{grant: domain.CommunityEntitlements()}, func(sqlmock.Sqlmock) {})
+		require.NoError(t, err)
+		require.Len(t, workspace.Integrations, 1)
+		for _, role := range domain.SendRoles {
+			chain := workspace.SendChain(role)
+			require.Len(t, chain, 1, role)
+			assert.Equal(t, demoMainIntegrationName, chain[0].Name)
+			assert.Equal(t, domain.IntegrationSending{}, chain[0].SendingSettings())
+		}
+	})
+
+	t.Run("a usage that cannot be written is reported", func(t *testing.T) {
+		sentinel := errors.New("disk full")
+		_, err := create(t, nil, func(mock sqlmock.Sqlmock) {
+			mock.ExpectExec("INSERT INTO integration_cap_buckets").WillReturnError(sentinel)
+		})
+		assert.ErrorIs(t, err, sentinel)
+	})
 }

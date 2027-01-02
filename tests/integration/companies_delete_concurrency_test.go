@@ -30,6 +30,9 @@ import (
 // ---------------------------------------------------------------------------------------
 // Lock observation helpers.
 
+// purgeLocksContacts is the statement by which the retention purge locks the contacts it deletes.
+const purgeLocksContacts = "SELECT 1 FROM contacts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE"
+
 // waitForLockWaiter waits until a backend of this database whose query contains fragment
 // waits on a lock, and returns its pid.
 func waitForLockWaiter(t *testing.T, db *sql.DB, fragment string) int {
@@ -234,7 +237,7 @@ func newCompanyDeleteRaceSuite(t *testing.T) func(t *testing.T) companyDeleteRac
 	wsRepo := suite.ServerManager.GetApp().GetWorkspaceRepository()
 	bg := repository.NewCompanyBackgroundRepository(wsRepo)
 	links := repository.NewContactCompanyRepository(wsRepo)
-	retention := repository.NewDataRetentionRepository(wsRepo)
+	retention := repository.NewDataRetentionRepository(wsRepo, repository.NewSendingRepository(wsRepo))
 	return func(t *testing.T) companyDeleteRaceFixture {
 		return companyDeleteRaceFixture{companyRepoFixture: fixture(t), bg: bg, linkRepo: links, retention: retention}
 	}
@@ -439,7 +442,7 @@ func TestLinkDuringCompanyDeleteMarkIsRefused(t *testing.T) {
 func TestLinkBatchDuringRetentionPurgeKeepsNoDeadlock(t *testing.T) {
 	suite := newCompanyAPISuite(t)
 	h := newCompanyAPIHarness(t, suite)
-	retention := repository.NewDataRetentionRepository(suite.ServerManager.GetApp().GetWorkspaceRepository())
+	retention := repository.NewDataRetentionRepository(suite.ServerManager.GetApp().GetWorkspaceRepository(), repository.NewSendingRepository(suite.ServerManager.GetApp().GetWorkspaceRepository()))
 	const low, high = "10000000-0000-4000-8000-000000000000", "20000000-0000-4000-8000-000000000000"
 	h.exec(`INSERT INTO companies (id, name) VALUES ('z', 'Z')`)
 	h.exec(`INSERT INTO contacts (id, email) VALUES ($1::uuid, 'low@example.test'), ($2::uuid, 'high@example.test')`, low, high)
@@ -489,7 +492,7 @@ func TestLinkBatchDuringRetentionPurgeKeepsNoDeadlock(t *testing.T) {
 		deleted, _, err = retention.DeleteExpiredContacts(context.Background(), h.ws, uuid.NewString(), domain.ExpiredContactsQuery{EngagedBefore: time.Now()}, []string{low, high})
 		purged <- err
 	}()
-	purgePID := waitForLockWaiter(t, h.db, "FOR UPDATE OF c")
+	purgePID := waitForLockWaiter(t, h.db, purgeLocksContacts)
 	require.NotEmpty(t, blockingPIDs(t, h.db, purgePID), "the purge waits for the link write's contact")
 	close(release)
 
@@ -560,10 +563,10 @@ func TestCompanyDeleteBatchDuringRetentionPurgeKeepsNoDeadlock(t *testing.T) {
 
 		purged := make(chan error, 1)
 		go func() { _, err := f.purge(low, high); purged <- err }()
-		purgePID := waitForLockWaiter(t, f.db, "FOR UPDATE OF c")
+		purgePID := waitForLockWaiter(t, f.db, purgeLocksContacts)
 		attempts, errs := make(chan domain.CompanyDeletionAttempt, 1), make(chan error, 1)
 		go attempt(f, attempts, errs)
-		batchPID := waitForLockWaiter(t, f.db, "FROM contacts WHERE id = ANY($1::uuid[]) ORDER BY")
+		batchPID := waitForLockWaiter(t, f.db, "FROM contacts WHERE id = ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE")
 		assert.Contains(t, blockingPIDs(t, f.db, batchPID), purgePID, "the batch waits for the purge's lock on the first contact")
 		require.NoError(t, holder.Rollback())
 
@@ -588,7 +591,7 @@ func TestCompanyDeleteBatchDuringRetentionPurgeKeepsNoDeadlock(t *testing.T) {
 
 		purged := make(chan error, 1)
 		go func() { _, err := f.purge(low, high); purged <- err }()
-		waitForLockWaiter(t, f.db, "FOR UPDATE OF c")
+		waitForLockWaiter(t, f.db, purgeLocksContacts)
 		attempts, errs := make(chan domain.CompanyDeletionAttempt, 1), make(chan error, 1)
 		go attempt(f, attempts, errs)
 		var got domain.CompanyDeletionAttempt
@@ -687,7 +690,7 @@ func TestLinkUpdateThenInsertDuringCompanyDeleteKeepsNoDeadlock(t *testing.T) {
 				defer cancel()
 				batch, batchErr = f.bg.RunCompanyDeletionAttempt(ctx, f.ws, nil, nil, 20*time.Second)
 			}()
-			batchPID := waitForLockWaiter(t, f.db, "FROM contacts WHERE id = ANY($1::uuid[]) ORDER BY")
+			batchPID := waitForLockWaiter(t, f.db, "FROM contacts WHERE id = ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE")
 			assert.NotEmpty(t, blockingPIDs(t, f.db, batchPID))
 		})
 		t.Cleanup(func() { repository.SetContactLinksBeforeCommitHook(nil) })

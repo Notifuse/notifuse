@@ -1011,32 +1011,19 @@ type WebIdentity struct {
 // re-exporting it here keeps one definition for both sides.
 const WebIdentifyQueryParam = notifuse_mjml.WebIdentifyQueryParam
 
-// WebIdentifyTokenTTL is how long a minted nf_id stays usable, counted from the
-// mint — which is not, on every path, the moment the mail is delivered.
+// WebIdentifyTokenTTL is how long a minted nf_id stays usable, counted from the mint.
 //
 // The length is deliberately much shorter than what the encryption itself would
 // allow: a forwarded email hands a third party a bearer identity for the
 // original recipient, so the window is sized to the realistic click window of a
 // campaign rather than to the credential's natural lifetime.
 //
-// Where the clock starts is worth stating because not every send path mints at
-// delivery. The transactional send and the broadcast direct sender compile the
-// message and hand it to the provider in one go, so for them the two moments
-// coincide. The queue paths — a queued broadcast's buildQueueEntry, the
-// automation email executor — bake the token into the HTML they store in
-// email_queue, so the window opens when that row is written. An entry that then
-// waits spends part of its window before the recipient ever sees the mail: a
-// paused broadcast keeps status 'paused' until it is resumed or deleted, a large
-// queue drains behind the provider's rate limit, a failing entry retries. One
-// that waits longer than this TTL is delivered with an nf_id that is already
-// dead.
+// An email is compiled when it is about to leave, again at each attempt, so the clock starts at
+// its delivery however long it waited. The one exception is an automation email that waited during
+// the upgrade from a version before 47: it leaves as that version compiled it, its token with it.
 //
-// What that costs, when it happens, is invisible from every side: the click
-// resolves to nothing, the beat still returns 200 and the visit is recorded
-// anonymously, and the SDK goes on re-sending the stored token on later beats
-// because an opaque token gives it no expiry to inspect. Nothing logs it.
-// Starting the clock at delivery instead would mean rewriting the links in the
-// worker, which is a larger change than a constant.
+// A click on a dead token costs the identity alone, and nothing reports it: the beat still returns
+// 200 and the visit is recorded anonymously.
 const WebIdentifyTokenTTL = 7 * 24 * time.Hour
 
 // BuildWebIdentifyToken mints the opaque nf_id parameter for a tracked link.

@@ -499,7 +499,7 @@ func TestMessageHistoryService_ListMessages(t *testing.T) {
 			tc.setupMocks(mockRepo, mockWorkspaceRepo, mockLogger, mockAuthService)
 
 			// Create service with mocks
-			service := NewMessageHistoryService(mockRepo, mockWorkspaceRepo, mockLogger, mockAuthService, nil)
+			service := NewMessageHistoryService(mockRepo, mockWorkspaceRepo, mockLogger, mockAuthService)
 
 			// Call the method under test
 			result, err := service.ListMessages(context.Background(), tc.workspaceID, tc.params)
@@ -554,6 +554,9 @@ func TestMessageHistoryService_GetBroadcastStats(t *testing.T) {
 				mockRepo.EXPECT().
 					GetBroadcastStats(gomock.Any(), "workspace-123", "broadcast-123").
 					Return(stats, nil)
+				mockRepo.EXPECT().
+					GetBroadcastQueueCounts(gomock.Any(), "workspace-123", "broadcast-123").
+					Return(&domain.BroadcastQueueCounts{Pending: 4}, nil)
 			},
 			expectedStats: &domain.MessageHistoryStatusSum{
 				TotalSent:         100,
@@ -617,7 +620,7 @@ func TestMessageHistoryService_GetBroadcastStats(t *testing.T) {
 			tc.setupMocks(mockRepo, mockAuthService)
 
 			// Create service with mocks
-			service := NewMessageHistoryService(mockRepo, mockWorkspaceRepo, mockLogger, mockAuthService, nil)
+			service := NewMessageHistoryService(mockRepo, mockWorkspaceRepo, mockLogger, mockAuthService)
 
 			// Call the method under test
 			stats, err := service.GetBroadcastStats(context.Background(), tc.workspaceID, tc.broadcastID)
@@ -630,9 +633,7 @@ func TestMessageHistoryService_GetBroadcastStats(t *testing.T) {
 				assert.NoError(t, err)
 				require.NotNil(t, stats)
 				assert.Equal(t, tc.expectedStats, stats.Stats)
-				// No queue repository is wired in these cases, so the counts are
-				// absent rather than zeroed — the page keeps the history numbers.
-				assert.Nil(t, stats.Queue)
+				assert.Equal(t, &domain.BroadcastQueueCounts{Pending: 4}, stats.Queue)
 			}
 		})
 	}
@@ -767,7 +768,7 @@ func TestMessageHistoryService_GetBroadcastLinkStats(t *testing.T) {
 			tc.setupMocks(mockRepo, mockAuthService)
 
 			// Create service with mocks
-			service := NewMessageHistoryService(mockRepo, mockWorkspaceRepo, mockLogger, mockAuthService, nil)
+			service := NewMessageHistoryService(mockRepo, mockWorkspaceRepo, mockLogger, mockAuthService)
 
 			// Call the method under test
 			stats, err := service.GetBroadcastLinkStats(context.Background(), tc.workspaceID, tc.broadcastID, tc.templateID)
@@ -910,7 +911,7 @@ func TestMessageHistoryService_GetBroadcastVariationStats(t *testing.T) {
 			tc.setupMocks(mockRepo, mockAuthService)
 
 			// Create service with mocks
-			service := NewMessageHistoryService(mockRepo, mockWorkspaceRepo, mockLogger, mockAuthService, nil)
+			service := NewMessageHistoryService(mockRepo, mockWorkspaceRepo, mockLogger, mockAuthService)
 
 			// Call the method under test
 			stats, err := service.GetBroadcastVariationStats(context.Background(), tc.workspaceID, tc.broadcastID, tc.templateID)
@@ -932,14 +933,11 @@ func boolPtr(b bool) *bool {
 }
 
 // TestMessageHistoryService_GetBroadcastStats_QueueCounts covers the counts that ride
-// on the stats response. They are what tell a campaign that has finished from one
-// still working: message history cannot answer that, because sent_at is stamped on
-// the first attempt whatever its outcome.
+// on the stats response: they tell a campaign that has finished from one still working.
 func TestMessageHistoryService_GetBroadcastStats_QueueCounts(t *testing.T) {
-	setup := func(t *testing.T) (*MessageHistoryService, *mocks.MockMessageHistoryRepository, *mocks.MockEmailQueueRepository, *gomock.Controller) {
+	setup := func(t *testing.T) (*MessageHistoryService, *mocks.MockMessageHistoryRepository) {
 		ctrl := gomock.NewController(t)
 		repo := mocks.NewMockMessageHistoryRepository(ctrl)
-		queueRepo := mocks.NewMockEmailQueueRepository(ctrl)
 		workspaceRepo := mocks.NewMockWorkspaceRepository(ctrl)
 		authService := mocks.NewMockAuthService(ctrl)
 		log := pkgmocks.NewMockLogger(ctrl)
@@ -955,16 +953,14 @@ func TestMessageHistoryService_GetBroadcastStats_QueueCounts(t *testing.T) {
 			GetBroadcastStats(gomock.Any(), "ws1", "bc1").
 			Return(&domain.MessageHistoryStatusSum{TotalSent: 45, TotalFailed: 23}, nil)
 
-		return NewMessageHistoryService(repo, workspaceRepo, log, authService, queueRepo), repo, queueRepo, ctrl
+		return NewMessageHistoryService(repo, workspaceRepo, log, authService), repo
 	}
 
 	t.Run("carries the counts alongside the stats", func(t *testing.T) {
-		svc, _, queueRepo, ctrl := setup(t)
-		defer ctrl.Finish()
+		svc, repo := setup(t)
 
-		queueRepo.EXPECT().
-			GetSourceCounts(gomock.Any(), "ws1", domain.EmailQueueSourceBroadcast, "bc1").
-			Return(&domain.EmailQueueSourceCounts{FailedTerminal: 23}, nil)
+		repo.EXPECT().GetBroadcastQueueCounts(gomock.Any(), "ws1", "bc1").
+			Return(&domain.BroadcastQueueCounts{FailedTerminal: 23}, nil)
 
 		result, err := svc.GetBroadcastStats(context.Background(), "ws1", "bc1")
 
@@ -972,30 +968,25 @@ func TestMessageHistoryService_GetBroadcastStats_QueueCounts(t *testing.T) {
 		assert.Equal(t, 45, result.Stats.TotalSent)
 		require.NotNil(t, result.Queue)
 		assert.Equal(t, int64(23), result.Queue.FailedTerminal)
-		assert.Equal(t, int64(0), result.Queue.InFlight(), "nothing left on its way out")
 	})
 
 	t.Run("a drained queue reports zeroes rather than nothing", func(t *testing.T) {
-		svc, _, queueRepo, ctrl := setup(t)
-		defer ctrl.Finish()
+		svc, repo := setup(t)
 
-		queueRepo.EXPECT().
-			GetSourceCounts(gomock.Any(), "ws1", domain.EmailQueueSourceBroadcast, "bc1").
-			Return(&domain.EmailQueueSourceCounts{}, nil)
+		repo.EXPECT().GetBroadcastQueueCounts(gomock.Any(), "ws1", "bc1").
+			Return(&domain.BroadcastQueueCounts{}, nil)
 
 		result, err := svc.GetBroadcastStats(context.Background(), "ws1", "bc1")
 
 		require.NoError(t, err)
 		require.NotNil(t, result.Queue, "an empty queue is an answer, not a missing one")
-		assert.Equal(t, int64(0), result.Queue.InFlight())
+		assert.Zero(t, *result.Queue)
 	})
 
 	t.Run("a queue that cannot be read does not take the stats down with it", func(t *testing.T) {
-		svc, _, queueRepo, ctrl := setup(t)
-		defer ctrl.Finish()
+		svc, repo := setup(t)
 
-		queueRepo.EXPECT().
-			GetSourceCounts(gomock.Any(), "ws1", domain.EmailQueueSourceBroadcast, "bc1").
+		repo.EXPECT().GetBroadcastQueueCounts(gomock.Any(), "ws1", "bc1").
 			Return(nil, errors.New("connection refused"))
 
 		result, err := svc.GetBroadcastStats(context.Background(), "ws1", "bc1")
@@ -1023,7 +1014,7 @@ func TestMessageHistoryService_ListMessages_Order(t *testing.T) {
 			}, nil)
 		mockWorkspaceRepo.EXPECT().GetByID(gomock.Any(), "workspace-123").
 			Return(&domain.Workspace{ID: "workspace-123", Settings: domain.WorkspaceSettings{SecretKey: "test-secret"}}, nil)
-		return NewMessageHistoryService(mockRepo, mockWorkspaceRepo, mockLogger, mockAuthService, nil), mockRepo
+		return NewMessageHistoryService(mockRepo, mockWorkspaceRepo, mockLogger, mockAuthService), mockRepo
 	}
 
 	t.Run("order_by and order reach the repository unchanged", func(t *testing.T) {
@@ -1042,4 +1033,46 @@ func TestMessageHistoryService_ListMessages_Order(t *testing.T) {
 		_, err := service.ListMessages(context.Background(), "workspace-123", params)
 		assert.ErrorIs(t, err, domain.ErrInvalidCursor)
 	})
+}
+
+// Requirements: SEND-014.
+func TestRelaunchingAMessageNeedsThePermissionToSend(t *testing.T) {
+	relaunch := func(t *testing.T, permissions domain.UserPermissions, sent domain.DirectSendResult, sendErr error) (domain.DirectSendResult, error) {
+		ctrl := gomock.NewController(t)
+		auth, sender := mocks.NewMockAuthService(ctrl), mocks.NewMockDirectSender(ctrl)
+		auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").Return(context.Background(), &domain.User{ID: "u"},
+			&domain.UserWorkspace{UserID: "u", WorkspaceID: "ws", Role: "member", Permissions: permissions}, nil)
+		if permissions[domain.PermissionResourceTransactional].Write {
+			sender.EXPECT().Relaunch(gomock.Any(), "ws", "msg1").Return(sent, sendErr)
+		}
+		service := NewMessageHistoryService(mocks.NewMockMessageHistoryRepository(ctrl), mocks.NewMockWorkspaceRepository(ctrl), pkgmocks.NewMockLogger(ctrl), auth)
+		service.SetDirectSender(sender)
+		return service.RelaunchMessage(context.Background(), "ws", "msg1")
+	}
+	canSend := domain.UserPermissions{domain.PermissionResourceTransactional: {Write: true}}
+
+	sent := domain.DirectSendResult{MessageID: "msg1", Status: domain.MessageStatusPending, PossibleDuplicate: true}
+	result, err := relaunch(t, canSend, sent, nil)
+	require.NoError(t, err)
+	assert.Equal(t, sent, result)
+
+	_, err = relaunch(t, canSend, domain.DirectSendResult{}, &domain.ErrRelaunchRefused{Reason: "still_running"})
+	var refused *domain.ErrRelaunchRefused
+	require.ErrorAs(t, err, &refused)
+
+	// A key made to read only holds both rights on the message history: nothing checked the second one.
+	_, err = relaunch(t, domain.UserPermissions{domain.PermissionResourceMessageHistory: {Read: true, Write: true}}, domain.DirectSendResult{}, nil)
+	var denied *domain.PermissionError
+	require.ErrorAs(t, err, &denied)
+	assert.Equal(t, domain.PermissionResourceTransactional, denied.Resource)
+	assert.Equal(t, domain.PermissionTypeWrite, denied.Permission)
+}
+
+func TestRelaunchingAMessageNeedsASession(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	auth := mocks.NewMockAuthService(ctrl)
+	auth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), "ws").Return(context.Background(), nil, nil, domain.ErrSessionAuthFailed)
+	service := NewMessageHistoryService(mocks.NewMockMessageHistoryRepository(ctrl), mocks.NewMockWorkspaceRepository(ctrl), pkgmocks.NewMockLogger(ctrl), auth)
+	_, err := service.RelaunchMessage(context.Background(), "ws", "msg1")
+	assert.ErrorIs(t, err, domain.ErrSessionAuthFailed)
 }

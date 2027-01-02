@@ -260,7 +260,7 @@ func TestWorkspaceService_UpdateIntegration_Turnstile(t *testing.T) {
 	update := func(t *testing.T, f *botProtectionFixture, ws *domain.Workspace, req domain.UpdateIntegrationRequest) (*domain.Integration, error) {
 		t.Helper()
 		f.owner(context.Background())
-		f.repo.EXPECT().GetByID(gomock.Any(), botProtectionWorkspaceID).Return(ws, nil)
+		f.repo.EXPECT().GetByID(gomock.Any(), botProtectionWorkspaceID).Return(ws, nil).MinTimes(1)
 		var saved *domain.Workspace
 		f.repo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, w *domain.Workspace) error {
 			saved = w
@@ -373,7 +373,7 @@ func TestWorkspaceService_DeleteIntegration_BotProtection(t *testing.T) {
 	t.Run("an integration nobody selected is deleted", func(t *testing.T) {
 		f := newBotProtectionFixture(t)
 		f.owner(context.Background())
-		f.repo.EXPECT().GetByID(gomock.Any(), botProtectionWorkspaceID).Return(botProtectionWorkspace(t, "t1"), nil)
+		f.repo.EXPECT().GetByID(gomock.Any(), botProtectionWorkspaceID).Return(botProtectionWorkspace(t, "t1"), nil).MinTimes(1)
 		var saved *domain.Workspace
 		f.repo.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, ws *domain.Workspace) error {
 			saved = ws

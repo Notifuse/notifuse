@@ -208,21 +208,6 @@ func (mr *MockAutomationRepositoryMockRecorder) DropAutomationTriggerWithLockTim
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DropAutomationTriggerWithLockTimeout", reflect.TypeOf((*MockAutomationRepository)(nil).DropAutomationTriggerWithLockTimeout), arg0, arg1, arg2)
 }
 
-// ExitContactJourneysOnReply mocks base method.
-func (m *MockAutomationRepository) ExitContactJourneysOnReply(arg0 context.Context, arg1, arg2 string, arg3 *string, arg4 string, arg5 time.Time) (int, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ExitContactJourneysOnReply", arg0, arg1, arg2, arg3, arg4, arg5)
-	ret0, _ := ret[0].(int)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// ExitContactJourneysOnReply indicates an expected call of ExitContactJourneysOnReply.
-func (mr *MockAutomationRepositoryMockRecorder) ExitContactJourneysOnReply(arg0, arg1, arg2, arg3, arg4, arg5 interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ExitContactJourneysOnReply", reflect.TypeOf((*MockAutomationRepository)(nil).ExitContactJourneysOnReply), arg0, arg1, arg2, arg3, arg4, arg5)
-}
-
 // GetByID mocks base method.
 func (m *MockAutomationRepository) GetByID(arg0 context.Context, arg1, arg2 string) (*domain.Automation, error) {
 	m.ctrl.T.Helper()
@@ -390,12 +375,13 @@ func (mr *MockAutomationRepositoryMockRecorder) ReleaseContactAutomationClaim(ar
 }
 
 // RenewContactAutomationClaim mocks base method.
-func (m *MockAutomationRepository) RenewContactAutomationClaim(arg0 context.Context, arg1, arg2 string, arg3 time.Time, arg4 time.Duration) (bool, error) {
+func (m *MockAutomationRepository) RenewContactAutomationClaim(arg0 context.Context, arg1, arg2 string, arg3 time.Time, arg4 time.Duration) (time.Time, bool, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "RenewContactAutomationClaim", arg0, arg1, arg2, arg3, arg4)
-	ret0, _ := ret[0].(bool)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
+	ret0, _ := ret[0].(time.Time)
+	ret1, _ := ret[1].(bool)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
 }
 
 // RenewContactAutomationClaim indicates an expected call of RenewContactAutomationClaim.
@@ -461,18 +447,18 @@ func (mr *MockAutomationRepositoryMockRecorder) UpdateContactAutomation(arg0, ar
 }
 
 // UpdateContactAutomationIfActive mocks base method.
-func (m *MockAutomationRepository) UpdateContactAutomationIfActive(arg0 context.Context, arg1 string, arg2 *domain.ContactAutomation) (bool, error) {
+func (m *MockAutomationRepository) UpdateContactAutomationIfActive(arg0 context.Context, arg1 string, arg2 domain.JourneyPosition, arg3 *domain.ContactAutomation) (bool, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdateContactAutomationIfActive", arg0, arg1, arg2)
+	ret := m.ctrl.Call(m, "UpdateContactAutomationIfActive", arg0, arg1, arg2, arg3)
 	ret0, _ := ret[0].(bool)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // UpdateContactAutomationIfActive indicates an expected call of UpdateContactAutomationIfActive.
-func (mr *MockAutomationRepositoryMockRecorder) UpdateContactAutomationIfActive(arg0, arg1, arg2 interface{}) *gomock.Call {
+func (mr *MockAutomationRepositoryMockRecorder) UpdateContactAutomationIfActive(arg0, arg1, arg2, arg3 interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateContactAutomationIfActive", reflect.TypeOf((*MockAutomationRepository)(nil).UpdateContactAutomationIfActive), arg0, arg1, arg2)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateContactAutomationIfActive", reflect.TypeOf((*MockAutomationRepository)(nil).UpdateContactAutomationIfActive), arg0, arg1, arg2, arg3)
 }
 
 // UpdateContactAutomationTx mocks base method.

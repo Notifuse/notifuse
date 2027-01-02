@@ -19,10 +19,6 @@ func TestWorkspaceService_UpdateIntegration_StoredCredentialStaysWithItsServer(t
 		return &domain.LLMProvider{Kind: domain.LLMProviderKindOpenAI, OpenAI: &domain.OpenAISettings{
 			Model: "m", BaseURL: baseURL, APIKey: key, EncryptedAPIKey: encrypted}}
 	}
-	sparkPost := func(endpoint, key, encrypted string) domain.EmailProvider {
-		return domain.EmailProvider{Kind: domain.EmailProviderKindSparkPost, RateLimitPerMinute: 25, Senders: senders,
-			SparkPost: &domain.SparkPostSettings{Endpoint: endpoint, APIKey: key, EncryptedAPIKey: encrypted}}
-	}
 	smtp := func(host, password, encrypted string) domain.EmailProvider {
 		return domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, RateLimitPerMinute: 25, Senders: senders,
 			SMTP: &domain.SMTPSettings{Host: host, Port: 587, UseTLS: true, Username: "u", Password: password, EncryptedPassword: encrypted}}
@@ -30,7 +26,6 @@ func TestWorkspaceService_UpdateIntegration_StoredCredentialStaysWithItsServer(t
 
 	storedLLM := domain.Integration{ID: "i", Name: "n", Type: domain.IntegrationTypeLLM, LLMProvider: openAI("https://openrouter.ai/api/v1", "", "cipher")}
 	storedFirecrawl := domain.Integration{ID: "i", Name: "n", Type: domain.IntegrationTypeFirecrawl, FirecrawlSettings: &domain.FirecrawlSettings{EncryptedAPIKey: "cipher"}}
-	storedSparkPost := domain.Integration{ID: "i", Name: "n", Type: domain.IntegrationTypeEmail, EmailProvider: sparkPost("https://api.eu.sparkpost.com", "", "cipher")}
 	storedSMTP := domain.Integration{ID: "i", Name: "n", Type: domain.IntegrationTypeEmail, EmailProvider: smtp("smtp.example.com", "", "cipher")}
 
 	cases := []struct {
@@ -46,8 +41,6 @@ func TestWorkspaceService_UpdateIntegration_StoredCredentialStaysWithItsServer(t
 		{"llm, same server", storedLLM, domain.UpdateIntegrationRequest{LLMProvider: openAI("https://openrouter.ai/api/v1", "", "")}, false},
 		{"firecrawl, other server", storedFirecrawl, domain.UpdateIntegrationRequest{FirecrawlSettings: &domain.FirecrawlSettings{BaseURL: "http://127.0.0.1:8080"}}, true},
 		{"firecrawl, same server", storedFirecrawl, domain.UpdateIntegrationRequest{FirecrawlSettings: &domain.FirecrawlSettings{}}, false},
-		{"sparkpost, other server", storedSparkPost, domain.UpdateIntegrationRequest{Provider: sparkPost(other, "", "")}, true},
-		{"sparkpost, same server", storedSparkPost, domain.UpdateIntegrationRequest{Provider: sparkPost("https://api.eu.sparkpost.com", "", "")}, false},
 		{"smtp, other server", storedSMTP, domain.UpdateIntegrationRequest{Provider: smtp("other.example", "", "")}, true},
 		{"smtp, other server with a new password", storedSMTP, domain.UpdateIntegrationRequest{Provider: smtp("other.example", "typed", "")}, false},
 		{"smtp, same server", storedSMTP, domain.UpdateIntegrationRequest{Provider: smtp("smtp.example.com", "", "")}, false},
@@ -92,8 +85,6 @@ func storedCipher(i domain.Integration) string {
 		return i.LLMProvider.OpenAI.EncryptedAPIKey
 	case i.FirecrawlSettings != nil:
 		return i.FirecrawlSettings.EncryptedAPIKey
-	case i.EmailProvider.SparkPost != nil:
-		return i.EmailProvider.SparkPost.EncryptedAPIKey
 	default:
 		return i.EmailProvider.SMTP.EncryptedPassword
 	}
@@ -115,8 +106,7 @@ func TestPreserveEmailProviderSecrets_EncryptedUsername(t *testing.T) {
 // Testing another server asks for its credential.
 func TestHydrateEmailProviderCredentials_RefusesAnotherServer(t *testing.T) {
 	stored := domain.EmailProvider{
-		SMTP:      &domain.SMTPSettings{Host: "smtp.example.com", Port: 587, Username: "u", Password: "stored"},
-		SparkPost: &domain.SparkPostSettings{APIKey: "stored"},
+		SMTP: &domain.SMTPSettings{Host: "smtp.example.com", Port: 587, Username: "u", Password: "stored"},
 	}
 	smtp := domain.EmailProvider{SMTP: &domain.SMTPSettings{Host: "other.example", Port: 587, Username: "u"}}
 	require.Error(t, hydrateEmailProviderCredentials(&smtp, &stored))
@@ -127,7 +117,4 @@ func TestHydrateEmailProviderCredentials_RefusesAnotherServer(t *testing.T) {
 	assert.Empty(t, noAuth.SMTP.Password)
 	assert.Empty(t, noAuth.SMTP.Username)
 
-	sparkPost := domain.EmailProvider{SparkPost: &domain.SparkPostSettings{Endpoint: "https://other.example"}}
-	require.Error(t, hydrateEmailProviderCredentials(&sparkPost, &stored))
-	assert.Empty(t, sparkPost.SparkPost.APIKey)
 }

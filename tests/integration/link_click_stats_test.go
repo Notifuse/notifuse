@@ -24,9 +24,8 @@ type clickedLinkEntry struct {
 
 // TestLinkClickStats exercises per-link click tracking end to end: real /r/
 // tokens are followed against the running server, the clicked_links JSONB is
-// inspected, the broadcastLinkStats API is queried, and the row-level triggers
-// are verified to fire only on the clicked_at transition (repeat clicks add
-// no timeline rows or webhook deliveries).
+// inspected, the broadcastLinkStats API is queried, and only the first click is told
+// (repeat clicks add no timeline rows or webhook deliveries).
 func TestLinkClickStats(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -52,7 +51,7 @@ func TestLinkClickStats(t *testing.T) {
 	require.NoError(t, err)
 	client.SetWorkspaceID(workspace.ID)
 
-	// Subscribe to email.clicked webhooks so the trigger produces deliveries
+	// Subscribe to email.clicked webhooks so the first click produces deliveries
 	createSubResp, err := client.Post("/api/webhookSubscriptions.create", map[string]interface{}{
 		"workspace_id": workspace.ID,
 		"name":         "Click tracking subscription",
@@ -113,6 +112,7 @@ func TestLinkClickStats(t *testing.T) {
 	time.Sleep(50 * time.Millisecond) // ensure last_at advances past first_at
 	clickLink(t, urlA)
 	clickLink(t, urlB)
+	require.NotZero(t, tellWhatWaits(t, factory, workspace.ID))
 
 	workspaceDB, err := factory.GetWorkspaceDB(workspace.ID)
 	require.NoError(t, err)

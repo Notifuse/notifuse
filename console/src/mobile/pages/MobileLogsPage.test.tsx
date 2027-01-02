@@ -323,7 +323,7 @@ describe('MobileLogsPage, a message', () => {
     expect(screen.getByText('550 5.1.1 The email account does not exist.')).toBeInTheDocument()
     const history = screen.getByRole('list', { name: 'Events' })
     const events = within(history).getAllByRole('listitem').map((item) => item.textContent)
-    expect(events).toEqual(['Created09:11:58', 'Bounced09:12:03'])
+    expect(events).toEqual(['Created09:11:58', 'Sent09:12:01', 'Bounced09:12:03'])
     const details = screen.getByRole('region', { name: 'Details' })
     expect(details).toHaveTextContent('ProviderAmazon SES')
     expect(details).toHaveTextContent('IDm1')

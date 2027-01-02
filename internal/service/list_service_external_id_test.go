@@ -39,11 +39,6 @@ func TestListService_SubscribeToLists_OnlyAContactWriterDesignatesByIDOrExternal
 	const email = "new@example.com"
 
 	listsOnly := domain.UserPermissions{domain.PermissionResourceLists: {Read: true, Write: true}}
-	listsAndContacts := domain.UserPermissions{
-		domain.PermissionResourceLists:    {Read: true, Write: true},
-		domain.PermissionResourceContacts: {Read: true, Write: true},
-	}
-
 	cases := []struct {
 		name        string
 		bearer      bool
@@ -53,13 +48,12 @@ func TestListService_SubscribeToLists_OnlyAContactWriterDesignatesByIDOrExternal
 	}{
 		{name: "a public form designates by email alone", want: domain.ContactUpsertOptions{EmailOnly: true}},
 		{name: "an API key that cannot write contacts designates by email alone", bearer: true, permissions: listsOnly, want: domain.ContactUpsertOptions{EmailOnly: true}},
-		{name: "an API key that writes contacts designates by any identifier", bearer: true, permissions: listsAndContacts, want: domain.ContactUpsertOptions{}, designates: true},
+		{name: "an API key that writes contacts designates by any identifier", bearer: true, permissions: subscribeListsAndContacts, want: domain.ContactUpsertOptions{}, designates: true},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			defer ctrl.Finish()
 			svc, m := newListConsentService(ctrl)
 
 			m.workspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(&domain.Workspace{ID: workspaceID, Settings: domain.WorkspaceSettings{SecretKey: "k"}}, nil)
@@ -108,7 +102,6 @@ func TestListService_SubscribeToLists_PublicFormIgnoresAContactID(t *testing.T) 
 	const workspaceID = "workspace123"
 	const email = "new@example.com"
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 	svc, m := newListConsentService(ctrl)
 
 	m.workspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(&domain.Workspace{ID: workspaceID}, nil)
@@ -136,7 +129,6 @@ func TestListService_SubscribeToLists_EmailOnlyCallerNeedsAnEmail(t *testing.T) 
 	for name, bearer := range map[string]bool{"a public form": false, "an API key that cannot write contacts": true} {
 		t.Run(name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			defer ctrl.Finish()
 			svc, m := newListConsentService(ctrl)
 			m.workspaceRepo.EXPECT().GetByID(gomock.Any(), workspaceID).Return(&domain.Workspace{ID: workspaceID}, nil)
 			if bearer {
@@ -172,7 +164,6 @@ func TestListService_SubscribeToLists_DesignatedContactIsReadAndWrittenByItsID(t
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			defer ctrl.Finish()
 			svc, m := newListConsentService(ctrl)
 			m.contactWriter(workspaceID)
 			m.repo.EXPECT().GetLists(gomock.Any(), workspaceID).Return(lists, nil)
@@ -185,7 +176,7 @@ func TestListService_SubscribeToLists_DesignatedContactIsReadAndWrittenByItsID(t
 			}
 
 			active := &domain.ContactList{ContactID: subscribeTestContactID, Email: "old@example.com", ListID: "kept", Status: domain.ContactListStatusActive}
-			inherited := &domain.ContactList{ContactID: subscribeTestContactID, Email: "new@example.com", ListID: "kept", Status: domain.ContactListStatusBounced}
+			inherited := &domain.ContactList{ContactID: subscribeTestContactID, Email: "new@example.com", ListID: "kept", Status: domain.ContactListStatusUnsubscribed}
 			gomock.InOrder(
 				// Before the upsert: both lists, by the id of the contact.
 				m.contactList.EXPECT().GetContactListIncludingRemoved(gomock.Any(), workspaceID, subscribeTestContactID, "kept").Return(active, nil),
@@ -210,7 +201,7 @@ func TestListService_SubscribeToLists_DesignatedContactIsReadAndWrittenByItsID(t
 			}, true)
 			require.NoError(t, err)
 			require.Len(t, results, 2)
-			assert.Equal(t, domain.ContactListStatusBounced, results[0].Status, "the bounce inherited at the new address is reported, not the row read before the upsert")
+			assert.Equal(t, domain.ContactListStatusUnsubscribed, results[0].Status, "the opt-out inherited at the new address is reported, not the row read before the upsert")
 			assert.Equal(t, domain.ContactListStatusActive, results[1].Status)
 		})
 	}
@@ -224,7 +215,6 @@ func TestListService_SubscribeToLists_ContactWriterDesignatingNobody(t *testing.
 
 	t.Run("an unknown id is not found, and nothing is written", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		defer ctrl.Finish()
 		svc, m := newListConsentService(ctrl)
 		m.contactWriter(workspaceID)
 		m.repo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{{ID: "list1", Name: "News"}}, nil)
@@ -240,7 +230,6 @@ func TestListService_SubscribeToLists_ContactWriterDesignatingNobody(t *testing.
 
 	t.Run("an unknown external_id without an email cannot create a contact", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		defer ctrl.Finish()
 		svc, m := newListConsentService(ctrl)
 		m.contactWriter(workspaceID)
 		m.repo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{{ID: "list1", Name: "News"}}, nil)
@@ -261,7 +250,6 @@ func TestListService_SubscribeToLists_ContactWriterDesignatingNobody(t *testing.
 		} {
 			t.Run(name, func(t *testing.T) {
 				ctrl := gomock.NewController(t)
-				defer ctrl.Finish()
 				svc, m := newListConsentService(ctrl)
 				m.contactWriter(workspaceID)
 				m.repo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{{ID: "list1", Name: "News"}}, nil)
@@ -283,7 +271,6 @@ func TestListService_SubscribeToLists_PublicFormWritesTheRowsOfTheKnownContactBy
 	const workspaceID = "workspace123"
 	const email = "known@example.com"
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 	svc, m := newListConsentService(ctrl)
 	engagement := mocks.NewMockContactEngagementRepository(ctrl)
 	logger := pkgmocks.NewMockLogger(ctrl)
@@ -359,7 +346,6 @@ func TestListService_SubscribeToLists_RefusedRequestStillAnswersAnIdentityConfli
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			defer ctrl.Finish()
 			svc, m := newListConsentService(ctrl)
 			m.contactWriter(workspaceID)
 			m.repo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{{ID: "news", Name: "News"}}, nil)
@@ -384,25 +370,16 @@ func TestListService_SubscribeToLists_RefusedRequestStillAnswersAnIdentityConfli
 	}
 }
 
-// An id that is not a UUID can be no contact's: a caller that may designate a contact by its
-// id is refused, before anything is read; any other caller ignores it.
+// An id that is not a UUID can be no contact's: a caller that may designate a contact by its id is refused, before
+// the contact is read.
 func TestListService_SubscribeToLists_AnIDThatIsNotAUUID(t *testing.T) {
 	const workspaceID = "workspace123"
+	svc, m := newListConsentService(gomock.NewController(t))
+	m.contactWriter(workspaceID)
+	m.repo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{{ID: "news", Name: "News"}}, nil).AnyTimes()
 
-	t.Run("a contact writer is refused", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		defer ctrl.Finish()
-		svc, m := newListConsentService(ctrl)
-		m.contactWriter(workspaceID)
-		m.repo.EXPECT().GetLists(gomock.Any(), workspaceID).Return([]*domain.List{{ID: "news", Name: "News"}}, nil).AnyTimes()
-		m.contactRepo.EXPECT().GetContactByID(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-		m.contactRepo.EXPECT().UpsertContact(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-
-		err := svc.SubscribeToLists(context.Background(), &domain.SubscribeToListsRequest{
-			WorkspaceID: workspaceID,
-			Contact:     domain.Contact{ID: "crm-42", Email: "ann@example.com"},
-			ListIDs:     []string{"news"},
-		}, true)
-		assert.ErrorIs(t, err, domain.ErrContactIDNotUUID)
-	})
+	err := svc.SubscribeToLists(context.Background(), &domain.SubscribeToListsRequest{
+		WorkspaceID: workspaceID, Contact: domain.Contact{ID: "crm-42", Email: "ann@example.com"}, ListIDs: []string{"news"},
+	}, true)
+	assert.ErrorIs(t, err, domain.ErrContactIDNotUUID)
 }

@@ -30,6 +30,7 @@ func TestFeatureIsValid(t *testing.T) {
 		{"template_i18n is a feature this build gates", FeatureTemplateI18n, true},
 		{"data_retention is a feature this build gates", FeatureDataRetention, true},
 		{"branding is a feature this build gates", FeatureBranding, true},
+		{"fallback is a feature this build gates", FeatureFallback, true},
 		{"a feature name this build does not know is rejected", Feature("web_analytics"), false},
 		{"the empty feature is rejected", Feature(""), false},
 		{"a known name in the wrong case is rejected", Feature("RBAC"), false},
@@ -56,6 +57,7 @@ func TestFeatureWireStrings(t *testing.T) {
 		// The homepage and the cloud's tier list already carry this exact string.
 		assert.Equal(t, "data_retention", string(FeatureDataRetention))
 		assert.Equal(t, "branding", string(FeatureBranding))
+		assert.Equal(t, "fallback", string(FeatureFallback))
 	})
 
 	t.Run("the wire value of every licence state is frozen", func(t *testing.T) {
@@ -81,6 +83,7 @@ func TestEntitlementsHas(t *testing.T) {
 		assert.False(t, granted.Has(FeatureSSO))
 		assert.False(t, granted.Has(FeatureAuditLogs))
 		assert.False(t, granted.Has(FeatureBranding))
+		assert.False(t, granted.Has(FeatureFallback))
 	})
 
 	t.Run("reports false for a feature name this build does not know", func(t *testing.T) {
@@ -106,6 +109,7 @@ func TestEntitlementsHas(t *testing.T) {
 		assert.False(t, zero.Has(FeatureSSO))
 		assert.False(t, zero.Has(FeatureAuditLogs))
 		assert.False(t, zero.Has(FeatureBranding))
+		assert.False(t, zero.Has(FeatureFallback))
 		assert.False(t, zero.Licensed())
 	})
 }
@@ -162,6 +166,7 @@ func TestCommunityEntitlements(t *testing.T) {
 		assert.False(t, ent.Has(FeatureAuditLogs))
 		assert.False(t, ent.Has(FeatureTemplateI18n))
 		assert.False(t, ent.Has(FeatureBranding))
+		assert.False(t, ent.Has(FeatureFallback))
 	})
 
 	t.Run("carries no licensee identity and no expiry", func(t *testing.T) {
@@ -261,6 +266,12 @@ func TestErrFeatureNotLicensed(t *testing.T) {
 			feature:      FeatureBranding,
 			requiredTier: "Agency",
 			message:      "Custom branding requires a Notifuse licence (Agency or above).",
+		},
+		{
+			name:         "fallback providers are sold from the entry plan",
+			feature:      FeatureFallback,
+			requiredTier: "Studio",
+			message:      "Fallback email providers and sending caps require a Notifuse licence (Studio or above). A chain already saved keeps sending, and removing a fallback or a cap is always allowed.",
 		},
 	}
 
@@ -617,7 +628,7 @@ func TestTheConsoleNamesTheSameTierTheServerDoes(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, f := range []Feature{
-		FeatureRBAC, FeatureSESTenant, FeatureSSO, FeatureAuditLogs, FeatureTemplateI18n, FeatureDataRetention, FeatureBranding,
+		FeatureRBAC, FeatureSESTenant, FeatureSSO, FeatureAuditLogs, FeatureTemplateI18n, FeatureDataRetention, FeatureBranding, FeatureFallback,
 	} {
 		entry := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(string(f)) + `: '([A-Za-z]+)'`)
 		match := entry.FindSubmatch(source)

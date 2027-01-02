@@ -147,6 +147,9 @@ func TestV39WebhookLifecycleMigration(t *testing.T) {
 		if migration.GetMajorVersion() < firstWebhookLifecycleVersion || !migration.HasWorkspaceUpdate() {
 			continue
 		}
+		if staged, ok := migration.(migrations.StagedMigration); ok {
+			require.NoError(t, staged.CheckStart(ctx, suite.Config, suite.DBManager.GetDB()))
+		}
 		tx, err := db.BeginTx(ctx, nil)
 		require.NoError(t, err)
 		require.NoError(t, migration.UpdateWorkspace(ctx, &config.Config{}, workspace, tx),

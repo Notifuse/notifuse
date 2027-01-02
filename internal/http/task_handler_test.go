@@ -370,7 +370,7 @@ func TestTaskHandler_CreateTaskGone(t *testing.T) {
 	for _, method := range []string{http.MethodPost, http.MethodGet} {
 		t.Run(method, func(t *testing.T) {
 			req := httptest.NewRequest(method, "/api/tasks.create",
-				strings.NewReader(`{"workspace_id":"workspace123","type":"send_broadcast"}`))
+				strings.NewReader(`{"workspace_id":"workspace123","type":"build_segment"}`))
 			w := httptest.NewRecorder()
 			mux.ServeHTTP(w, req)
 
@@ -522,7 +522,7 @@ func TestTaskHandler_GetTask(t *testing.T) {
 		now := time.Now()
 		task := &domain.Task{
 			ID:          "12312312-3123-4123-8123-123123123123",
-			Type:        "send_broadcast",
+			Type:        "build_segment",
 			Status:      domain.TaskStatusPending,
 			WorkspaceID: "workspace1",
 			CreatedAt:   now,
@@ -630,7 +630,7 @@ func TestTaskHandler_ListTasks(t *testing.T) {
 			Tasks: []*domain.Task{
 				{
 					ID:          "12312312-3123-4123-8123-123123123123",
-					Type:        "send_broadcast",
+					Type:        "build_segment",
 					Status:      domain.TaskStatusPending,
 					WorkspaceID: "workspace1",
 					CreatedAt:   now,
@@ -653,14 +653,14 @@ func TestTaskHandler_ListTasks(t *testing.T) {
 			ListTasks(gomock.Any(), "workspace1", gomock.Any()).
 			DoAndReturn(func(_ context.Context, workspaceID string, filter domain.TaskFilter) (*domain.TaskListResponse, error) {
 				assert.Contains(t, filter.Status, domain.TaskStatusPending)
-				assert.Contains(t, filter.Type, "send_broadcast")
+				assert.Contains(t, filter.Type, "build_segment")
 				assert.Equal(t, 10, filter.Limit)
 				assert.Equal(t, 0, filter.Offset)
 				return response, nil
 			})
 
 		// Call handler
-		req := httptest.NewRequest(http.MethodGet, "/api/tasks.list?workspace_id=workspace1&status=pending&type=send_broadcast&limit=10", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/tasks.list?workspace_id=workspace1&status=pending&type=build_segment&limit=10", nil)
 		rec := httptest.NewRecorder()
 
 		handler.ListTasks(rec, req)
@@ -715,7 +715,7 @@ func TestTaskHandler_ListTasks(t *testing.T) {
 			ListTasks(gomock.Any(), "workspace1", gomock.Any()).
 			DoAndReturn(func(_ context.Context, _ string, filter domain.TaskFilter) (*domain.TaskListResponse, error) {
 				// No type named, so the filter carries the types the caller can read.
-				assert.Contains(t, filter.Type, "send_broadcast")
+				assert.Contains(t, filter.Type, "build_segment")
 				return nil, errors.New("service error")
 			})
 
@@ -753,7 +753,7 @@ func TestTaskHandler_DeleteTask(t *testing.T) {
 		// Configure service mock to return success
 		mockTaskService.EXPECT().
 			GetTask(gomock.Any(), "workspace1", "12312312-3123-4123-8123-123123123123").
-			Return(&domain.Task{ID: "12312312-3123-4123-8123-123123123123", Type: "send_broadcast"}, nil)
+			Return(&domain.Task{ID: "12312312-3123-4123-8123-123123123123", Type: "build_segment"}, nil)
 		mockTaskService.EXPECT().
 			DeleteTask(gomock.Any(), "workspace1", "12312312-3123-4123-8123-123123123123").
 			Return(nil)
@@ -816,7 +816,7 @@ func TestTaskHandler_DeleteTask(t *testing.T) {
 		// Configure service mock to return a service error
 		mockTaskService.EXPECT().
 			GetTask(gomock.Any(), "workspace1", "12312312-3123-4123-8123-123123123123").
-			Return(&domain.Task{ID: "12312312-3123-4123-8123-123123123123", Type: "send_broadcast"}, nil)
+			Return(&domain.Task{ID: "12312312-3123-4123-8123-123123123123", Type: "build_segment"}, nil)
 		mockTaskService.EXPECT().
 			DeleteTask(gomock.Any(), "workspace1", "12312312-3123-4123-8123-123123123123").
 			Return(errors.New("database error"))
@@ -1328,7 +1328,7 @@ func TestTaskHandler_TriggerTask(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		mockTaskService.EXPECT().
 			GetTask(gomock.Any(), "ws-1", "11111111-1111-4111-8111-111111111111").
-			Return(&domain.Task{ID: "11111111-1111-4111-8111-111111111111", Type: "send_broadcast"}, nil)
+			Return(&domain.Task{ID: "11111111-1111-4111-8111-111111111111", Type: "build_segment"}, nil)
 		mockTaskService.EXPECT().
 			TriggerTask(gomock.Any(), "ws-1", "11111111-1111-4111-8111-111111111111").
 			Return(nil)
@@ -1389,7 +1389,7 @@ func TestTaskHandler_TriggerTask(t *testing.T) {
 	t.Run("Task already running", func(t *testing.T) {
 		mockTaskService.EXPECT().
 			GetTask(gomock.Any(), "ws-1", "22222222-2222-4222-8222-222222222222").
-			Return(&domain.Task{ID: "22222222-2222-4222-8222-222222222222", Type: "send_broadcast"}, nil)
+			Return(&domain.Task{ID: "22222222-2222-4222-8222-222222222222", Type: "build_segment"}, nil)
 		mockTaskService.EXPECT().
 			TriggerTask(gomock.Any(), "ws-1", "22222222-2222-4222-8222-222222222222").
 			Return(&domain.ErrTaskAlreadyRunning{TaskID: "22222222-2222-4222-8222-222222222222"})
@@ -1456,13 +1456,12 @@ func TestTaskHandler_ExecuteTask_DetachedFromRequestContext(t *testing.T) {
 // TestTaskHandler_TaskTypeResourceMapping pins the type→resource table the five
 // authenticated routes authorize against. Tasks have no resource of their own,
 // so this table is the whole gate: get the mapping wrong and triggering a
-// broadcast send needs a segment grant.
+// segment build needs a broadcast grant.
 func TestTaskHandler_TaskTypeResourceMapping(t *testing.T) {
 	cases := []struct {
 		taskType string
 		resource domain.PermissionResource
 	}{
-		{"send_broadcast", domain.PermissionResourceBroadcasts},
 		{"build_segment", domain.PermissionResourceSegments},
 		{"check_segment_recompute", domain.PermissionResourceSegments},
 		{"process_contact_segment_queue", domain.PermissionResourceSegments},
@@ -1534,7 +1533,7 @@ func TestTaskHandler_UnknownTaskTypeFailsClosed(t *testing.T) {
 // TestTaskHandler_PermissionEnforcement grants the OPPOSITE permission per case
 // and asserts the route denies. read for get/list, write for delete/reset/trigger.
 func TestTaskHandler_PermissionEnforcement(t *testing.T) {
-	sendBroadcast := &domain.Task{ID: "11111111-1111-4111-8111-111111111111", WorkspaceID: "ws-1", Type: "send_broadcast"}
+	buildSegment := &domain.Task{ID: "11111111-1111-4111-8111-111111111111", WorkspaceID: "ws-1", Type: "build_segment"}
 
 	testCases := []struct {
 		name string
@@ -1544,30 +1543,30 @@ func TestTaskHandler_PermissionEnforcement(t *testing.T) {
 		call    func(*TaskHandler, *httptest.ResponseRecorder)
 	}{
 		{
-			name:    "get needs broadcasts read",
-			granted: domain.UserPermissions{domain.PermissionResourceBroadcasts: {Write: true}},
+			name:    "get needs segments read",
+			granted: domain.UserPermissions{domain.PermissionResourceSegments: {Write: true}},
 			expect: func(m *mocks.MockTaskService) {
-				m.EXPECT().GetTask(gomock.Any(), "ws-1", "11111111-1111-4111-8111-111111111111").Return(sendBroadcast, nil)
+				m.EXPECT().GetTask(gomock.Any(), "ws-1", "11111111-1111-4111-8111-111111111111").Return(buildSegment, nil)
 			},
 			call: func(h *TaskHandler, rec *httptest.ResponseRecorder) {
 				h.GetTask(rec, httptest.NewRequest(http.MethodGet, "/api/tasks.get?workspace_id=ws-1&id=11111111-1111-4111-8111-111111111111", nil))
 			},
 		},
 		{
-			name:    "delete needs broadcasts write",
-			granted: domain.UserPermissions{domain.PermissionResourceBroadcasts: {Read: true}},
+			name:    "delete needs segments write",
+			granted: domain.UserPermissions{domain.PermissionResourceSegments: {Read: true}},
 			expect: func(m *mocks.MockTaskService) {
-				m.EXPECT().GetTask(gomock.Any(), "ws-1", "11111111-1111-4111-8111-111111111111").Return(sendBroadcast, nil)
+				m.EXPECT().GetTask(gomock.Any(), "ws-1", "11111111-1111-4111-8111-111111111111").Return(buildSegment, nil)
 			},
 			call: func(h *TaskHandler, rec *httptest.ResponseRecorder) {
 				h.DeleteTask(rec, httptest.NewRequest(http.MethodPost, "/api/tasks.delete?workspace_id=ws-1&id=11111111-1111-4111-8111-111111111111", nil))
 			},
 		},
 		{
-			name:    "reset needs broadcasts write",
-			granted: domain.UserPermissions{domain.PermissionResourceBroadcasts: {Read: true}},
+			name:    "reset needs segments write",
+			granted: domain.UserPermissions{domain.PermissionResourceSegments: {Read: true}},
 			expect: func(m *mocks.MockTaskService) {
-				m.EXPECT().GetTask(gomock.Any(), "ws-1", "11111111-1111-4111-8111-111111111111").Return(sendBroadcast, nil)
+				m.EXPECT().GetTask(gomock.Any(), "ws-1", "11111111-1111-4111-8111-111111111111").Return(buildSegment, nil)
 			},
 			call: func(h *TaskHandler, rec *httptest.ResponseRecorder) {
 				h.ResetTask(rec, httptest.NewRequest(http.MethodPost, "/api/tasks.reset",
@@ -1575,10 +1574,10 @@ func TestTaskHandler_PermissionEnforcement(t *testing.T) {
 			},
 		},
 		{
-			name:    "trigger needs broadcasts write",
-			granted: domain.UserPermissions{domain.PermissionResourceBroadcasts: {Read: true}},
+			name:    "trigger needs segments write",
+			granted: domain.UserPermissions{domain.PermissionResourceSegments: {Read: true}},
 			expect: func(m *mocks.MockTaskService) {
-				m.EXPECT().GetTask(gomock.Any(), "ws-1", "11111111-1111-4111-8111-111111111111").Return(sendBroadcast, nil)
+				m.EXPECT().GetTask(gomock.Any(), "ws-1", "11111111-1111-4111-8111-111111111111").Return(buildSegment, nil)
 			},
 			call: func(h *TaskHandler, rec *httptest.ResponseRecorder) {
 				h.TriggerTask(rec, httptest.NewRequest(http.MethodPost, "/api/tasks.trigger",
@@ -1587,11 +1586,11 @@ func TestTaskHandler_PermissionEnforcement(t *testing.T) {
 		},
 		{
 			name:    "list of a named type needs that type's read",
-			granted: domain.UserPermissions{domain.PermissionResourceBroadcasts: {Write: true}},
+			granted: domain.UserPermissions{domain.PermissionResourceSegments: {Write: true}},
 			expect:  func(m *mocks.MockTaskService) {},
 			call: func(h *TaskHandler, rec *httptest.ResponseRecorder) {
 				h.ListTasks(rec, httptest.NewRequest(http.MethodGet,
-					"/api/tasks.list?workspace_id=ws-1&type=send_broadcast", nil))
+					"/api/tasks.list?workspace_id=ws-1&type=build_segment", nil))
 			},
 		},
 	}
@@ -1612,7 +1611,7 @@ func TestTaskHandler_PermissionEnforcement(t *testing.T) {
 
 			var body map[string]interface{}
 			assert.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-			assert.Equal(t, string(domain.PermissionResourceBroadcasts), body["resource"])
+			assert.Equal(t, string(domain.PermissionResourceSegments), body["resource"])
 		})
 	}
 }
@@ -1712,6 +1711,8 @@ func TestTaskHandler_ListTasks_NarrowsToReadableTypes(t *testing.T) {
 
 // TestTaskHandler_ExecuteTaskSignature covers the dispatch endpoint's only
 // authentication.
+//
+// Requirements: SEND-184.
 func TestTaskHandler_ExecuteTaskSignature(t *testing.T) {
 	const secretKey = "test-secret-key"
 	body := []byte(`{"workspace_id":"ws-1","id":"11111111-1111-4111-8111-111111111111"}`)
@@ -1817,7 +1818,7 @@ func TestTaskHandler_ExecuteTaskSignature(t *testing.T) {
 		mockAuth.EXPECT().AuthenticateUserForWorkspace(gomock.Any(), gomock.Any()).Times(0)
 
 		mockTaskService.EXPECT().GetTask(gomock.Any(), "ws-1", "11111111-1111-4111-8111-111111111111").
-			Return(&domain.Task{ID: "11111111-1111-4111-8111-111111111111", MaxRuntime: 60, Type: "send_broadcast"}, nil)
+			Return(&domain.Task{ID: "11111111-1111-4111-8111-111111111111", MaxRuntime: 60, Type: "build_segment"}, nil)
 		mockTaskService.EXPECT().ExecuteTask(gomock.Any(), "ws-1", "11111111-1111-4111-8111-111111111111", gomock.Any()).Return(nil)
 
 		rec := httptest.NewRecorder()

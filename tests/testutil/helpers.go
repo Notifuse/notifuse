@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -15,7 +16,6 @@ import (
 	"time"
 
 	"github.com/Notifuse/notifuse/config"
-	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	"github.com/stretchr/testify/require"
 )
@@ -153,7 +153,7 @@ func NewIntegrationTestSuiteWithDirectScheduler(t *testing.T, appFactory func(*c
 // Prefer this over driving app.Shutdown(): shutdown also tears down the
 // connection pool, which races the very writes the assertions look for. Note
 // that the background workers share this context too, so cancelling also stops
-// the email queue worker.
+// the sending engine.
 func NewIntegrationTestSuiteWithDirectSchedulerCtx(t *testing.T, ctx context.Context, appFactory func(*config.Config) AppInterface) *IntegrationTestSuite {
 	if os.Getenv("INTEGRATION_TESTS") != "true" {
 		t.Skip("Skipping integration test. Set INTEGRATION_TESTS=true to run.")
@@ -462,14 +462,6 @@ func SetupTestEnvironment() {
 	// Use faster SMTP dial timeout for tests (2s instead of 30s)
 	// This dramatically speeds up ESP failure tests that connect to non-existent ports
 	os.Setenv("SMTP_DIAL_TIMEOUT", "2s")
-
-	// Use faster circuit breaker cooldown for tests (2s instead of 1min)
-	// This dramatically speeds up ESP failure tests that wait for circuit breaker to reset
-	os.Setenv("CIRCUIT_BREAKER_COOLDOWN", "2s")
-
-	// Use faster retry backoff base for tests (2s instead of 1min)
-	// This speeds up tests that verify retry behavior
-	os.Setenv("EMAIL_QUEUE_RETRY_BASE", "2s")
 }
 
 // CleanupTestEnvironment cleans up test environment variables and connections
@@ -483,8 +475,6 @@ func CleanupTestEnvironment() {
 	os.Unsetenv("TEST_DB_PASSWORD")
 	os.Unsetenv("ENVIRONMENT")
 	os.Unsetenv("SMTP_DIAL_TIMEOUT")
-	os.Unsetenv("CIRCUIT_BREAKER_COOLDOWN")
-	os.Unsetenv("EMAIL_QUEUE_RETRY_BASE")
 }
 
 // CleanupAllTestConnections cleans up the global connection pool
@@ -499,29 +489,12 @@ func GetTestConnectionCount() int {
 	return pool.GetConnectionCount()
 }
 
-// WaitAndExecuteTasks is a helper method for A/B testing integration tests
-// It executes pending tasks multiple times with delays to simulate real task execution
-func WaitAndExecuteTasks(client *APIClient, rounds int, delayBetweenRounds time.Duration) error {
-	for i := 0; i < rounds; i++ {
-		if i > 0 {
-			time.Sleep(delayBetweenRounds)
-		}
-
-		resp, err := client.ExecutePendingTasks(10)
-		if err != nil {
-			return fmt.Errorf("failed to execute tasks on round %d: %w", i+1, err)
-		}
-		resp.Body.Close()
-	}
-	return nil
-}
-
-// WaitForBroadcastStatus polls a broadcast until it reaches one of the expected statuses
-// This is useful for A/B testing scenarios where we need to wait for phase transitions
-// Returns the actual status reached, or error if timeout or failure occurs
+// WaitForBroadcastStatus polls a broadcast until it reaches one of the expected statuses, and returns it. The
+// worker moves the broadcasts, so a test calls StartBackgroundWorkers first.
 func WaitForBroadcastStatus(t *testing.T, client *APIClient, broadcastID string, acceptableStatuses []string, timeout time.Duration) (string, error) {
 	deadline := time.Now().Add(timeout)
-	pollInterval := 500 * time.Millisecond
+	pollInterval := 100 * time.Millisecond
+	lastStatus := ""
 
 	for time.Now().Before(deadline) {
 		resp, err := client.GetBroadcast(broadcastID)
@@ -539,8 +512,10 @@ func WaitForBroadcastStatus(t *testing.T, client *APIClient, broadcastID string,
 
 		if broadcastData, ok := result["broadcast"].(map[string]interface{}); ok {
 			if status, ok := broadcastData["status"].(string); ok {
-				// Log current status for debugging
-				t.Logf("Broadcast %s current status: %s", broadcastID, status)
+				if status != lastStatus {
+					t.Logf("Broadcast %s current status: %s", broadcastID, status)
+					lastStatus = status
+				}
 
 				// Check if we've reached an acceptable status
 				for _, acceptable := range acceptableStatuses {
@@ -559,162 +534,7 @@ func WaitForBroadcastStatus(t *testing.T, client *APIClient, broadcastID string,
 		time.Sleep(pollInterval)
 	}
 
-	return "", fmt.Errorf("timeout waiting for broadcast to reach status %v after %v", acceptableStatuses, timeout)
-}
-
-// WaitForBroadcastStatusWithExecution waits for a broadcast to reach one of the acceptable statuses
-// while continuously executing pending tasks. This is the recommended helper for A/B testing flows
-// that require task orchestration to complete.
-//
-// This function differs from WaitForBroadcastStatus by actively executing tasks during the wait,
-// which is necessary for broadcasts that need continuous task processing to transition through phases.
-//
-// Parameters:
-//   - t: testing context for logging
-//   - client: API client for making requests
-//   - broadcastID: ID of the broadcast to monitor
-//   - acceptableStatuses: list of statuses that indicate success
-//   - timeout: maximum time to wait
-//
-// Returns the final status reached or an error if timeout occurs.
-func WaitForBroadcastStatusWithExecution(t *testing.T, client *APIClient, broadcastID string, acceptableStatuses []string, timeout time.Duration) (string, error) {
-	deadline := time.Now().Add(timeout)
-	// The harness makes a send-now task due shortly after it is scheduled (see
-	// NewServerManager), and a broadcast takes more than one task run: polling at
-	// this pace keeps the wait close to that instead of rounding each run up to
-	// seconds. Only failures and status changes are logged, so a long wait stays
-	// readable in CI logs.
-	pollInterval := 250 * time.Millisecond
-	taskExecutionInterval := 500 * time.Millisecond
-	lastTaskExecution := time.Now()
-	lastStatus := ""
-
-	t.Logf("Starting WaitForBroadcastStatusWithExecution for broadcast %s (timeout: %v)", broadcastID, timeout)
-	t.Logf("Acceptable statuses: %v", acceptableStatuses)
-
-	iterationCount := 0
-	taskExecutionCount := 0
-
-	for time.Now().Before(deadline) {
-		iterationCount++
-
-		// Execute pending tasks periodically
-		if time.Since(lastTaskExecution) >= taskExecutionInterval {
-			taskExecutionCount++
-
-			execResp, err := client.ExecutePendingTasks(10)
-			if err != nil {
-				t.Logf("Warning: ExecutePendingTasks failed (cycle %d): %v", taskExecutionCount, err)
-			} else {
-				execResp.Body.Close()
-			}
-
-			lastTaskExecution = time.Now()
-
-			// Give tasks time to process
-			time.Sleep(100 * time.Millisecond)
-		}
-
-		// Check broadcast status
-		resp, err := client.GetBroadcast(broadcastID)
-		if err != nil {
-			return "", fmt.Errorf("failed to get broadcast: %w", err)
-		}
-
-		var result map[string]interface{}
-		err = json.NewDecoder(resp.Body).Decode(&result)
-		resp.Body.Close()
-
-		if err != nil {
-			return "", fmt.Errorf("failed to decode broadcast response: %w", err)
-		}
-
-		if broadcastData, ok := result["broadcast"].(map[string]interface{}); ok {
-			if status, ok := broadcastData["status"].(string); ok {
-				// Log current status every few iterations
-				if status != lastStatus {
-					t.Logf("Broadcast %s current status: %s (iteration %d, %d task executions)",
-						broadcastID, status, iterationCount, taskExecutionCount)
-					lastStatus = status
-				}
-
-				// Check if we've reached an acceptable status
-				for _, acceptable := range acceptableStatuses {
-					if status == acceptable {
-						t.Logf("✓ Broadcast reached acceptable status '%s' after %d iterations and %d task executions",
-							status, iterationCount, taskExecutionCount)
-						return status, nil
-					}
-				}
-
-				// Check for failure states
-				if status == "failed" || status == "cancelled" {
-					// Get diagnostic info
-					phase := ""
-					progress := 0.0
-					if state, ok := broadcastData["state"].(map[string]interface{}); ok {
-						if phaseVal, ok := state["phase"].(string); ok {
-							phase = phaseVal
-						}
-						if progressVal, ok := state["progress"].(float64); ok {
-							progress = progressVal
-						}
-					}
-
-					return status, fmt.Errorf("broadcast reached terminal failure state: %s (phase: %s, progress: %.1f%%)",
-						status, phase, progress*100)
-				}
-			}
-		}
-
-		time.Sleep(pollInterval)
-	}
-
-	// Timeout - gather diagnostic information
-	resp, err := client.GetBroadcast(broadcastID)
-	if err == nil {
-		var result map[string]interface{}
-		if err := json.NewDecoder(resp.Body).Decode(&result); err == nil {
-			if broadcastData, ok := result["broadcast"].(map[string]interface{}); ok {
-				status, _ := broadcastData["status"].(string)
-
-				// Extract detailed state info
-				phase := "unknown"
-				progress := 0.0
-				enqueuedCount := 0
-				totalRecipients := 0
-
-				if state, ok := broadcastData["state"].(map[string]interface{}); ok {
-					if phaseVal, ok := state["phase"].(string); ok {
-						phase = phaseVal
-					}
-					if progressVal, ok := state["progress"].(float64); ok {
-						progress = progressVal
-					}
-				}
-
-				if enqueuedCountVal, ok := broadcastData["enqueued_count"].(float64); ok {
-					enqueuedCount = int(enqueuedCountVal)
-				}
-				if totalVal, ok := broadcastData["total_recipients"].(float64); ok {
-					totalRecipients = int(totalVal)
-				}
-
-				t.Logf("TIMEOUT DIAGNOSTICS for broadcast %s:", broadcastID)
-				t.Logf("  Current status: %s", status)
-				t.Logf("  Phase: %s", phase)
-				t.Logf("  Progress: %.1f%%", progress*100)
-				t.Logf("  Recipients: %d enqueued, %d total", enqueuedCount, totalRecipients)
-				t.Logf("  Iterations: %d", iterationCount)
-				t.Logf("  Task executions: %d", taskExecutionCount)
-				t.Logf("  Expected statuses: %v", acceptableStatuses)
-			}
-		}
-		resp.Body.Close()
-	}
-
-	return "", fmt.Errorf("timeout waiting for broadcast to reach status %v after %v (executed %d task cycles)",
-		acceptableStatuses, timeout, taskExecutionCount)
+	return "", fmt.Errorf("timeout waiting for broadcast to reach status %v after %v (it is %s)", acceptableStatuses, timeout, lastStatus)
 }
 
 // VerifyBroadcastWinnerTemplate checks that a broadcast has the expected winning template
@@ -1290,7 +1110,7 @@ func WaitForMailpitMessageByRecipient(t *testing.T, recipientEmail string, timeo
 	pollInterval := 500 * time.Millisecond
 
 	for time.Now().Before(deadline) {
-		resp, err := httpClient.Get("http://localhost:8025/api/v1/messages")
+		resp, err := httpClient.Get("http://localhost:8025/api/v1/search?query=" + url.QueryEscape("to:"+recipientEmail))
 		if err != nil {
 			t.Logf("Failed to connect to Mailpit: %v", err)
 			time.Sleep(pollInterval)
@@ -1549,139 +1369,45 @@ func WaitForMailpitMessagesFast(t *testing.T, subject string, timeout time.Durat
 	return nil, fmt.Errorf("timeout waiting for messages with subject '%s'", subject)
 }
 
-// ============================================================================
-// Email Queue Helpers
-// ============================================================================
-
-// WaitForQueueEmpty waits for the email queue to be empty (no pending or processing entries)
-func WaitForQueueEmpty(t *testing.T, queueRepo domain.EmailQueueRepository, workspaceID string, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	pollInterval := 500 * time.Millisecond
-
-	t.Logf("Waiting for email queue to be empty (workspace: %s, timeout: %v)", workspaceID, timeout)
-
-	for time.Now().Before(deadline) {
-		stats, err := queueRepo.GetStats(context.Background(), workspaceID)
-		if err != nil {
-			t.Logf("Warning: failed to get queue stats: %v", err)
-			time.Sleep(pollInterval)
-			continue
+// CountWaitingEmails gives how many emails of a workspace the sending engine still has to conclude, by status.
+func CountWaitingEmails(app AppInterface, workspaceID string) (map[string]int, error) {
+	db, err := app.GetWorkspaceRepository().GetConnection(context.Background(), workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open the workspace database: %w", err)
+	}
+	rows, err := db.QueryContext(context.Background(), `SELECT status, COUNT(*) FROM send_requests GROUP BY status`)
+	if err != nil {
+		return nil, fmt.Errorf("failed to count the waiting emails: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	counts := map[string]int{}
+	for rows.Next() {
+		var status string
+		var count int
+		if err := rows.Scan(&status, &count); err != nil {
+			return nil, fmt.Errorf("failed to read the waiting emails: %w", err)
 		}
+		counts[status] = count
+	}
+	return counts, rows.Err()
+}
 
-		activeCount := stats.Pending + stats.Processing
-		if activeCount == 0 {
-			// Note: sent entries are deleted immediately, not tracked in stats
-			t.Logf("Email queue is empty (failed: %d)", stats.Failed)
+// WaitForEmailsToLeave waits until the sending engine has concluded every email of a workspace, sent or not.
+// Those of a paused broadcast wait for someone, so they do not count.
+func WaitForEmailsToLeave(t *testing.T, app AppInterface, workspaceID string, timeout time.Duration) error {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for {
+		counts, err := CountWaitingEmails(app, workspaceID)
+		if err != nil {
+			return err
+		}
+		if counts["queued"]+counts["claimed"]+counts["retry"] == 0 {
 			return nil
 		}
-
-		t.Logf("Queue status - pending: %d, processing: %d, failed: %d",
-			stats.Pending, stats.Processing, stats.Failed)
-
-		time.Sleep(pollInterval)
-	}
-
-	// Get final stats for error message
-	finalStats, _ := queueRepo.GetStats(context.Background(), workspaceID)
-	return fmt.Errorf("timeout waiting for queue to be empty (pending: %d, processing: %d after %v)",
-		finalStats.Pending, finalStats.Processing, timeout)
-}
-
-// WaitForQueueStats waits for the email queue to reach specific stats
-// Note: Since sent entries are deleted immediately, this only waits for failed count and empty queue
-func WaitForQueueStats(t *testing.T, queueRepo domain.EmailQueueRepository, workspaceID string,
-	expectedSent, expectedFailed int64, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	pollInterval := 500 * time.Millisecond
-
-	// Note: expectedSent is kept for API compatibility but ignored since sent entries are deleted immediately
-	t.Logf("Waiting for queue stats: failed=%d (workspace: %s, timeout: %v)",
-		expectedFailed, workspaceID, timeout)
-
-	for time.Now().Before(deadline) {
-		stats, err := queueRepo.GetStats(context.Background(), workspaceID)
-		if err != nil {
-			t.Logf("Warning: failed to get queue stats: %v", err)
-			time.Sleep(pollInterval)
-			continue
+		if time.Now().After(deadline) {
+			return fmt.Errorf("emails still wait after %v: %v", timeout, counts)
 		}
-
-		// Check if we've reached expected stats (sent entries are deleted, so just check failed and empty queue)
-		if stats.Failed >= expectedFailed && stats.Pending == 0 && stats.Processing == 0 {
-			t.Logf("Queue reached expected stats - failed: %d", stats.Failed)
-			return nil
-		}
-
-		t.Logf("Queue status - pending: %d, processing: %d, failed: %d/%d",
-			stats.Pending, stats.Processing, stats.Failed, expectedFailed)
-
-		time.Sleep(pollInterval)
-	}
-
-	// Get final stats for error message
-	finalStats, _ := queueRepo.GetStats(context.Background(), workspaceID)
-	return fmt.Errorf("timeout waiting for queue stats (got failed=%d, expected failed=%d after %v)",
-		finalStats.Failed, expectedFailed, timeout)
-}
-
-// WaitForQueueProcessed waits for all pending entries to be processed (either sent or failed)
-// Note: Sent entries are deleted immediately, so we wait until the queue is empty
-func WaitForQueueProcessed(t *testing.T, queueRepo domain.EmailQueueRepository, workspaceID string,
-	expectedTotal int64, timeout time.Duration) (*domain.EmailQueueStats, error) {
-	deadline := time.Now().Add(timeout)
-	pollInterval := 500 * time.Millisecond
-
-	t.Logf("Waiting for %d queue entries to be processed (workspace: %s, timeout: %v)",
-		expectedTotal, workspaceID, timeout)
-
-	for time.Now().Before(deadline) {
-		stats, err := queueRepo.GetStats(context.Background(), workspaceID)
-		if err != nil {
-			t.Logf("Warning: failed to get queue stats: %v", err)
-			time.Sleep(pollInterval)
-			continue
-		}
-
-		// Sent entries are deleted immediately, so just check if queue is empty (or only has failures)
-		if stats.Pending == 0 && stats.Processing == 0 {
-			t.Logf("Queue processing complete - failed: %d", stats.Failed)
-			return stats, nil
-		}
-
-		t.Logf("Queue progress - pending: %d, processing: %d, failed: %d",
-			stats.Pending, stats.Processing, stats.Failed)
-
-		time.Sleep(pollInterval)
-	}
-
-	// Get final stats for error message
-	finalStats, _ := queueRepo.GetStats(context.Background(), workspaceID)
-	return finalStats, fmt.Errorf("timeout waiting for queue processing (pending: %d, processing: %d after %v)",
-		finalStats.Pending, finalStats.Processing, timeout)
-}
-
-// CreateTestEmailQueueEntry creates a test email queue entry with sensible defaults
-func CreateTestEmailQueueEntry(integrationID, contactEmail, sourceID string, sourceType domain.EmailQueueSourceType) *domain.EmailQueueEntry {
-	return &domain.EmailQueueEntry{
-		Status:        domain.EmailQueueStatusPending,
-		Priority:      domain.EmailQueuePriorityMarketing,
-		SourceType:    sourceType,
-		SourceID:      sourceID,
-		IntegrationID: integrationID,
-		ProviderKind:  domain.EmailProviderKindSMTP,
-		ContactEmail:  contactEmail,
-		MessageID:     fmt.Sprintf("msg-%s", GenerateRandomString(8)),
-		TemplateID:    fmt.Sprintf("tpl-%s", GenerateRandomString(8)),
-		Payload: domain.EmailQueuePayload{
-			FromAddress:        "test@example.com",
-			FromName:           "Test Sender",
-			Subject:            fmt.Sprintf("Test Email %s", GenerateRandomString(4)),
-			HTMLContent:        "<html><body><h1>Test Email</h1><p>This is a test email.</p></body></html>",
-			RateLimitPerMinute: 6000, // High rate for tests
-		},
-		Attempts:    0,
-		MaxAttempts: 3,
-		CreatedAt:   time.Now().UTC(),
-		UpdatedAt:   time.Now().UTC(),
+		time.Sleep(100 * time.Millisecond)
 	}
 }

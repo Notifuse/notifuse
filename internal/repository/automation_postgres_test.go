@@ -13,7 +13,9 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/domain/mocks"
 	"github.com/Notifuse/notifuse/internal/service"
+	"github.com/golang/mock/gomock"
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -942,7 +944,7 @@ func TestAutomationRepository_ClaimScheduledContactAutomations(t *testing.T) {
 	// One statement picks the due journeys of live automations under row locks, moves their
 	// scheduled_at ahead by the lease and returns them, oldest first.
 	claimQuery := `(?s)WITH picked AS \(\s*SELECT ca\.id, ca\.scheduled_at AS due_at\s+FROM contact_automations ca\s+JOIN automations a ON ca\.automation_id = a\.id\s+` +
-		`WHERE ca\.status = 'active'\s+AND ca\.scheduled_at <= NOW\(\)\s+AND a\.status = 'live'\s+AND a\.deleted_at IS NULL\s+` +
+		`WHERE ca\.status = 'active'\s+AND ca\.scheduled_at <= NOW\(\)\s+AND a\.status = 'live'\s+AND a\.deleted_at IS NULL\s+AND EXISTS \(SELECT 1 FROM engine_state WHERE id = 1 AND active_version = 1 AND migration_status = 'ready'\)\s+` +
 		`ORDER BY ca\.scheduled_at ASC\s+LIMIT \$1\s+FOR UPDATE OF ca SKIP LOCKED\s*\), claimed AS \(\s*` +
 		`UPDATE contact_automations ca\s+SET scheduled_at = NOW\(\) \+ \$2 \* INTERVAL '1 millisecond'\s+FROM picked\s+WHERE ca\.id = picked\.id\s+RETURNING .*picked\.due_at\s*\)` +
 		`.*FROM claimed\s+ORDER BY due_at ASC`
@@ -981,29 +983,52 @@ func TestAutomationRepository_ClaimScheduledContactAutomations(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
+func TestJourneysAreHeldDuringUpgrades(t *testing.T) {
+	db, mock, _ := setupAutomationMock(t)
+	defer func() { _ = db.Close() }()
+	workspaceRepo := mocks.NewMockWorkspaceRepository(gomock.NewController(t))
+	workspaceRepo.EXPECT().GetConnection(gomock.Any(), "ws").Return(db, nil).Times(2)
+	const held = `AND EXISTS \(SELECT 1 FROM engine_state WHERE id = 1 AND active_version = 1 AND migration_status = 'ready'\)`
+	repo := NewAutomationRepository(workspaceRepo, nil)
+
+	mock.ExpectQuery(`(?s)AND a\.deleted_at IS NULL\s+` + held + `\s+ORDER BY`).WillReturnRows(sqlmock.NewRows([]string{"id"}))
+	claimed, err := repo.ClaimScheduledContactAutomations(context.Background(), "ws", 10, time.Minute)
+	require.NoError(t, err)
+	assert.Empty(t, claimed)
+
+	mock.ExpectQuery(`(?s)AND scheduled_at = \$2\s+` + held + `\s+RETURNING`).WillReturnRows(sqlmock.NewRows([]string{"scheduled_at"}))
+	_, renewed, err := repo.RenewContactAutomationClaim(context.Background(), "ws", "journey", time.Now(), time.Minute)
+	require.NoError(t, err)
+	assert.False(t, renewed)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestAutomationRepository_RenewContactAutomationClaim(t *testing.T) {
 	ctx := context.Background()
 	token := time.Date(2026, 11, 13, 8, 0, 0, 123456000, time.UTC)
 	lease := 5 * time.Minute
-	renewQuery := `UPDATE contact_automations\s+SET scheduled_at = NOW\(\) \+ \$3 \* INTERVAL '1 millisecond'\s+WHERE id = \$1 AND status = 'active' AND scheduled_at = \$2`
+	renewQuery := `UPDATE contact_automations\s+SET scheduled_at = NOW\(\) \+ \$3 \* INTERVAL '1 millisecond'\s+WHERE id = \$1 AND status = 'active' AND scheduled_at = \$2\s+AND EXISTS \(SELECT 1 FROM engine_state WHERE id = 1 AND active_version = 1 AND migration_status = 'ready'\)\s+RETURNING scheduled_at`
 
-	t.Run("the holder of the claim renews it", func(t *testing.T) {
+	t.Run("the holder of the claim renews it and gets the new token", func(t *testing.T) {
 		db, mock, repo := setupAutomationMock(t)
 		defer func() { _ = db.Close() }()
-		mock.ExpectExec(renewQuery).WithArgs("ca-1", token, lease.Milliseconds()).WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectQuery(renewQuery).WithArgs("ca-1", token, lease.Milliseconds()).
+			WillReturnRows(sqlmock.NewRows([]string{"scheduled_at"}).AddRow(token.Add(time.Minute)))
 
-		renewed, err := repo.RenewContactAutomationClaim(ctx, "ws", "ca-1", token, lease)
+		newToken, renewed, err := repo.RenewContactAutomationClaim(ctx, "ws", "ca-1", token, lease)
 		require.NoError(t, err)
 		assert.True(t, renewed)
+		assert.Equal(t, token.Add(time.Minute), newToken)
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})
 
 	t.Run("a claim taken over or a journey that ended is not renewed", func(t *testing.T) {
 		db, mock, repo := setupAutomationMock(t)
 		defer func() { _ = db.Close() }()
-		mock.ExpectExec(renewQuery).WithArgs("ca-1", token, lease.Milliseconds()).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery(renewQuery).WithArgs("ca-1", token, lease.Milliseconds()).
+			WillReturnRows(sqlmock.NewRows([]string{"scheduled_at"}))
 
-		renewed, err := repo.RenewContactAutomationClaim(ctx, "ws", "ca-1", token, lease)
+		_, renewed, err := repo.RenewContactAutomationClaim(ctx, "ws", "ca-1", token, lease)
 		require.NoError(t, err)
 		assert.False(t, renewed)
 		assert.NoError(t, mock.ExpectationsWereMet())
@@ -1012,21 +1037,11 @@ func TestAutomationRepository_RenewContactAutomationClaim(t *testing.T) {
 	t.Run("a database error is wrapped", func(t *testing.T) {
 		db, mock, repo := setupAutomationMock(t)
 		defer func() { _ = db.Close() }()
-		mock.ExpectExec(renewQuery).WillReturnError(fmt.Errorf("db down"))
+		mock.ExpectQuery(renewQuery).WillReturnError(fmt.Errorf("db down"))
 
-		renewed, err := repo.RenewContactAutomationClaim(ctx, "ws", "ca-1", token, lease)
+		_, renewed, err := repo.RenewContactAutomationClaim(ctx, "ws", "ca-1", token, lease)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to renew contact automation claim")
-		assert.False(t, renewed)
-	})
-
-	t.Run("an unreadable result is an error", func(t *testing.T) {
-		db, mock, repo := setupAutomationMock(t)
-		defer func() { _ = db.Close() }()
-		mock.ExpectExec(renewQuery).WillReturnResult(sqlmock.NewErrorResult(fmt.Errorf("no count")))
-
-		renewed, err := repo.RenewContactAutomationClaim(ctx, "ws", "ca-1", token, lease)
-		require.Error(t, err)
 		assert.False(t, renewed)
 	})
 }

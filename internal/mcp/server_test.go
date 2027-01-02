@@ -43,7 +43,7 @@ func TestToolsList_FilteredByPermissionsAndSwitch(t *testing.T) {
 		f := newFixture(t)
 		f.reachable(contactsRead())
 		assert.Equal(t, []string{
-			"count_contacts", "get_company", "get_contact", "get_contact_timeline", "list_analytics_schemas", "list_companies", "list_workspaces", "query_analytics", "search_contacts",
+			"count_contacts", "get_address_blocks", "get_company", "get_contact", "get_contact_timeline", "list_analytics_schemas", "list_companies", "list_workspaces", "query_analytics", "search_contacts",
 		}, f.listToolNames())
 	})
 
@@ -64,7 +64,7 @@ func TestToolsList_FilteredByPermissionsAndSwitch(t *testing.T) {
 		// schema's, checked at call time. The contact writes need contacts:write
 		// alone, and so do the company writes, which follow the contacts permission.
 		assert.Equal(t, []string{
-			"delete_contact", "link_contact_to_company", "list_analytics_schemas", "list_workspaces", "query_analytics", "track_custom_event",
+			"delete_contact", "lift_address_block", "link_contact_to_company", "list_analytics_schemas", "list_workspaces", "query_analytics", "track_custom_event",
 			"unlink_contact_from_company", "upsert_company", "upsert_contact",
 		}, f.listToolNames())
 	})
@@ -77,7 +77,7 @@ func TestToolsList_FilteredByPermissionsAndSwitch(t *testing.T) {
 		g := newFixture(t)
 		g.reachable(domain.UserPermissions{domain.PermissionResourceLists: {Read: true, Write: true}, domain.PermissionResourceContacts: {Write: true}})
 		assert.Equal(t, []string{
-			"create_list", "delete_contact", "delete_list", "link_contact_to_company", "list_analytics_schemas", "list_lists", "list_workspaces", "query_analytics",
+			"create_list", "delete_contact", "delete_list", "lift_address_block", "link_contact_to_company", "list_analytics_schemas", "list_lists", "list_workspaces", "query_analytics",
 			"remove_contact_from_list", "set_contact_list_status", "subscribe_contact_to_list", "track_custom_event", "unlink_contact_from_company", "update_list",
 			"upsert_company", "upsert_contact",
 		}, g.listToolNames())

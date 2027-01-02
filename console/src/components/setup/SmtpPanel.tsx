@@ -15,7 +15,6 @@ type TestResult = { ok: true; target: string; at: Date } | { ok: false; message:
 const DOCS = [
   { name: 'Amazon SES', href: 'https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials.html' },
   { name: 'Mailgun', href: 'https://documentation.mailgun.com/docs/mailgun/user-manual/sending-messages/send-smtp' },
-  { name: 'SparkPost', href: 'https://developers.sparkpost.com/api/smtp/' },
   { name: 'Postmark', href: 'https://postmarkapp.com/developer/user-guide/send-email-with-smtp' }
 ]
 

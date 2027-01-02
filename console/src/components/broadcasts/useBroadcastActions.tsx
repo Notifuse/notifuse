@@ -17,16 +17,13 @@ const errorText = (error: unknown) => (error instanceof Error && error.message ?
 const refusedForSender = (error: unknown) =>
   error instanceof ApiError && error.status === 400 && /\bsender\b/i.test(error.message)
 
-// Back to draft refused because the sending has started, though the console saw no start yet
-// (no start date, no progress read): the server's English validation error (400) says so.
-const refusedAsStarted = (error: unknown) =>
-  error instanceof ApiError && error.status === 400 && /started sending/i.test(error.message)
+// Statuses whose delete the server refuses only while some emails are leaving.
+const LEAVING_REFUSAL_STATUSES = ['draft', 'cancelled', 'failed', 'completed']
 
-// Statuses whose delete the server refuses only for emails still in the queue.
-const QUEUE_REFUSAL_STATUSES = ['draft', 'cancelled', 'failed', 'processed']
-
-// The status a 409 answer to broadcasts.delete read, from its invalid_state.
-const refusedDeleteStatus = (data: unknown): string | undefined => {
+// The status the broadcast had when the server refused an action (409), from its invalid_state.
+const refusedStatusOf = (error: unknown): string | undefined => {
+  if (!(error instanceof ApiError) || error.status !== 409) return undefined
+  const data: unknown = error.data
   if (typeof data !== 'object' || data === null || !('invalid_state' in data)) return undefined
   const state = (data as { invalid_state?: { status?: unknown } }).invalid_state
   return typeof state?.status === 'string' && state.status !== '' ? state.status : undefined
@@ -34,7 +31,7 @@ const refusedDeleteStatus = (data: unknown): string | undefined => {
 
 /**
  * The lifecycle actions of a broadcast, with their current confirmations and messages. Each
- * success invalidates the broadcast, its stats, its task and every list of the workspace.
+ * success invalidates the broadcast, its stats and every list of the workspace.
  */
 export function useBroadcastActions(workspaceId: string) {
   const { t } = useLingui()
@@ -44,10 +41,10 @@ export function useBroadcastActions(workspaceId: string) {
   const invalidate = (id: string) => {
     queryClient.invalidateQueries({ queryKey: ['broadcast', workspaceId, id] })
     queryClient.invalidateQueries({ queryKey: ['broadcast-stats', workspaceId, id] })
-    queryClient.invalidateQueries({ queryKey: ['task', workspaceId, id] })
     queryClient.invalidateQueries({ queryKey: ['testResults', workspaceId, id] })
-    queryClient.invalidateQueries({ queryKey: ['broadcast-tasks', workspaceId] })
     queryClient.invalidateQueries({ queryKey: ['broadcasts', workspaceId] })
+    // A short retry may be over before the list sees it sending.
+    queryClient.invalidateQueries({ queryKey: ['broadcast-page-stats', workspaceId] })
   }
 
   const run = async (action: ConfirmedAction, broadcast: Broadcast) => {
@@ -74,10 +71,12 @@ export function useBroadcastActions(workspaceId: string) {
         case 'retryFailed': {
           const { requeued } = await broadcastApi.retryFailed(params)
           message.success(
-            t`${plural(requeued, {
-              one: '# recipient queued for another attempt',
-              other: '# recipients queued for another attempt'
-            })}`
+            requeued > 0
+              ? t`${plural(requeued, {
+                  one: '# recipient queued for another attempt',
+                  other: '# recipients queued for another attempt'
+                })}`
+              : t`Broadcast "${name}" is sending again`
           )
           break
         }
@@ -94,7 +93,9 @@ export function useBroadcastActions(workspaceId: string) {
           message.error(
             refusedForSender(error)
               ? t`A variation's sender is no longer one of the marketing integration's senders. Choose its sender again, then resume.`
-              : t`Failed to resume broadcast`
+              : error instanceof ApiError && error.status === 409 && reason
+                ? reason // The server says what is missing.
+                : t`Failed to resume broadcast`
           )
           break
         case 'cancel':
@@ -102,11 +103,11 @@ export function useBroadcastActions(workspaceId: string) {
           break
         case 'unschedule':
           message.error(
-            refusedAsStarted(error)
+            refusedStatusOf(error)
               ? t`This broadcast has started sending, so it can no longer go back to draft. Cancel it instead.`
               : t`Failed to send the broadcast back to draft`
           )
-          // Read again: a broadcast found started shows its start date or progress, and drops Back to draft.
+          // Read again: a broadcast found started shows it, and drops Back to draft.
           invalidate(broadcast.id)
           break
         case 'retryFailed':
@@ -173,7 +174,9 @@ export function useBroadcastActions(workspaceId: string) {
       },
       resume: {
         title: t`Resume broadcast?`,
-        content: t`The broadcast will continue sending from where it was paused.`,
+        content: broadcast.started_at
+          ? t`The broadcast will continue sending from where it was paused.`
+          : t`It will be sent at its date, or now if that date has passed.`,
         okText: t`Yes, resume`,
         cancelText: t`Cancel`
       },
@@ -190,8 +193,11 @@ export function useBroadcastActions(workspaceId: string) {
         cancelText: t`No`
       },
       retryFailed: {
-        title: t`Retry the failed recipients?`,
-        content: t`They will be sent the same email again. Fix whatever the provider objected to first, or they will fail a second time.`,
+        title: broadcast.status === 'failed' ? t`Retry this broadcast?` : t`Retry the failed recipients?`,
+        content:
+          broadcast.status === 'failed'
+            ? t`It goes on with everyone who has not received it yet, with the latest version of its templates.`
+            : t`It is sent to everyone whose email failed, expired or was never created, with the latest version of its templates. Fix what the provider refused first, or it will fail again.`,
         okText: t`Yes, retry`,
         cancelText: t`Cancel`
       }
@@ -234,19 +240,18 @@ export function useBroadcastActions(workspaceId: string) {
       await broadcastApi.delete({ workspace_id: workspaceId, id: broadcast.id })
     } catch (error) {
       // The server refuses (409) a broadcast that can still send, naming the status it read.
-      const refusedStatus =
-        error instanceof ApiError && error.status === 409 ? refusedDeleteStatus(error.data) : undefined
+      const refusedStatus = refusedStatusOf(error)
       if (refusedStatus === 'scheduled') {
         message.error(t`This broadcast is scheduled. Send it back to draft or cancel it, then delete it.`)
-      } else if (refusedStatus !== undefined && QUEUE_REFUSAL_STATUSES.includes(refusedStatus)) {
-        // A status the server lets through to the queue check: emails of it are still in the queue.
+      } else if (refusedStatus !== undefined && LEAVING_REFUSAL_STATUSES.includes(refusedStatus)) {
+        // A status that can be deleted once its last emails have left.
         message.error(t`This broadcast still has emails being sent. Try again once they have gone out.`)
       } else if (refusedStatus !== undefined) {
         message.error(t`This broadcast can still send. Cancel it, then delete it.`)
       } else {
         message.error(t`Failed to delete broadcast`)
       }
-      // Read it again: its status or queue changed, or it is already gone (404).
+      // Read it again: its status changed, or it is already gone (404).
       invalidate(broadcast.id)
       return false
     }

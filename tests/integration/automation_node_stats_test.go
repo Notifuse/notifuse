@@ -297,12 +297,11 @@ func TestAutomationNodeStats(t *testing.T) {
 		assert.Equal(t, float64(e1.Opened+e2.Opened), waNumber(t, result.Data[0]["count_opened"]))
 	})
 
-	t.Run("an email still in the queue is queued; a permanent failure and a cancelled send are not sent", func(t *testing.T) {
+	t.Run("an email that waits is queued; a cancelled one and one without a message are not sent", func(t *testing.T) {
 		var caID string
 		require.NoError(t, db.QueryRowContext(ctx,
 			`SELECT id FROM contact_automations WHERE automation_id = $1 AND contact_id = (SELECT id FROM contacts WHERE email = $2)`, automationA, fr1).Scan(&caID))
-		// Three more email-1 executions of the same journey, each with a message ID the
-		// message history does not have.
+		// Three more email-1 executions of the same journey.
 		for _, messageID := range []string{"queued-" + suffix, "permanent-" + suffix, "cancelled-" + suffix} {
 			_, err := db.ExecContext(ctx, `
 				INSERT INTO automation_node_executions (id, contact_automation_id, automation_id, node_id, node_type, action, entered_at, completed_at, output)
@@ -310,28 +309,20 @@ func TestAutomationNodeStats(t *testing.T) {
 				shortuuid.New(), caID, automationA, email1, messageID)
 			require.NoError(t, err)
 		}
-		// A retry due tomorrow (out of the worker's reach today), entered twice, and a permanent
-		// failure. The cancelled send's message ID is still queued, but by automation B: it
-		// is not this automation's queue entry.
-		insertQueue := func(sourceID, messageID string, nextRetry interface{}) {
+		// The first waits for its next attempt; the third was cancelled, and the second is of a release that kept
+		// no message for a permanent failure.
+		for messageID, status := range map[string]domain.MessageStatus{"queued-" + suffix: domain.MessageStatusPending, "cancelled-" + suffix: domain.MessageStatusCancelled} {
 			_, err := db.ExecContext(ctx, `
-				INSERT INTO email_queue (id, status, source_type, source_id, integration_id, provider_kind, contact_email,
-				                         message_id, template_id, payload, attempts, max_attempts, next_retry_at)
-				VALUES ($1, 'failed', 'automation', $2, 'integration', 'smtp', $3, $4, $5, '{}'::jsonb, 1, 3, $6)`,
-				shortuuid.New(), sourceID, fr1, messageID, template.ID, nextRetry)
+				INSERT INTO message_history (id, contact_email, automation_id, template_id, channel, message_data, status, created_at, updated_at)
+				VALUES ($1, $2, $3, $4, 'email', '{}', $5, NOW(), NOW())`, messageID, fr1, automationA, template.ID, status)
 			require.NoError(t, err)
 		}
-		tomorrow := time.Now().UTC().Add(24 * time.Hour)
-		insertQueue(automationA, "queued-"+suffix, tomorrow)
-		insertQueue(automationA, "queued-"+suffix, tomorrow)
-		insertQueue(automationA, "permanent-"+suffix, nil)
-		insertQueue(automationB, "cancelled-"+suffix, tomorrow)
 
 		status, stats := nodeStats(t, automationA, nil)
 		require.Equal(t, http.StatusOK, status)
 		e1 := stats.Nodes[email1].Email
-		assert.Equal(t, int64(6), e1.Executions, "a message queued twice is one execution")
-		assert.Equal(t, int64(1), e1.Queued, "another automation's queue entry does not count")
+		assert.Equal(t, int64(6), e1.Executions)
+		assert.Equal(t, int64(1), e1.Queued)
 		assert.Equal(t, int64(2), e1.NotSent)
 		assert.Equal(t, int64(3), e1.Sent)
 		assert.Equal(t, int64(6), stats.Nodes[email1].Visits, "each pass counts: three more email-1 runs")

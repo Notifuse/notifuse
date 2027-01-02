@@ -191,7 +191,7 @@ const createPayload = () => (transactionalNotificationsApi.create as Mock).mock.
 const updatePayload = () => (transactionalNotificationsApi.update as Mock).mock.calls[0][0]
 
 const chooseMode = async (label: string) => {
-  await userEvent.click(screen.getByRole('combobox'))
+  await userEvent.click(screen.getByRole('combobox', { name: 'Tracking' }))
   const options = await screen.findAllByText(label)
   await userEvent.click(options[options.length - 1])
 }
@@ -467,7 +467,8 @@ describe('UpsertTransactionalNotificationDrawer: editing', () => {
           utm_campaign: 'transactional',
           utm_content: '',
           utm_term: 'spring_sale'
-        }
+        },
+        validity_duration: 0
       }
     })
     expect('metadata' in updatePayload().updates).toBe(false)
@@ -488,6 +489,19 @@ describe('UpsertTransactionalNotificationDrawer: editing', () => {
       utm_term: 'spring_sale',
       endpoint: 'https://track.example.com'
     })
+  })
+
+  it('keeps a duration set through the API, and sends the one chosen', async () => {
+    renderEditor({ notification: { ...makeNotification(), validity_duration: 1200 } })
+    await screen.findByDisplayValue('Welcome Email')
+    const duration = screen.getByLabelText('Stop trying after')
+    expect(duration.closest('.ant-select')).toHaveTextContent('20 minutes')
+    fireEvent.mouseDown(duration)
+    fireEvent.click(await screen.findByText('1 hour', { selector: '.ant-select-item-option-content' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => expect(transactionalNotificationsApi.update).toHaveBeenCalled())
+    expect(updatePayload().updates.validity_duration).toBe(3600)
   })
 
   it('sends an emptied description, which clears it', async () => {

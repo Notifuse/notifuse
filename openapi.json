@@ -857,7 +857,7 @@
     "/api/transactional.send": {
       "post": {
         "summary": "Send a transactional notification",
-        "description": "Sends a transactional notification to a contact through specified channels.\nRequires authentication.\n",
+        "description": "Sends a transactional notification to a contact.\n\nThe answer comes as soon as the email is stored, before it leaves. `status` is then `pending`: to\nknow what became of the email, subscribe a webhook to the `email.*` events.\n\nTwo calls with the same `external_id` send one email. The second one answers with the first\nmessage and `already: true`. If the first email failed, a new one is sent.\n",
         "operationId": "sendTransactionalNotification",
         "security": [
           {
@@ -876,7 +876,7 @@
         },
         "responses": {
           "200": {
-            "description": "Notification sent successfully",
+            "description": "The email is stored and about to leave, or a message already holds the `external_id`",
             "content": {
               "application/json": {
                 "schema": {
@@ -884,13 +884,38 @@
                   "properties": {
                     "message_id": {
                       "type": "string",
-                      "description": "Unique identifier for the sent message",
+                      "description": "Unique identifier of the message",
                       "example": "msg_1234567890abcdef"
                     },
                     "success": {
                       "type": "boolean",
-                      "description": "Whether the notification was sent successfully",
+                      "description": "Always `true`. The email was accepted by Notifuse, not yet by the email provider.",
                       "example": true
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "sent",
+                        "failed",
+                        "expired",
+                        "skipped",
+                        "cancelled"
+                      ],
+                      "description": "Where the message is. `pending` for a new one. Absent for a message sent before Notifuse 47.",
+                      "example": "pending"
+                    },
+                    "already": {
+                      "type": "boolean",
+                      "description": "Present and `true` when a message already held the `external_id`. This call sent nothing."
+                    },
+                    "previous_version": {
+                      "type": "boolean",
+                      "description": "Present and `true` with `already`, when that message was sent before Notifuse 47."
+                    },
+                    "possible_duplicate": {
+                      "type": "boolean",
+                      "description": "Present and `true` when an earlier email with the same `external_id` is recorded as not\nsent, but may have reached its recipient: the provider never answered.\n"
                     }
                   }
                 }
@@ -1005,6 +1030,267 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/SendingBusy"
+          }
+        }
+      }
+    },
+    "/api/messages.relaunch": {
+      "post": {
+        "summary": "Send a failed email again",
+        "description": "Sends again an email that failed in the last seven days, to the same recipient and with the same\ndata. The message keeps its ID and goes back to `pending`. An email that expired or was skipped is\nrefused, and so is one that the provider accepted.\n\nFor the emails of a broadcast, use `broadcasts.retryFailed`.\n\nRequires the transactional write permission.\n",
+        "operationId": "relaunchMessage",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "workspace_id",
+                  "id"
+                ],
+                "properties": {
+                  "workspace_id": {
+                    "type": "string",
+                    "description": "The ID of the workspace",
+                    "example": "ws_1234567890"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "The ID of the message, which `transactional.send` returned",
+                    "example": "msg_1234567890abcdef"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The email is about to leave again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message_id",
+                    "status"
+                  ],
+                  "properties": {
+                    "message_id": {
+                      "type": "string",
+                      "example": "msg_1234567890abcdef"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "pending"
+                    },
+                    "possible_duplicate": {
+                      "type": "boolean",
+                      "description": "Present and `true` when the earlier email may have reached its recipient, because the provider never answered"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "The message does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": "Message not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The email cannot be sent again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "reason"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "already_accepted",
+                        "still_running",
+                        "inputs_gone",
+                        "external_id_reused",
+                        "demo_mode",
+                        "contact_deleted",
+                        "address_changed"
+                      ],
+                      "example": "already_accepted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/SendingBusy"
+          }
+        }
+      }
+    },
+    "/api/suppressions.get": {
+      "get": {
+        "summary": "Get what blocks an address",
+        "description": "Returns what blocks the emails to an address, or blocked them before. An address that bounced or\ncomplained is blocked for the whole workspace, whatever lists its contact is on. The list is empty\nfor an address that nothing ever blocked.\n\nRequires the contacts read permission.\n",
+        "operationId": "getSuppressions",
+        "tags": [
+          "Contacts"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "ws_1234567890"
+          },
+          {
+            "name": "email",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "email"
+            },
+            "example": "user@example.com"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What blocks the address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "suppressions"
+                  ],
+                  "properties": {
+                    "suppressions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Suppression"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/suppressions.lift": {
+      "post": {
+        "summary": "Unblock an address",
+        "description": "Lets the emails that a cause stopped go to an address again. Do it when the address works again, or\nwhen the person asked for your emails. Emails stopped before are not sent. The contact stays\nunsubscribed from the lists they left. The audit log records the call.\n\nRequires the contacts write permission.\n",
+        "operationId": "liftSuppression",
+        "tags": [
+          "Contacts"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiftSuppressionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "lifted"
+                  ],
+                  "properties": {
+                    "lifted": {
+                      "type": "boolean",
+                      "description": "`false` when this cause did not block the address, so nothing was lifted. When `cause` is `soft_bounce`, the soft bounces counted so far are forgotten all the same",
+                      "example": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
           }
         }
       }
@@ -1140,9 +1426,7 @@
               "enum": [
                 "active",
                 "pending",
-                "unsubscribed",
-                "bounced",
-                "complained"
+                "unsubscribed"
               ]
             },
             "description": "Filter by subscription status within the list",
@@ -1509,7 +1793,7 @@
     "/api/contacts.getByEmail": {
       "get": {
         "summary": "Get a contact by email address",
-        "description": "Retrieves a contact by their email address within a specific workspace. The response always includes the contact's list subscriptions with their status (active, pending, unsubscribed, bounced, complained).",
+        "description": "Retrieves a contact by their email address within a specific workspace. The response always includes the contact's list subscriptions with their status (active, pending, unsubscribed).",
         "operationId": "getContactByEmail",
         "security": [
           {
@@ -1616,7 +1900,7 @@
     "/api/contacts.getByExternalID": {
       "get": {
         "summary": "Get a contact by external ID",
-        "description": "Retrieves a contact by their external ID within a specific workspace. The response always includes the contact's list subscriptions with their status (active, pending, unsubscribed, bounced, complained).\n\nAn `external_id` is unique in the workspace: at most one contact holds it.\n",
+        "description": "Retrieves a contact by their external ID within a specific workspace. The response always includes the contact's list subscriptions with their status (active, pending, unsubscribed).\n\nAn `external_id` is unique in the workspace: at most one contact holds it.\n",
         "operationId": "getContactByExternalID",
         "security": [
           {
@@ -1722,7 +2006,7 @@
     "/api/contacts.getByID": {
       "get": {
         "summary": "Get a contact by id",
-        "description": "Retrieves a contact by its id. The id of a contact never changes, while its email and its `external_id` can. The response always includes the contact's list subscriptions with their status (active, pending, unsubscribed, bounced, complained).",
+        "description": "Retrieves a contact by its id. The id of a contact never changes, while its email and its `external_id` can. The response always includes the contact's list subscriptions with their status (active, pending, unsubscribed).",
         "operationId": "getContactByID",
         "security": [
           {
@@ -1915,7 +2199,7 @@
     "/api/contacts.delete": {
       "post": {
         "summary": "Delete a contact",
-        "description": "Deletes a contact from the workspace, designated by `contact_id` or by `email`. This action is permanent and cannot be undone.\n\nThe contact, their list subscriptions, timeline, custom events, segment memberships and automation journeys are deleted. Their messages are kept for newsletter statistics, with the address, the message data, cc, bcc, subject and error texts removed. Attachment files that only this contact received are deleted.\n\nThe lists the contact unsubscribed from, bounced on or complained about are remembered for 3 years as a keyed hash of the address. If the address comes back (an import, an upsert, a form), those statuses are put back on the lists that still exist. Set `forget_opt_outs` to `true` to forget them. For a contact already deleted, name its `email`: a `contact_id` answers 404 with this option. If another contact holds that address now, naming the email deletes that contact.\n\nThe contact's id and address stay in an erasure request until everything still being written during the deletion has been erased too, by a pass that starts at least one hour later, normally the next daily run. Until then, deleting the same `contact_id` again without `forget_opt_outs` answers 200.\n",
+        "description": "Deletes a contact from the workspace, designated by `contact_id` or by `email`. This action is permanent and cannot be undone.\n\nThe contact, their list subscriptions, timeline, custom events, segment memberships and automation journeys are deleted. Their messages are kept for newsletter statistics, with the address, the message data, cc, bcc, subject and error texts removed. Attachment files that only this contact received are deleted.\n\nThe lists the contact unsubscribed from are remembered for 3 years with a keyed hash of the address. If the address comes back (an import, an upsert, a form), it is unsubscribed from those that still exist. An address blocked by a bounce or a complaint stays blocked, by the same hash. Set `forget_opt_outs` to `true` to forget them. For a contact already deleted, name its `email`: a `contact_id` answers 404 with this option. If another contact holds that address now, naming the email deletes that contact.\n\nThe contact's id and address stay in an erasure request until everything still being written during the deletion has been erased too, by a pass that starts at least one hour later, normally the next daily run. Until then, deleting the same `contact_id` again without `forget_opt_outs` answers 200.\n",
         "operationId": "deleteContact",
         "security": [
           {
@@ -2822,7 +3106,7 @@
     "/api/contactLists.updateStatus": {
       "post": {
         "summary": "Update contact list subscription status",
-        "description": "Updates the subscription status of a contact in a specific list. Can set status to active, pending, unsubscribed, bounced, or complained.\n\nA contact who opted out keeps their opt-out. From `unsubscribed`, the status can only move to `bounced` or `complained`; from `bounced`, only to `complained`; `complained` is final. Other changes return `409` with the stored status.\n\nTo subscribe an `unsubscribed` contact again, send `status: active` with `resubscribe: true`. The audit log records it. An API key can't clear `bounced`; a user signed in to the console can, once the address works again.\n\n**Note:** This endpoint only modifies **existing** list memberships. It does not add a contact to a list. To add a contact to a list, use the `/subscribe` endpoint (for public lists) or the `/api/contacts.import` endpoint (for any list, requires authentication).\n",
+        "description": "Updates the subscription status of a contact in a specific list. Can set status to active, pending or unsubscribed.\n\n`bounced` and `complained` are refused with a 400. An address that bounced or complained is blocked for the whole workspace, not for one list: see `suppressions.get`. Use `unsubscribed` to stop the emails of one list.\n\nA contact who unsubscribed keeps their opt-out. Any other status returns `409` with the stored status. To subscribe them again, send `status: active` with `resubscribe: true`. The audit log records it. This does not unblock their address.\n\n**Note:** This endpoint only modifies **existing** list memberships. It does not add a contact to a list. To add a contact to a list, use the `/subscribe` endpoint (for public lists) or the `/api/contacts.import` endpoint (for any list, requires authentication).\n",
         "operationId": "updateContactListStatus",
         "security": [
           {
@@ -2875,7 +3159,7 @@
                   },
                   "invalidStatus": {
                     "value": {
-                      "error": "invalid status value"
+                      "error": "status bounced cannot be set on a list: an address that bounced or complained is blocked for the whole workspace. Use unsubscribed to stop the emails of this list"
                     }
                   }
                 }
@@ -2919,9 +3203,7 @@
                     "status": {
                       "type": "string",
                       "enum": [
-                        "unsubscribed",
-                        "bounced",
-                        "complained"
+                        "unsubscribed"
                       ],
                       "description": "The status the contact keeps"
                     }
@@ -4870,7 +5152,7 @@
     "/api/contactLists.removeContact": {
       "post": {
         "summary": "Remove a contact from a list",
-        "description": "Takes the contact off the list without unsubscribing them. The membership is removed and\nkeeps its status: it no longer appears in the list's contacts or counts, and it is not\ncounted as an unsubscribe. To record an opt-out, set the status to\n`unsubscribed` with `contactLists.updateStatus` instead.\n\nSubscribing the contact again (`lists.subscribe`, `contacts.import`, an automation) brings the\nmembership back, unless its status was `unsubscribed`, `bounced` or `complained`. A contact\nnever on the list answers 404; removing one already removed succeeds.\n\nRequires the lists write and contacts write permissions.\n",
+        "description": "Takes the contact off the list without unsubscribing them. The membership is removed and\nkeeps its status: it no longer appears in the list's contacts or counts, and it is not\ncounted as an unsubscribe. To record an opt-out, set the status to\n`unsubscribed` with `contactLists.updateStatus` instead.\n\nSubscribing the contact again (`lists.subscribe`, `contacts.import`, an automation) brings the\nmembership back, unless its status was `unsubscribed`. A contact\nnever on the list answers 404; removing one already removed succeeds.\n\nRequires the lists write and contacts write permissions.\n",
         "operationId": "removeContactFromList",
         "tags": [
           "Contacts"
@@ -4953,8 +5235,8 @@
             "schema": {
               "type": "string"
             },
-            "description": "Filter broadcasts by status: one status, or several separated by commas. Each one is draft, scheduled, processing, paused, processed, cancelled, failed, testing, test_completed or winner_selected; any other value is refused with 400.",
-            "example": "processing,paused"
+            "description": "Filter broadcasts by status: one status, or several separated by commas. Each one is draft, scheduled, sending, paused, completed, cancelled or failed; any other value is refused with 400.",
+            "example": "sending,paused"
           },
           {
             "name": "search",
@@ -5088,7 +5370,7 @@
     "/api/broadcasts.estimateAudience": {
       "post": {
         "summary": "Estimate a broadcast audience",
-        "description": "Counts the recipients a broadcast with this audience would be sent to, with the count the send itself uses: the list's members, without the bounced and complained ones, the unsubscribed ones unless exclude_unsubscribed is false, and on a double opt-in list the ones who never confirmed; narrowed to the contacts in at least one of the segments when some are given. An unknown list or segment counts 0. Read only. Requires the broadcasts and lists read permissions, and the segments read permission when the audience names segments.",
+        "description": "Counts the recipients a broadcast with this audience would be sent to, with the count the send itself uses: the list's members, without the unsubscribed ones unless commercial is false, and on a double opt-in list without the ones who never confirmed; narrowed to the contacts in at least one of the segments when some are given. Blocked addresses are counted, and skipped when the emails leave. An unknown list or segment counts 0. Read only. Requires the broadcasts and lists read permissions, and the segments read permission when the audience names segments.",
         "operationId": "estimateBroadcastAudience",
         "security": [
           {
@@ -5375,7 +5657,7 @@
     "/api/broadcasts.update": {
       "post": {
         "summary": "Update a broadcast",
-        "description": "Updates an existing broadcast. Only broadcasts in draft, scheduled, or paused status can be updated.",
+        "description": "Updates a broadcast that is a draft, scheduled, paused or failed. Any other status answers 409. Once the broadcast has started, only its name, its metadata, its templates, its senders and its data feed can change.",
         "operationId": "updateBroadcast",
         "security": [
           {
@@ -5416,9 +5698,9 @@
                   "$ref": "#/components/schemas/ErrorResponse"
                 },
                 "examples": {
-                  "invalidStatus": {
+                  "replacedField": {
                     "value": {
-                      "error": "cannot update broadcast with status: sending"
+                      "error": "audience.exclude_unsubscribed is replaced by commercial, next to audience: true leaves out the contacts who unsubscribed from the list"
                     }
                   }
                 }
@@ -5448,6 +5730,16 @@
               }
             }
           },
+          "409": {
+            "description": "The status of the broadcast does not allow the change, or it has started and the change is not one it accepts then",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidStateErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal server error",
             "content": {
@@ -5464,7 +5756,7 @@
     "/api/broadcasts.schedule": {
       "post": {
         "summary": "Schedule a broadcast",
-        "description": "Schedules a broadcast for sending either immediately or at a specified time. This endpoint is restricted in demo mode.",
+        "description": "Schedules a draft, to start at once or at a date. A date in the past starts it at once. To change the date of a scheduled broadcast, send it back to draft with `broadcasts.unschedule` first.\n\nThe workspace needs an email integration for marketing and one for transactional emails: the confirmations of new subscribers go through the second. They can be the same one. Without both, the call answers 409. This endpoint is restricted in demo mode.\n",
         "operationId": "scheduleBroadcast",
         "security": [
           {
@@ -5536,7 +5828,7 @@
             }
           },
           "409": {
-            "description": "The broadcast is not a draft",
+            "description": "The broadcast is not a draft, or the workspace lacks an email integration for marketing or for transactional emails",
             "content": {
               "application/json": {
                 "schema": {
@@ -5561,7 +5853,7 @@
     "/api/broadcasts.pause": {
       "post": {
         "summary": "Pause a broadcast",
-        "description": "Pauses a broadcast that is sending: one that is processing, or that is processed while its emails are still going out. An A/B test broadcast can be paused at every step of its test: while its sample is sent (testing), while it waits for its winner (test_completed) and while the winner is sent (winner_selected). Any other status is refused.\n",
+        "description": "Pauses a broadcast that is scheduled or sending, at any step of its A/B test. The emails already handed to the provider still leave. Any other status is refused.\n",
         "operationId": "pauseBroadcast",
         "security": [
           {
@@ -5626,7 +5918,7 @@
             }
           },
           "409": {
-            "description": "The broadcast is not sending",
+            "description": "The broadcast is not scheduled or sending",
             "content": {
               "application/json": {
                 "schema": {
@@ -5651,7 +5943,7 @@
     "/api/broadcasts.resume": {
       "post": {
         "summary": "Resume a broadcast",
-        "description": "Resumes a paused broadcast where it was. An A/B test broadcast goes back to the step it was paused at: sending its sample (testing), waiting for its winner (test_completed) or sending the winner (winner_selected). The time a test waiting for its winner spends paused does not count toward its test duration (`test_paused_seconds`).\n",
+        "description": "Resumes a paused broadcast where it was. One that had not started is scheduled at its date again, or starts at once when that date is past. An A/B test goes back to the step it was paused at. The time a test waiting for its winner spends paused does not count toward its test duration (`test_paused_seconds`).\n",
         "operationId": "resumeBroadcast",
         "security": [
           {
@@ -5716,7 +6008,7 @@
             }
           },
           "409": {
-            "description": "The broadcast is not paused",
+            "description": "The broadcast is not paused, or it cannot go on. `invalid_state.reason` says why",
             "content": {
               "application/json": {
                 "schema": {
@@ -5741,7 +6033,7 @@
     "/api/broadcasts.cancel": {
       "post": {
         "summary": "Cancel a broadcast",
-        "description": "Cancels a broadcast that is scheduled, paused or sending, A/B test steps included (testing, test_completed and winner_selected). The emails still waiting in the queue are removed; the ones already sent stay sent. Any other status is refused.\n",
+        "description": "Cancels a broadcast that is scheduled, sending or paused. The emails that have not left are cancelled; the ones already sent stay sent. Any other status is refused.\n",
         "operationId": "cancelBroadcast",
         "security": [
           {
@@ -5831,7 +6123,7 @@
     "/api/broadcasts.unschedule": {
       "post": {
         "summary": "Send a scheduled broadcast back to draft",
-        "description": "Sends a scheduled broadcast back to draft before it starts sending. It keeps its date, time and timezone, can be edited, and can be scheduled again; it will not be sent at its scheduled time.\n\nOnce the sending has started (emails queued or sent, or its send task under way), the request is refused with 400: cancel the broadcast instead. A scheduled broadcast shows as sending once its sending starts, and can then be paused. Not available in demo mode.\n",
+        "description": "Sends a broadcast back to draft, as long as none of its emails exists. It must be scheduled, paused or failed. It can then be edited and scheduled again, at any date.\n\nOnce one of its emails exists, the request answers 409: cancel the broadcast instead. Not available in demo mode.\n",
         "operationId": "unscheduleBroadcast",
         "security": [
           {
@@ -5866,7 +6158,7 @@
             }
           },
           "400": {
-            "description": "The broadcast is not scheduled, or its sending has started (cancel it instead)",
+            "description": "Bad request - validation failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -5901,6 +6193,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The status of the broadcast does not allow it, or some of its emails exist already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidStateErrorResponse"
                 }
               }
             }
@@ -5921,7 +6223,7 @@
     "/api/broadcasts.retryFailed": {
       "post": {
         "summary": "Retry the recipients a broadcast failed to reach",
-        "description": "Requeues the recipients whose delivery attempts were all refused by the email provider, so the same message is sent to them again. Only accepted once the broadcast has finished sending: a broadcast still working through its queue, or one that is paused, is refused. Failed recipients are kept for seven days, after which they can no longer be retried. Fix whatever the provider objected to before calling this, or the recipients will simply fail again.\n",
+        "description": "Sends the emails of a broadcast that failed or expired again. Only accepted for a completed or failed broadcast, and for seven days, while its recipients are kept. An email that the provider accepted is never sent twice. Fix whatever the provider objected to before calling this, or the emails will fail again. A broadcast sent before Notifuse 47 cannot be retried.\n",
         "operationId": "retryFailedBroadcastRecipients",
         "security": [
           {
@@ -5940,7 +6242,7 @@
         },
         "responses": {
           "200": {
-            "description": "Recipients requeued",
+            "description": "The emails are sent again",
             "content": {
               "application/json": {
                 "schema": {
@@ -5952,7 +6254,7 @@
                     },
                     "requeued": {
                       "type": "integer",
-                      "description": "How many recipients were put back in the queue. Zero when there were none to retry.",
+                      "description": "How many emails are sent again",
                       "example": 23
                     }
                   }
@@ -5961,7 +6263,7 @@
             }
           },
           "400": {
-            "description": "Bad request - the broadcast has not finished sending, is paused, the workspace has no marketing email provider, or the body failed validation\n",
+            "description": "Bad request - validation failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -5996,6 +6298,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The broadcast is not completed or failed, has nothing to send again, or its recipients are no longer kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidStateErrorResponse"
                 }
               }
             }
@@ -6099,7 +6411,7 @@
     "/api/broadcasts.delete": {
       "post": {
         "summary": "Delete a broadcast",
-        "description": "Deletes a broadcast. This action is permanent and cannot be undone. A broadcast that can still send emails answers 409 until you cancel it. A scheduled broadcast answers 409 until you unschedule it with `broadcasts.unschedule`, which removes its send task.",
+        "description": "Deletes a broadcast. This action is permanent and cannot be undone. Only a draft, or a broadcast that is completed, cancelled or failed, can be deleted. Cancel one that is scheduled, sending or paused first, with `broadcasts.cancel`. Right after that, the call can answer 409 for a moment, while its last emails leave.",
         "operationId": "deleteBroadcast",
         "security": [
           {
@@ -6164,7 +6476,7 @@
             }
           },
           "409": {
-            "description": "The broadcast can still send emails. It is scheduled, sending, paused or in an A/B test, or its email queue still holds emails to send. `invalid_state.reason` says what to do first, usually cancel it with `broadcasts.cancel`, which empties its queue, or unschedule it with `broadcasts.unschedule`.",
+            "description": "The broadcast is scheduled, sending or paused, or some of its emails are still leaving. Cancel it with `broadcasts.cancel`, then try again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6683,7 +6995,7 @@
     "/api/templates.usage": {
       "get": {
         "summary": "Get template usage",
-        "description": "Counts the broadcasts, transactional notifications, automations and double opt-in lists that use each template. Broadcasts count while they may still send (draft, scheduled, processing, paused, testing, test_completed or winner_selected), and an A/B broadcast counts only the variations it can still send: the winner's once one is chosen, every variation before; deleted notifications, automations and lists do not count; an automation counts once, through its email nodes or its trigger. Templates referenced in segment or trigger conditions, and blog web templates, are not counted. With `template_id`, only that template is counted and `references` lists the objects using it, at most 50 per type, ordered by name; the counts stay exact beyond. Requires the templates read permission; a type the member cannot read (broadcasts, transactional, automations or lists read) is left out of the counts and references and listed in `hidden_types`.",
+        "description": "Counts the broadcasts, transactional notifications, automations and double opt-in lists that use each template. Broadcasts count while they may still send (draft, scheduled, sending or paused), and an A/B broadcast counts only the variations it can still send: the winner's once one is chosen, every variation before; deleted notifications, automations and lists do not count; an automation counts once, through its email nodes or its trigger. Templates referenced in segment or trigger conditions, and blog web templates, are not counted. With `template_id`, only that template is counted and `references` lists the objects using it, at most 50 per type, ordered by name; the counts stay exact beyond. Requires the templates read permission; a type the member cannot read (broadcasts, transactional, automations or lists read) is left out of the counts and references and listed in `hidden_types`.",
         "operationId": "getTemplateUsage",
         "security": [
           {
@@ -10902,7 +11214,7 @@
     "/api/lists.subscribe": {
       "post": {
         "summary": "Subscribe to email lists (authenticated)",
-        "description": "Subscribe a contact to one or more email lists. This is an authenticated endpoint that requires a bearer token.\n\nUnlike the public `/subscribe` endpoint, this endpoint can subscribe contacts to **any list** (public or private) as long as the authenticated user has write permission on lists.\n\n**Note:** Authenticated requests skip double opt-in, since you may have collected consent outside Notifuse: a new or `pending` subscription is set to `active` whatever the list's setting.\n\nA list named twice in `list_ids` counts once. `honeypot` and `bot_protection_token` are ignored.\n\nWith an API key that has the contacts write permission, the contact can be designated by its `id` or its `external_id` instead of its email, as in `contacts.upsert`: an `email` given with them becomes the contact's email, an `id` that is no contact's is refused with a 404, and identifiers of different contacts with a 409. Without that permission, `id` and `external_id` are ignored and an `email` is required.\n\nA contact who unsubscribed from a list stays `unsubscribed`. No email is sent, and `contact_lists` in the response reports that status. Send `resubscribe: true` to subscribe them again: they become `active` with no confirmation email, and the audit log records it. Do this only when the contact asked for it. Bounced and complained contacts are never changed.\n",
+        "description": "Subscribe a contact to one or more email lists. This is an authenticated endpoint that requires a bearer token.\n\nUnlike the public `/subscribe` endpoint, this endpoint can subscribe contacts to **any list** (public or private) as long as the authenticated user has write permission on lists.\n\n**Note:** Authenticated requests skip double opt-in, since you may have collected consent outside Notifuse: a new or `pending` subscription is set to `active` whatever the list's setting.\n\nA list named twice in `list_ids` counts once. `honeypot` and `bot_protection_token` are ignored.\n\nWith an API key that has the contacts write permission, the contact can be designated by its `id` or its `external_id` instead of its email, as in `contacts.upsert`: an `email` given with them becomes the contact's email, an `id` that is no contact's is refused with a 404, and identifiers of different contacts with a 409. Without that permission, `id` and `external_id` are ignored and an `email` is required.\n\nA contact who unsubscribed from a list stays `unsubscribed`. No email is sent, and `contact_lists` in the response reports that status. Send `resubscribe: true` to subscribe them again: they become `active` with no confirmation email, and the audit log records it. Do this only when the contact asked for it. This does not unblock an address that bounced or complained.\n",
         "operationId": "subscribeToListsAuthenticated",
         "security": [
           {
@@ -11995,9 +12307,7 @@
             "enum": [
               "active",
               "pending",
-              "unsubscribed",
-              "bounced",
-              "complained"
+              "unsubscribed"
             ],
             "description": "Only memberships in this status. Without it, any status."
           }
@@ -13219,12 +13529,12 @@
               },
               "status": {
                 "type": "string",
-                "example": "processing"
+                "example": "sending"
               },
               "reason": {
                 "type": "string",
                 "description": "What refused the action beyond the status, or what to do first. Absent when the status says it all.",
-                "example": "Cancel it first: cancelling empties its email queue."
+                "example": "Some of its emails exist already, so it cannot go back to draft"
               }
             }
           }
@@ -14154,9 +14464,7 @@
             "enum": [
               "active",
               "pending",
-              "unsubscribed",
-              "bounced",
-              "complained"
+              "unsubscribed"
             ],
             "description": "Subscription status",
             "example": "active"
@@ -14253,7 +14561,7 @@
           "resubscribe": {
             "type": "boolean",
             "default": false,
-            "description": "Set to `true` to subscribe a contact who unsubscribed from a list again. They become `active` with no confirmation email. Without it they stay `unsubscribed`. It never changes `bounced` or `complained`, and the public `/subscribe` endpoint ignores it."
+            "description": "Set to `true` to subscribe a contact who unsubscribed from a list again. They become `active` with no confirmation email. Without it they stay `unsubscribed`. It does not unblock an address that bounced or complained, and the public `/subscribe` endpoint ignores it."
           },
           "honeypot": {
             "type": "string",
@@ -14588,7 +14896,7 @@
           "forget_opt_outs": {
             "type": "boolean",
             "default": false,
-            "description": "Also forget the lists the contact unsubscribed from, bounced on or complained about, which are otherwise kept as a hash for 3 years and put back if the address returns. For test data, or when the person asked to be forgotten."
+            "description": "Also forget the lists the contact unsubscribed from and what blocks their address, which are otherwise kept with a hash of the address for 3 years. For test data, or when the person asked to be forgotten."
           }
         }
       },
@@ -14733,9 +15041,7 @@
             "enum": [
               "active",
               "pending",
-              "unsubscribed",
-              "bounced",
-              "complained"
+              "unsubscribed"
             ],
             "description": "New subscription status",
             "example": "active"
@@ -14743,7 +15049,7 @@
           "resubscribe": {
             "type": "boolean",
             "default": false,
-            "description": "With `status` set to `active`, subscribes an `unsubscribed` contact again. A user signed in to the console can also clear `bounced`; an API key can't. `complained` never changes."
+            "description": "With `status` set to `active`, subscribes an `unsubscribed` contact again. It does not unblock an address that bounced or complained."
           }
         }
       },
@@ -14866,23 +15172,27 @@
             "enum": [
               "draft",
               "scheduled",
-              "processing",
+              "sending",
               "paused",
-              "processed",
+              "completed",
               "cancelled",
-              "failed",
-              "testing",
-              "test_completed",
-              "winner_selected"
+              "failed"
             ],
-            "description": "Current status of the broadcast",
+            "description": "Current status of the broadcast. `sending` lasts until every email has an outcome, then the\nbroadcast is `completed`. `ab_phase` says where its A/B test is.\n",
             "example": "draft"
+          },
+          "commercial": {
+            "type": "boolean",
+            "description": "`true` leaves out the contacts who unsubscribed from the list. `false` is for a notice that every\nmember must receive, such as a legal one: it goes to them too, without the List-Unsubscribe and\nList-Unsubscribe-Post headers, and to addresses blocked by a complaint or by repeated soft bounces.\nA hard bounce always stops the email.\n",
+            "example": true
           },
           "audience": {
             "$ref": "#/components/schemas/AudienceSettings"
           },
-          "schedule": {
-            "$ref": "#/components/schemas/ScheduleSettings"
+          "scheduled_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the broadcast starts, or was to start. Set it with `broadcasts.schedule`. Absent when it has no date."
           },
           "test_settings": {
             "$ref": "#/components/schemas/BroadcastTestSettings"
@@ -14898,11 +15208,31 @@
             "additionalProperties": true,
             "description": "Custom metadata for the broadcast"
           },
+          "ab_phase": {
+            "type": "string",
+            "enum": [
+              "none",
+              "testing",
+              "waiting_winner",
+              "sending_winner"
+            ],
+            "description": "Where the A/B test is. `none` for a broadcast without a test, and before it starts.",
+            "example": "none"
+          },
           "winning_template": {
             "type": "string",
             "nullable": true,
             "description": "ID of the winning template variation",
             "example": "template_winner"
+          },
+          "winner_selection_origin": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "automatic_fallback_first",
+              "manual"
+            ],
+            "description": "How the winner was chosen. Absent until it is. `automatic_fallback_first` means that the test\ngave no open or click to compare, so the first variation won.\n"
           },
           "test_sent_at": {
             "type": "string",
@@ -14916,18 +15246,10 @@
             "nullable": true,
             "description": "When the winning variation was sent"
           },
-          "enqueued_count": {
+          "audience_total": {
             "type": "integer",
-            "description": "Number of emails added to the queue by orchestrator",
+            "description": "How many contacts the broadcast is for, counted when it starts. 0 before.",
             "example": 1000
-          },
-          "test_phase_recipient_count": {
-            "type": "integer",
-            "description": "Number of recipients in test phase"
-          },
-          "winner_phase_recipient_count": {
-            "type": "integer",
-            "description": "Number of recipients in winner phase"
           },
           "test_paused_seconds": {
             "type": "integer",
@@ -14968,10 +15290,32 @@
             "nullable": true,
             "description": "When the broadcast was paused"
           },
-          "pause_reason": {
+          "pause_cause": {
             "type": "string",
-            "nullable": true,
-            "description": "Reason for pausing the broadcast"
+            "enum": [
+              "user_manual",
+              "data_feed_error",
+              "sender_removed",
+              "template_deleted",
+              "monthly_cap",
+              "upgrade",
+              "late"
+            ],
+            "description": "Why the broadcast is paused. Absent when it is not.\n\n- `user_manual`: someone paused it.\n- `data_feed_error`: a data feed could not be read.\n- `sender_removed`: a sender it uses is no longer in the integration.\n- `template_deleted`: a template it uses was deleted.\n- `monthly_cap`: every provider it can use reached its monthly cap.\n- `upgrade`: it was paused when Notifuse was upgraded.\n- `late`: it was too late to start at its date.\n"
+          },
+          "failed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the broadcast failed"
+          },
+          "failure_reason": {
+            "type": "string",
+            "enum": [
+              "list_deleted",
+              "segment_deleted",
+              "execution_max_attempts"
+            ],
+            "description": "Why the broadcast failed. Absent when it did not."
           },
           "tracking_mode": {
             "type": "string",
@@ -15015,8 +15359,8 @@
           "test_duration_hours": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 168,
-            "description": "Duration of the test in hours (max 7 days)",
+            "maximum": 72,
+            "description": "Duration of the test in hours (max 3 days)",
             "example": 24
           },
           "variations": {
@@ -15048,7 +15392,7 @@
           },
           "sender_id": {
             "type": "string",
-            "description": "ID of one of the marketing email integration's senders. This variation leaves from it\ninstead of its template's sender. Omitted, the variation uses its template's sender:\nsending test_settings without it clears a sender chosen earlier. An ID that is not one\nof the integration's senders is refused with a 400. A variation whose chosen sender has\nsince been removed from the integration is queued for no further recipient until another\nsender is chosen: the broadcast cannot be scheduled, cannot be resumed while that\nvariation still has recipients to queue, and pauses at the next run of its sending task if\nit is queuing them. Emails already queued keep the sender they were queued with; nothing\nfalls back to another address. Saving test_settings checks every variation's sender, a\nlosing one's included. Two variations using the same template must choose the same\nsender.\n",
+            "description": "ID of one of the marketing email integration's senders. This variation leaves from it\ninstead of its template's sender. Omitted, the variation uses its template's sender:\nsending test_settings without it clears a sender chosen earlier. An ID that is not one\nof the integration's senders is refused with a 400, when the broadcast is saved and when it is\nscheduled. If the sender is removed from the integration later, the broadcast pauses with the cause\n`sender_removed` until another one is chosen: no email leaves from another address. Two\nvariations using the same template must choose the same sender.\n",
             "example": "3f1c2a9e-7b4d-4e1a-9c2f-5d8e6a0b1c3d"
           },
           "metrics": {
@@ -15114,12 +15458,6 @@
             "example": [
               "premium_users"
             ]
-          },
-          "exclude_unsubscribed": {
-            "type": "boolean",
-            "default": true,
-            "description": "Whether to exclude the list's unsubscribed contacts. Omitting the key excludes them; send false to mail them too, e.g. for a legal notice. With false the emails carry no List-Unsubscribe and List-Unsubscribe-Post headers. Bounced and complained contacts are never mailed, whatever this value.",
-            "example": true
           }
         }
       },
@@ -15141,44 +15479,96 @@
             "example": [
               "premium_users"
             ]
-          },
-          "exclude_unsubscribed": {
-            "type": "boolean",
-            "description": "Whether to exclude the list's unsubscribed contacts. Omit to keep the stored value; send false to mail them too, in emails without the List-Unsubscribe and List-Unsubscribe-Post headers. Bounced and complained contacts are never mailed, whatever this value.",
-            "example": true
           }
         }
       },
-      "ScheduleSettings": {
+      "Suppression": {
         "type": "object",
-        "description": "Schedule settings for a broadcast. Note: When a broadcast is first created,\nthese fields are empty/false. Use the /api/broadcasts.schedule endpoint to\nconfigure scheduling.\n",
+        "required": [
+          "cause",
+          "active"
+        ],
         "properties": {
-          "is_scheduled": {
+          "cause": {
+            "type": "string",
+            "enum": [
+              "hard_bounce",
+              "complaint",
+              "soft_bounce"
+            ],
+            "description": "What blocked the address. `hard_bounce` stops every email to it. `complaint` and `soft_bounce`,\nwhich is several temporary refusals, stop commercial emails only.\n",
+            "example": "hard_bounce"
+          },
+          "active": {
             "type": "boolean",
-            "description": "Whether the broadcast is scheduled (false after creation, set via broadcasts.schedule)",
-            "example": false
+            "description": "Whether the cause still blocks the address. `false` once it was lifted.",
+            "example": true
           },
-          "scheduled_date": {
+          "suppressed_at": {
             "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "description": "Scheduled date in YYYY-MM-DD format",
-            "example": "2024-03-15"
+            "format": "date-time",
+            "description": "When the address was last blocked"
           },
-          "scheduled_time": {
+          "origin": {
             "type": "string",
-            "pattern": "^\\d{2}:\\d{2}$",
-            "description": "Scheduled time in HH:MM format",
-            "example": "10:30"
+            "enum": [
+              "provider_webhook",
+              "provider_api_refusal",
+              "smtp_rcpt_refusal",
+              "soft_bounce_threshold",
+              "migration"
+            ],
+            "description": "Where the block comes from: an event or a refusal of the email provider, enough soft bounces, or\nthe upgrade to Notifuse 47 (`migration`).\n"
           },
-          "timezone": {
+          "lifted_at": {
             "type": "string",
-            "description": "IANA timezone",
-            "example": "America/New_York"
+            "format": "date-time",
+            "description": "When it was last lifted"
           },
-          "use_recipient_timezone": {
-            "type": "boolean",
-            "description": "Send at scheduled time in each recipient's timezone",
-            "example": false
+          "lifted_origin": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "double_optin",
+              "transactional_delivery",
+              "soft_bounce_recount"
+            ],
+            "description": "What lifted it: a person or an API key (`manual`), a confirmed subscription, a transactional email\nthat was delivered, or a delivery learned late.\n"
+          },
+          "lifted_by": {
+            "type": "string",
+            "description": "ID of the user or API key that lifted it, when it was one"
+          }
+        }
+      },
+      "LiftSuppressionRequest": {
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "email",
+          "cause"
+        ],
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "The ID of the workspace",
+            "example": "ws_1234567890"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "The blocked address. It does not have to be a contact's.",
+            "example": "user@example.com"
+          },
+          "cause": {
+            "type": "string",
+            "enum": [
+              "hard_bounce",
+              "complaint",
+              "soft_bounce"
+            ],
+            "description": "The cause to lift. The others stay.",
+            "example": "hard_bounce"
           }
         }
       },
@@ -15229,6 +15619,11 @@
             "example": "Spring Newsletter 2024",
             "maxLength": 255
           },
+          "commercial": {
+            "type": "boolean",
+            "default": true,
+            "description": "See `Broadcast.commercial`. Replaces `audience.exclude_unsubscribed`, which is refused with a 400."
+          },
           "audience": {
             "$ref": "#/components/schemas/AudienceSettings"
           },
@@ -15258,7 +15653,7 @@
       },
       "UpdateBroadcastRequest": {
         "type": "object",
-        "description": "Partial update of a broadcast. workspace_id, id and name are always applied; audience is merged one key at a time, and schedule, test_settings, utm_parameters, metadata, data_feed and tracking_mode keep their stored value when the key is left out of the body. Send the key to change it — including an explicitly empty object to clear it.",
+        "description": "Partial update of a broadcast. workspace_id, id and name are always applied; audience is merged one key at a time, and commercial, test_settings, utm_parameters, metadata, data_feed and tracking_mode keep their stored value when the key is left out of the body. Send the key to change it, including an explicitly empty object to clear it. Once the broadcast has started, only its name, its templates, its senders and its data feed can change, while it is paused or failed. `schedule` is refused with a 400: use broadcasts.schedule.",
         "required": [
           "workspace_id",
           "id",
@@ -15287,15 +15682,11 @@
                 "$ref": "#/components/schemas/AudienceSettingsPatch"
               }
             ],
-            "description": "Merged into the stored audience one key at a time, so a body naming only list retargets the broadcast without dropping its segments or its exclusion of unsubscribed contacts. Omit the whole object to leave the audience untouched."
+            "description": "Merged into the stored audience one key at a time, so a body naming only list retargets the broadcast without dropping its segments. Omit the whole object to leave the audience untouched."
           },
-          "schedule": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ScheduleSettings"
-              }
-            ],
-            "description": "Omit to keep the stored schedule. Sending it replaces the schedule wholesale, so a body carrying an empty or partial object clears is_scheduled — which a later resume reads to decide between restoring the schedule and sending now."
+          "commercial": {
+            "type": "boolean",
+            "description": "Omit to keep the stored value. See `Broadcast.commercial`."
           },
           "test_settings": {
             "allOf": [
@@ -15377,8 +15768,8 @@
           },
           "use_recipient_timezone": {
             "type": "boolean",
-            "description": "Send at scheduled time in each recipient's timezone",
-            "example": false
+            "deprecated": true,
+            "description": "No longer supported. `true` is refused with a 400. The broadcast starts for everyone at the same time."
           }
         }
       },
@@ -15543,7 +15934,7 @@
             },
             "example": {
               "draft": 3,
-              "processed": 12,
+              "completed": 12,
               "paused": 1
             }
           }
@@ -15560,6 +15951,11 @@
             "type": "string",
             "description": "The ID of the workspace",
             "example": "ws_1234567890"
+          },
+          "commercial": {
+            "type": "boolean",
+            "default": true,
+            "description": "Count the audience of a commercial broadcast. `false` counts the unsubscribed contacts too."
           },
           "audience": {
             "$ref": "#/components/schemas/AudienceSettings"
@@ -15644,7 +16040,7 @@
           "status": {
             "type": "string",
             "description": "Current broadcast status",
-            "example": "testing"
+            "example": "sending"
           },
           "test_started_at": {
             "type": "string",
@@ -17617,7 +18013,7 @@
       },
       "WebhookEventType": {
         "type": "string",
-        "description": "Available webhook event types",
+        "description": "Available webhook event types. An `email.failed`, `email.expired` or `email.skipped` event carries\nthe `cause`. `broadcast.finished` is sent when every email of a broadcast has an outcome, and again after a retry.\n\n`list.bounced` and `list.complained` are no longer sent: a bounce or a complaint concerns the address,\nnot a list. Use `email.bounced` and `email.complained`. A new subscription that names them is refused\nwith a 400; one that already had them keeps them, without effect.\n",
         "enum": [
           "contact.created",
           "contact.updated",
@@ -17626,8 +18022,6 @@
           "list.unsubscribed",
           "list.confirmed",
           "list.resubscribed",
-          "list.bounced",
-          "list.complained",
           "list.pending",
           "list.removed",
           "segment.joined",
@@ -17639,6 +18033,10 @@
           "email.bounced",
           "email.complained",
           "email.unsubscribed",
+          "email.failed",
+          "email.expired",
+          "email.skipped",
+          "broadcast.finished",
           "custom_event.created",
           "custom_event.updated",
           "custom_event.deleted",
@@ -20333,15 +20731,21 @@
       }
     },
     "responses": {
-      "ContactIdentityConflict": {
-        "description": "`contact_id` and `email` were both given and are not the same contact's. The message says which contact the id designates.\n",
+      "SendingBusy": {
+        "description": "Too many emails are waiting, or the workspace is being upgraded. Nothing was stored: send the same\nrequest again after the number of seconds in `Retry-After`. With an `external_id`, a second call\nnever sends the email twice.\n",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait",
+            "schema": {
+              "type": "integer"
+            },
+            "example": 10
+          }
+        },
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorResponse"
-            },
-            "example": {
-              "error": "id \"0f8fad5b-d9cb-469f-a165-70867728950e\" is contact 0f8fad5b-d9cb-469f-a165-70867728950e, whose email is not \"other@example.com\", and this request cannot change the email of a contact"
             }
           }
         }
@@ -20409,6 +20813,19 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "ContactIdentityConflict": {
+        "description": "`contact_id` and `email` were both given and are not the same contact's. The message says which contact the id designates.\n",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "error": "id \"0f8fad5b-d9cb-469f-a165-70867728950e\" is contact 0f8fad5b-d9cb-469f-a165-70867728950e, whose email is not \"other@example.com\", and this request cannot change the email of a contact"
             }
           }
         }

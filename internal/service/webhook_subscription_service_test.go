@@ -1362,7 +1362,7 @@ func TestValidateEventTypes(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateEventTypes(tc.eventTypes)
+			err := validateEventTypes(tc.eventTypes, nil)
 
 			if tc.expectError {
 				require.Error(t, err)
@@ -1374,6 +1374,13 @@ func TestValidateEventTypes(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRetiredEventTypeIsKeptButNotAdded(t *testing.T) {
+	stored := []string{"list.bounced", "email.sent"}
+	require.NoError(t, validateEventTypes([]string{"list.bounced", "email.opened"}, stored), "an edit gives back what is stored")
+	require.EqualError(t, validateEventTypes([]string{"email.sent", "list.bounced"}, nil), "event type list.bounced is no longer sent: use email.bounced")
+	require.EqualError(t, validateEventTypes([]string{"list.complained"}, stored), "event type list.complained is no longer sent: use email.complained")
 }
 
 func TestGenerateSecret(t *testing.T) {

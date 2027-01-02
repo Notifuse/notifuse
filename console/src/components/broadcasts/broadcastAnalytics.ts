@@ -20,6 +20,7 @@ const iso = (d: Dayjs) => d.toISOString()
 const PAGE_STATS_MEASURES = [
   'count_sent',
   'count_failed',
+  'count_expired',
   'count_opened',
   'count_opens_tracked',
   'count_clicked',
@@ -49,6 +50,7 @@ export interface EmailCounts {
 }
 
 export interface BroadcastRowStats extends EmailCounts {
+  /** Failed or expired, as in the progress of a broadcast. */
   failed: number
 }
 
@@ -69,7 +71,7 @@ export function statsByBroadcast(rows: Row[]): Map<string, BroadcastRowStats> {
     const counts = readCounts(row)
     map.set(row.broadcast_id, {
       sent: counts.sent,
-      failed: toNumber(row.count_failed),
+      failed: toNumber(row.count_failed) + toNumber(row.count_expired),
       opened: counts.opened,
       opensTracked: counts.opensTracked,
       clicked: counts.clicked,
@@ -150,7 +152,7 @@ export function pageVisitsStart(broadcasts: Broadcast[], timezone: string, now: 
 export function periodTotalsQuery(range: ResolvedRange, timezone: string): AnalyticsQuery {
   return {
     schema: 'message_history',
-    measures: PAGE_STATS_MEASURES.filter((m) => m !== 'count_failed'),
+    measures: PAGE_STATS_MEASURES.filter((m) => m !== 'count_failed' && m !== 'count_expired'),
     dimensions: [],
     timezone,
     filters: [

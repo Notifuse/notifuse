@@ -71,9 +71,9 @@ func TestLoadWithOptions_Validation(t *testing.T) {
 		require.EqualError(t, err, "EMAIL_QUEUE_CONCURRENCY must be at least 1 (got 0)")
 
 		_, err = loadWithEnv(t, map[string]string{
-			"SECRET_KEY": loadTestSecret, "EMAIL_QUEUE_SMTP_CONCURRENCY": "51",
+			"SECRET_KEY": loadTestSecret, "EMAIL_QUEUE_CONCURRENCY": "51",
 		})
-		require.EqualError(t, err, "EMAIL_QUEUE_SMTP_CONCURRENCY cannot exceed 50 (got 51)")
+		require.EqualError(t, err, "EMAIL_QUEUE_CONCURRENCY cannot exceed 50 (got 51)")
 	})
 }
 

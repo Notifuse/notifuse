@@ -5,7 +5,8 @@ import { Mail, MoreHorizontal, Plus, Send } from 'lucide-react'
 import { plural } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { useBrandName } from '../../../hooks/useBrandName'
-import type { EmailProvider, Integration, Workspace } from '../../../services/api/types'
+import { useSendingStatus } from '../../../hooks/useSendingStatus'
+import type { EmailProvider, EmailProviderKind, Integration, Workspace } from '../../../services/api/types'
 import {
   getWebhookStatus,
   registerWebhook,
@@ -15,12 +16,19 @@ import { INBOUND_REPLY_PROVIDER_KINDS } from '../../../services/api/automation'
 import { emailProviders, getProviderName } from '../../integrations/EmailProviders'
 import { KeyValueList, Mono, Pill } from '../../layout'
 import { IntegrationCard } from './IntegrationCard'
-import { DeprecatedPill } from './DeprecatedPill'
-import { providerDetails, transactionalEmailOnly } from './providerDetails'
+import { ProviderState } from './ProviderState'
+import { providerDetails } from './providerDetails'
+import { isConfigured } from './secrets'
+import { roleChain } from './sendChain'
 
 export type EmailIntegration = Integration & { email_provider: EmailProvider }
 
+/** The providers that sign the events they send. */
+const SIGNED_EVENTS: EmailProviderKind[] = ['ses', 'sendgrid', 'mailgun']
+
 interface EmailProviderCardProps {
+  /** Reads the workspace again. */
+  onWebhooksRegistered?: () => Promise<unknown>
   integration: EmailIntegration
   workspace: Workspace
   isOwner: boolean
@@ -41,7 +49,8 @@ export function EmailProviderCard({
   onAddSender,
   onTest,
   onSetDefault,
-  onDelete
+  onDelete,
+  onWebhooksRegistered
 }: EmailProviderCardProps) {
   const { t, i18n } = useLingui()
   const brand = useBrandName()
@@ -49,6 +58,8 @@ export function EmailProviderCard({
   const provider = integration.email_provider
   const isMarketing = workspace.settings.marketing_email_provider_id === integration.id
   const isTransactional = workspace.settings.transactional_email_provider_id === integration.id
+  const { data: sending } = useSendingStatus(workspace.id)
+  const sendingStatus = sending?.integrations[integration.id]
   const hasWebhooks = provider.kind !== 'smtp'
   const [webhookStatus, setWebhookStatus] = useState<WebhookRegistrationStatus | null>(null)
   const [loadingWebhooks, setLoadingWebhooks] = useState(false)
@@ -92,6 +103,8 @@ export function EmailProviderCard({
       setWebhookStatus(response.status)
       setWebhookStatusFailed(false)
       message.success(t`Webhooks registered successfully`)
+      // The registration stored the secret that signs the events.
+      await onWebhooksRegistered?.()
     } catch (error) {
       console.error('Failed to register webhooks:', error)
       const errorMessage = error instanceof Error ? error.message : t`Failed to register webhooks`
@@ -177,24 +190,32 @@ export function EmailProviderCard({
       onOk: () => onSetDefault(integration.id, purpose)
     })
 
-  // The provider a role sends with says what stops: the server clears the role with it, and
-  // nothing of that kind goes out until another provider takes it.
-  const confirmDelete = () =>
+  // The server refuses to delete a provider that sends a kind of email: say where to change it.
+  const usedFor = (['marketing', 'transactional'] as const).filter((role) =>
+    roleChain(workspace, role).some((used) => used.id === integration.id)
+  )
+  const confirmDelete = () => {
+    if (usedFor.length > 0) {
+      modal.warning({
+        title: t`This provider is in use`,
+        content:
+          usedFor.length === 2
+            ? t`It sends marketing and transactional emails. Take it out of both in Who sends what first.`
+            : usedFor[0] === 'marketing'
+              ? t`It sends marketing emails. Take it out of them in Who sends what first.`
+              : t`It sends transactional emails. Take it out of them in Who sends what first.`
+      })
+      return
+    }
     modal.confirm({
       title: t`Delete this integration?`,
-      content:
-        isMarketing && isTransactional
-          ? t`It sends the workspace's marketing and transactional emails: no email goes out until another provider is chosen. This cannot be undone.`
-          : isMarketing
-            ? t`It sends the workspace's marketing emails: broadcasts and automations stop until another provider is chosen. This cannot be undone.`
-            : isTransactional
-              ? t`It sends the workspace's transactional emails: notifications stop until another provider is chosen. This cannot be undone.`
-              : t`This action cannot be undone.`,
+      content: t`This action cannot be undone.`,
       okText: t`Delete`,
       cancelText: t`Cancel`,
       okButtonProps: { danger: true },
       onOk: () => onDelete(integration.id)
     })
+  }
 
   // Send a test email is the card's own button; the menu holds the rest, Edit first and Delete last.
   const menuItems: MenuProps['items'] = [
@@ -209,7 +230,7 @@ export function EmailProviderCard({
           }
         ]
       : []),
-    ...(!isMarketing && !transactionalEmailOnly.includes(provider.kind)
+    ...(!isMarketing
       ? [
           {
             key: 'marketing',
@@ -232,10 +253,12 @@ export function EmailProviderCard({
   ]
 
   const providerName = getProviderName(provider.kind)
+  // An integration made before the events were checked has no secret to check them with.
+  const unsigned = SIGNED_EVENTS.includes(provider.kind) && !isConfigured(integration, 'webhook_secret')
   // An SMTP server's card names no provider: "SMTP" says nothing its logo does not
   const subtitle = [
     provider.kind !== 'smtp' && integration.name !== providerName ? providerName : null,
-    !isMarketing && !isTransactional ? t`Not assigned` : null
+    usedFor.length === 0 ? t`Not assigned` : null
   ]
     .filter(Boolean)
     .join(' · ')
@@ -325,7 +348,6 @@ export function EmailProviderCard({
       titleTooltip={integration.id}
       pills={
         <>
-          <DeprecatedPill kind={provider.kind} />
           {isMarketing ? (
             <Pill tone="primary" dot={false}>
               {t`Default marketing`}
@@ -339,7 +361,18 @@ export function EmailProviderCard({
         </>
       }
       subtitle={subtitle || undefined}
-      status={webhookPill()}
+      status={
+        <>
+          {sendingStatus?.stopped ? (
+            <ProviderState
+              status={sendingStatus}
+              ready={{ label: '', tone: 'neutral' }}
+              timezone={workspace.settings.timezone}
+            />
+          ) : null}
+          {webhookPill()}
+        </>
+      }
       actions={
         isOwner ? (
           <>
@@ -363,8 +396,27 @@ export function EmailProviderCard({
         ) : null
       }
       alert={
-        registered && webhookStatus?.error ? (
+        webhookStatus?.error && (registered || unsigned) ? (
           <Alert title={webhookStatus.error} type="error" showIcon />
+        ) : registered && unsigned ? (
+          <Alert
+            type="warning"
+            showIcon
+            title={
+              provider.kind === 'mailgun'
+                ? t`Nothing proves that the events received come from Mailgun. Add its webhook signing key.`
+                : t`Nothing proves that the events received come from ${providerName}. Register the webhooks again.`
+            }
+            action={
+              isOwner ? (
+                provider.kind === 'mailgun' ? (
+                  <Button onClick={() => onEdit(integration)}>{t`Edit`}</Button>
+                ) : (
+                  <Button loading={registrationInProgress} onClick={() => void handleRegisterWebhooks()}>{t`Register webhooks`}</Button>
+                )
+              ) : undefined
+            }
+          />
         ) : null
       }
       footer={footer}

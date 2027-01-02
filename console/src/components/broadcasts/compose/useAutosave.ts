@@ -3,7 +3,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   broadcastApi,
   type Broadcast,
-  type BroadcastStatus,
   type CreateBroadcastRequest,
   type UpdateBroadcastRequest
 } from '../../../services/api/broadcast'
@@ -52,8 +51,8 @@ export interface Autosave {
 type Payload = CreateBroadcastRequest | UpdateBroadcastRequest
 
 // The request as compared between saves: once created, what an update would send.
-const keyOf = (values: ComposeValues, workspaceId: string, id: string | undefined, status: BroadcastStatus | undefined) =>
-  JSON.stringify(buildBroadcastPayload(values, { workspaceId, id: id ?? 'new', status: status ?? 'draft' }))
+const keyOf = (values: ComposeValues, workspaceId: string, id: string | undefined) =>
+  JSON.stringify(buildBroadcastPayload(values, { workspaceId, id: id ?? 'new' }))
 
 const errorMessage = (error: unknown) => (error instanceof Error && error.message ? error.message : String(error))
 
@@ -75,21 +74,17 @@ export function useAutosave({ workspaceId, values, context, broadcast, auto, onC
   })
 
   const idRef = useRef<string | undefined>(broadcast?.id)
-  const statusRef = useRef<BroadcastStatus | undefined>(broadcast?.status)
   // What the server holds, as the key of the request that would write it. The composer mounts
   // with the stored broadcast, or without one for a new broadcast.
   const [initialKey] = useState(() =>
-    broadcast ? keyOf(values, workspaceId, broadcast.id, broadcast.status) : null
+    broadcast ? keyOf(values, workspaceId, broadcast.id) : null
   )
   const savedKeyRef = useRef<string | null>(initialKey)
   // The same, for render: `dirty` compares it with the values shown.
-  const [saved, setSaved] = useState<{ key: string | null; status?: BroadcastStatus }>({
-    key: initialKey,
-    status: broadcast?.status
-  })
-  const markSaved = useCallback((key: string, status: BroadcastStatus) => {
+  const [savedKey, setSavedKey] = useState<string | null>(initialKey)
+  const markSaved = useCallback((key: string) => {
     savedKeyRef.current = key
-    setSaved({ key, status })
+    setSavedKey(key)
   }, [])
   const frozenRef = useRef(false)
   const runningRef = useRef<Promise<boolean> | null>(null)
@@ -123,7 +118,7 @@ export function useAutosave({ workspaceId, values, context, broadcast, auto, onC
   )
 
   const currentKey = useCallback(
-    () => keyOf(valuesRef.current, workspaceId, idRef.current, statusRef.current),
+    () => keyOf(valuesRef.current, workspaceId, idRef.current),
     [workspaceId]
   )
 
@@ -137,23 +132,19 @@ export function useAutosave({ workspaceId, values, context, broadcast, auto, onC
     const key = currentKey()
     if (key === savedKeyRef.current) return true
     setState({ kind: 'saving' })
-    const payload: Payload = buildBroadcastPayload(sent, { workspaceId, id: idRef.current, status: statusRef.current })
+    const payload: Payload = buildBroadcastPayload(sent, { workspaceId, id: idRef.current })
     try {
       if (!idRef.current) {
         const { broadcast: created } = await broadcastApi.create(payload as CreateBroadcastRequest)
         idRef.current = created.id
-        statusRef.current = created.status
         setId(created.id)
         writeCache(created)
-        // create stores an empty schedule: the key says what the server holds, so a schedule
-        // choice differs from it and is written by the update that follows.
-        markSaved(keyOf({ ...sent, sendChoice: 'now' }, workspaceId, created.id, created.status), created.status)
+        markSaved(keyOf(sent, workspaceId, created.id))
         callbacks.current.onCreated?.(created)
       } else {
         const { broadcast: updated } = await broadcastApi.update(payload as UpdateBroadcastRequest)
-        statusRef.current = updated.status
         writeCache(updated)
-        markSaved(keyOf(sent, workspaceId, updated.id, updated.status), updated.status)
+        markSaved(keyOf(sent, workspaceId, updated.id))
       }
       failedRef.current = false
       setState({ kind: 'saved', at: Date.now() })
@@ -174,7 +165,7 @@ export function useAutosave({ workspaceId, values, context, broadcast, auto, onC
     }
     const loop = (async () => {
       let ok = true
-      // Saves again while the values moved during the request, or a create left a schedule to write.
+      // Saves again while the values moved during the request.
       while (!frozenRef.current) {
         ok = await saveOnce()
         if (!ok || currentKey() === savedKeyRef.current) break
@@ -249,7 +240,7 @@ export function useAutosave({ workspaceId, values, context, broadcast, auto, onC
     frozenRef.current = false
   }, [])
 
-  const dirty = saved.key !== keyOf(values, workspaceId, id, saved.status)
+  const dirty = savedKey !== keyOf(values, workspaceId, id)
 
   return { state, id, dirty, flush, freeze, unfreeze }
 }

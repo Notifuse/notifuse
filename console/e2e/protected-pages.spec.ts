@@ -47,7 +47,7 @@ test.describe('Protected Pages Load', () => {
     // The selector lists the workspaces the mocked user belongs to
     await expect(page.getByRole('heading', { name: 'Select workspace' })).toBeVisible()
     await expect(page.getByText('Test Workspace')).toBeVisible()
-    await expect(page.getByText('ID: test-workspace')).toBeVisible()
+    await expect(page.getByText('test-workspace')).toBeVisible()
 
     // Check for critical console errors
     expect(errors).toHaveLength(0)

@@ -151,3 +151,15 @@ func TestContact_ToMapOfAny_RefusesNaN(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to marshal contact")
 }
+
+// A list has no such status any more: an empty answer would say that no address bounced.
+func TestGetContactsRequest_RefusesTheRetiredListStatuses(t *testing.T) {
+	for _, status := range []string{"bounced", "complained"} {
+		request := &GetContactsRequest{WorkspaceID: "ws1", ContactListStatus: status}
+		assert.ErrorContains(t, request.Validate(), "suppressions.get")
+	}
+	for _, status := range []string{"", "active", "pending", "unsubscribed"} {
+		request := &GetContactsRequest{WorkspaceID: "ws1", ContactListStatus: status}
+		assert.NoError(t, request.Validate())
+	}
+}

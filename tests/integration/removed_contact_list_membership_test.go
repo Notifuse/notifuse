@@ -315,24 +315,24 @@ func TestRemovedContactListMembership(t *testing.T) {
 
 	// --- 1. broadcasts ---------------------------------------------------------------
 
-	t.Run("broadcasts skip removed contacts, whatever exclude_unsubscribed says", func(t *testing.T) {
-		contactRepo := suite.ServerManager.GetApp().GetContactRepository()
-		for _, exclude := range []bool{true, false} {
+	t.Run("broadcasts skip removed contacts, commercial or not", func(t *testing.T) {
+		sendingRepo := suite.ServerManager.GetApp().GetSendingRepository()
+		for _, commercial := range []bool{true, false} {
 			// The recipient count sizes the broadcast's progress and its A/B test phases;
 			// it must leave removed contacts out as the recipient pages do.
-			count, err := contactRepo.CountContactsForBroadcast(ctx, workspace.ID,
-				domain.AudienceSettings{List: listX.ID, ExcludeUnsubscribed: exclude})
+			count, err := sendingRepo.CountAudience(ctx, workspace.ID, domain.AudienceSettings{List: listX.ID}, commercial)
 			require.NoError(t, err)
-			assert.Equal(t, 1, count, "recipient count, exclude_unsubscribed=%t", exclude)
+			assert.Equal(t, 1, count, "recipient count, commercial=%t", commercial)
 
-			subject := fmt.Sprintf("b24-broadcast-%t-%s", exclude, uuid.New().String()[:8])
+			subject := fmt.Sprintf("b24-broadcast-%t-%s", commercial, uuid.New().String()[:8])
 			template, err := factory.CreateTemplate(workspace.ID, testutil.WithTemplateSubject(subject))
 			require.NoError(t, err)
 
 			resp, err := client.CreateBroadcast(map[string]interface{}{
 				"workspace_id": workspace.ID,
 				"name":         subject,
-				"audience":     map[string]interface{}{"list": listX.ID, "exclude_unsubscribed": exclude},
+				"commercial":   commercial,
+				"audience":     map[string]interface{}{"list": listX.ID},
 				"test_settings": map[string]interface{}{
 					"enabled":    false,
 					"variations": []map[string]interface{}{{"template_id": template.ID}},
@@ -359,8 +359,8 @@ func TestRemovedContactListMembership(t *testing.T) {
 			_ = resp.Body.Close()
 			require.Equal(t, http.StatusOK, resp.StatusCode, "schedule broadcast: %s", body)
 
-			_, err = testutil.WaitForBroadcastStatusWithExecution(t, client, created.Broadcast.ID,
-				[]string{"processed", "completed"}, 60*time.Second)
+			_, err = testutil.WaitForBroadcastStatus(t, client, created.Broadcast.ID,
+				[]string{"completed"}, 60*time.Second)
 			require.NoError(t, err)
 
 			resp, err = client.GetBroadcast(created.Broadcast.ID)
@@ -370,7 +370,7 @@ func TestRemovedContactListMembership(t *testing.T) {
 			require.Equal(t, http.StatusOK, resp.StatusCode, "get broadcast: %s", body)
 			var got struct {
 				Broadcast struct {
-					EnqueuedCount int `json:"enqueued_count"`
+					AudienceTotal int `json:"audience_total"`
 				} `json:"broadcast"`
 			}
 			require.NoError(t, json.Unmarshal(body, &got))
@@ -378,11 +378,11 @@ func TestRemovedContactListMembership(t *testing.T) {
 			var received map[string]bool
 			testutil.WaitForCondition(t, func() bool {
 				received, err = testutil.GetAllMailpitRecipients(t, subject)
-				return err == nil && len(received) >= got.Broadcast.EnqueuedCount
+				return err == nil && len(received) >= got.Broadcast.AudienceTotal
 			}, 30*time.Second, "waiting for the broadcast emails of "+subject)
 
-			assert.Equal(t, map[string]bool{member: true}, received, "exclude_unsubscribed=%t", exclude)
-			assert.Equal(t, 1, got.Broadcast.EnqueuedCount, "exclude_unsubscribed=%t", exclude)
+			assert.Equal(t, map[string]bool{member: true}, received, "commercial=%t", commercial)
+			assert.Equal(t, 1, got.Broadcast.AudienceTotal, "commercial=%t", commercial)
 		}
 	})
 
@@ -581,7 +581,7 @@ func TestRemovedContactListMembership(t *testing.T) {
 		require.NoError(t, err)
 		broadcast, err := factory.CreateBroadcast(workspace.ID,
 			testutil.WithBroadcastTemplateID(template.ID),
-			testutil.WithBroadcastAudience(domain.AudienceSettings{List: listY.ID, ExcludeUnsubscribed: true}))
+			testutil.WithBroadcastAudience(domain.AudienceSettings{List: listY.ID}))
 		require.NoError(t, err)
 		resp, err := client.SendBroadcastToIndividual(map[string]interface{}{
 			"workspace_id":    workspace.ID,

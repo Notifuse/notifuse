@@ -37,6 +37,7 @@ func fullyLicensedProvider(ctrl *gomock.Controller) domain.EntitlementProvider {
 			domain.FeatureTemplateI18n,
 			domain.FeatureDataRetention,
 			domain.FeatureBranding,
+			domain.FeatureFallback,
 		},
 		State:     domain.LicenseStateActive,
 		ExpiresAt: time.Now().UTC().Add(24 * time.Hour),

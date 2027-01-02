@@ -50,7 +50,7 @@ func TestDataRetentionExpiringSoonSegment(t *testing.T) {
 	client.SetWorkspaceID(workspace.ID)
 	db, err := factory.GetWorkspaceDB(workspace.ID)
 	require.NoError(t, err)
-	repo := repository.NewDataRetentionRepository(app.GetWorkspaceRepository())
+	repo := repository.NewDataRetentionRepository(app.GetWorkspaceRepository(), repository.NewSendingRepository(app.GetWorkspaceRepository()))
 
 	ago := func(days int) time.Time { return time.Now().UTC().AddDate(0, 0, -days) }
 	email := func(name string) string {

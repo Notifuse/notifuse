@@ -329,9 +329,7 @@ export const ContactListsTableSchema: TableSchema = {
       options: [
         { value: 'active', label: 'Active' },
         { value: 'unsubscribed', label: 'Unsubscribed' },
-        { value: 'pending', label: 'Pending' },
-        { value: 'bounced', label: 'Bounced' },
-        { value: 'complained', label: 'Complained' }
+        { value: 'pending', label: 'Pending' }
       ]
     },
     created_at: {

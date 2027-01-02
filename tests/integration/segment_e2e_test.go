@@ -2876,13 +2876,13 @@ func testComprehensiveActivitySegments(t *testing.T, client *testutil.APIClient,
 				testutil.WithContactCustomString1(pipelineMarker))
 			require.NoError(t, err)
 
-			// Create message_history via factory — this fires the DB trigger
-			// track_message_history_changes() which INSERTs into contact_timeline
-			// with kind = 'email.sent' and entity_id = NEW.id
-			_, err = factory.CreateMessageHistory(workspaceID,
+			// The engine writes in contact_timeline, with kind = 'email.sent' and the
+			// id of the message as entity_id, that the email left
+			message, err := factory.CreateMessageHistory(workspaceID,
 				testutil.WithMessageHistoryContactEmail(contactC.Email),
 				testutil.WithMessageHistoryTemplateID("template-pipeline-c"))
 			require.NoError(t, err)
+			tellSent(t, factory, workspaceID, message.ID)
 
 			// Preview: AND(custom_string_1 = pipeline marker, email.sent at_least 1 + template_id)
 			tree := andBranch(
@@ -2890,7 +2890,7 @@ func testComprehensiveActivitySegments(t *testing.T, client *testutil.APIClient,
 				timelineLeafWithTemplate("email.sent", "at_least", 1, "template-pipeline-c"),
 			)
 			count := previewSegment(t, workspaceID, tree)
-			assert.Equal(t, 1, count, "trigger_pipeline: expected 1 contact via DB trigger chain")
+			assert.Equal(t, 1, count, "trigger_pipeline: expected 1 contact, through the timeline of the engine")
 		})
 
 		t.Run("nonexistent_template_returns_zero", func(t *testing.T) {

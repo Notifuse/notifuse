@@ -69,13 +69,6 @@ func (m *MockMailer) SendMagicCode(email, code, language string) error {
 	return nil
 }
 
-func (m *MockMailer) SendCircuitBreakerAlert(email, workspaceName, broadcastName, reason, language string) error {
-	if m.shouldFail {
-		return errors.New("mock mailer error")
-	}
-	return nil
-}
-
 func (m *MockMailer) SendSecurityNotice(email string, notice SecurityNotice, language string) error {
 	if m.shouldFail {
 		return errors.New("mock mailer error")
@@ -588,179 +581,6 @@ func TestSMTPMailer_SendMagicCode(t *testing.T) {
 	}
 }
 
-func TestMockMailer_SendCircuitBreakerAlert(t *testing.T) {
-	t.Run("success", func(t *testing.T) {
-		mailer := NewMockMailer(false)
-		err := mailer.SendCircuitBreakerAlert("test@example.com", "Test Workspace", "Test Broadcast", "Rate limit exceeded", "en")
-		if err != nil {
-			t.Errorf("Expected no error, got %v", err)
-		}
-	})
-
-	t.Run("failure", func(t *testing.T) {
-		mailer := NewMockMailer(true)
-		err := mailer.SendCircuitBreakerAlert("test@example.com", "Test Workspace", "Test Broadcast", "Rate limit exceeded", "en")
-		if err == nil {
-			t.Error("Expected error, got nil")
-		}
-		if err.Error() != "mock mailer error" {
-			t.Errorf("Expected 'mock mailer error', got '%s'", err.Error())
-		}
-	})
-}
-
-func TestConsoleMailer_SendCircuitBreakerAlert(t *testing.T) {
-	// Setup test data
-	email := "test@example.com"
-	workspaceName := "Test Workspace"
-	broadcastName := "Test Broadcast"
-	reason := "Rate limit exceeded"
-
-	// Create the mailer
-	mailer := NewConsoleMailer()
-
-	// Capture output
-	output := captureOutput(func() {
-		err := mailer.SendCircuitBreakerAlert(email, workspaceName, broadcastName, reason, "en")
-		if err != nil {
-			t.Fatalf("Expected no error, got %v", err)
-		}
-	})
-
-	// Verify the output contains the expected information
-	expectedStrings := []string{
-		"CIRCUIT BREAKER ALERT EMAIL",
-		"To: " + email,
-		"Subject: 🚨 Broadcast Paused - " + broadcastName,
-		"🚨 Broadcast Automatically Paused",
-		"Your broadcast \"" + broadcastName + "\" in workspace " + workspaceName,
-		"Reason: " + reason,
-		"Best regards,\nThe Notifuse Team",
-	}
-
-	for _, expected := range expectedStrings {
-		if !strings.Contains(output, expected) {
-			t.Errorf("Expected output to contain '%s', but it didn't. Output: %s", expected, output)
-		}
-	}
-}
-
-func TestSMTPMailer_SendCircuitBreakerAlert(t *testing.T) {
-	// Setup test data
-	email := "test@example.com"
-	workspaceName := "Test Workspace"
-	broadcastName := "Test Broadcast"
-	reason := "Rate limit exceeded"
-
-	// Create the config and mailer
-	config := &Config{
-		SMTPHost:     "smtp.example.com",
-		SMTPPort:     587,
-		SMTPUsername: "username",
-		SMTPPassword: "password",
-		FromEmail:    "noreply@example.com",
-		FromName:     "Notifuse",
-		APIEndpoint:  "https://notifuse.example.com",
-	}
-
-	// Create a test mode mailer
-	mailer := NewTestSMTPMailer(config)
-
-	// Capture log output
-	logOutput := captureLog(func() {
-		err := mailer.SendCircuitBreakerAlert(email, workspaceName, broadcastName, reason, "en")
-		if err != nil {
-			t.Fatalf("Expected no error, got %v", err)
-		}
-	})
-
-	// Verify log output contains expected information
-	expectedLogLines := []string{
-		"Sending circuit breaker alert to: " + email,
-		"From: " + config.FromName + " <" + config.FromEmail + ">",
-		"Subject: 🚨 Broadcast Paused - " + broadcastName,
-		"Broadcast: " + broadcastName,
-		"Workspace: " + workspaceName,
-		"Reason: " + reason,
-	}
-
-	for _, expected := range expectedLogLines {
-		if !strings.Contains(logOutput, expected) {
-			t.Errorf("Expected log to contain '%s', but it didn't. Log: %s", expected, logOutput)
-		}
-	}
-}
-
-func TestSMTPMailer_SendCircuitBreakerAlert_EdgeCases(t *testing.T) {
-	testCases := []struct {
-		name          string
-		email         string
-		workspaceName string
-		broadcastName string
-		reason        string
-		expectError   bool
-	}{
-		{
-			name:          "all fields empty",
-			email:         "",
-			workspaceName: "",
-			broadcastName: "",
-			reason:        "",
-			expectError:   true, // empty email should cause error
-		},
-		{
-			name:          "special characters in broadcast name",
-			email:         "user@example.com",
-			workspaceName: "Test Workspace",
-			broadcastName: "Test & Broadcast <script>alert('xss')</script>",
-			reason:        "Rate limit exceeded",
-			expectError:   false,
-		},
-		{
-			name:          "very long reason",
-			email:         "user@example.com",
-			workspaceName: "Test Workspace",
-			broadcastName: "Test Broadcast",
-			reason:        strings.Repeat("Very long reason text. ", 50),
-			expectError:   false,
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			config := &Config{
-				SMTPHost:     "smtp.example.com",
-				SMTPPort:     587,
-				SMTPUsername: "username",
-				SMTPPassword: "password",
-				FromEmail:    "noreply@example.com",
-				FromName:     "Notifuse",
-				APIEndpoint:  "https://example.com",
-			}
-
-			// Use test mode mailer
-			mailer := NewTestSMTPMailer(config)
-
-			logOutput := captureLog(func() {
-				err := mailer.SendCircuitBreakerAlert(tc.email, tc.workspaceName, tc.broadcastName, tc.reason, "en")
-				if tc.expectError && err == nil {
-					t.Error("Expected error but got nil")
-				}
-				if !tc.expectError && err != nil {
-					t.Errorf("Did not expect error but got: %v", err)
-				}
-			})
-
-			// For non-empty email cases, verify log contains info
-			if tc.email != "" && !tc.expectError {
-				if !strings.Contains(logOutput, "Sending circuit breaker alert to: "+tc.email) {
-					t.Errorf("Expected log to contain email '%s', but it didn't. Log: %s", tc.email, logOutput)
-				}
-			}
-		})
-	}
-}
-
 func TestSMTPMailer_createSMTPClient(t *testing.T) {
 	t.Run("test mode returns nil client", func(t *testing.T) {
 		config := &Config{
@@ -953,13 +773,6 @@ func TestSMTPMailer_LocalizedSubjects(t *testing.T) {
 			},
 			expectedSubject: "Subject: Vous avez été invité à rejoindre Mon Espace sur Notifuse",
 		},
-		{
-			name: "circuit breaker alert",
-			send: func() error {
-				return mailer.SendCircuitBreakerAlert("user@example.com", "Mon Espace", "Ma Diffusion", "limite", "fr")
-			},
-			expectedSubject: "Subject: 🚨 Diffusion en pause - Ma Diffusion",
-		},
 	}
 
 	for _, tc := range cases {
@@ -1019,23 +832,6 @@ func TestConsoleMailer_LocalizedContent(t *testing.T) {
 	}
 }
 
-// TestConsoleMailer_IndexedPlaceholderReordering verifies that translations using
-// indexed verbs (%[2]s before %[1]s) substitute arguments in the declared order.
-// The Japanese circuit-breaker body places the workspace before the broadcast.
-func TestConsoleMailer_IndexedPlaceholderReordering(t *testing.T) {
-	mailer := NewConsoleMailer()
-
-	output := captureOutput(func() {
-		if err := mailer.SendCircuitBreakerAlert("user@example.com", "WS", "BC", "上限超過", "ja"); err != nil {
-			t.Fatalf("Expected no error, got %v", err)
-		}
-	})
-
-	if !strings.Contains(output, `ワークスペース WS のブロードキャスト "BC"`) {
-		t.Errorf("Expected reordered Japanese body, got: %s", output)
-	}
-}
-
 // TestConsoleMailer_AllLocalesRenderCleanly renders every system email in every
 // registered locale and fails if Go's formatter emits a "%!" error marker,
 // catching malformed format verbs or argument-count mismatches in translations.
@@ -1046,7 +842,8 @@ func TestConsoleMailer_AllLocalesRenderCleanly(t *testing.T) {
 			output := captureOutput(func() {
 				_ = m.SendMagicCode("user@example.com", "123456", lang)
 				_ = m.SendWorkspaceInvitation("user@example.com", "Workspace", "Alice", "token", lang)
-				_ = m.SendCircuitBreakerAlert("user@example.com", "Workspace", "Broadcast", "reason", lang)
+				_ = m.SendChainDown("user@example.com", "Workspace", true, lang)
+				_ = m.SendChainDown("user@example.com", "Workspace", false, lang)
 			})
 			if strings.Contains(output, "%!") {
 				t.Errorf("locale %q produced a formatting error marker: %s", lang, output)

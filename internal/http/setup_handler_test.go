@@ -722,8 +722,8 @@ func TestSetupHandler_InitializeBoundsTheReloadShutdown(t *testing.T) {
 
 	select {
 	case left := <-shutdowner.deadlineLeft:
-		// Under the 70 s cmd/api waits for it, so the databases close before the process exits
-		assert.Greater(t, left, 60*time.Second)
+		// Under the 60 s cmd/api waits for it, so the databases close before the process exits
+		assert.Greater(t, left, 50*time.Second)
 		assert.LessOrEqual(t, left, reloadShutdownTimeout)
 	case <-time.After(5 * time.Second):
 		t.Fatal("setup.initialize started no shutdown")

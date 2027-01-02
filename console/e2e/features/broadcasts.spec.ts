@@ -104,14 +104,15 @@ test.describe('Broadcasts Feature', () => {
       const body = requestCapture.getLastRequest(API_PATTERNS.BROADCAST_CREATE)?.body as {
         workspace_id?: string
         name?: string
-        audience?: { list?: string; exclude_unsubscribed?: boolean }
+        audience?: { list?: string }
+        commercial?: boolean
         utm_parameters?: { campaign?: string }
         test_settings?: { enabled?: boolean }
       }
       expect(body.workspace_id).toBe(WORKSPACE_ID)
       expect(body.name).toBe('Spring sale')
       expect(body.audience?.list).toBe('list-1')
-      expect(body.audience?.exclude_unsubscribed).toBe(true)
+      expect(body.commercial).toBe(true)
       expect(body.utm_parameters?.campaign).toBe('spring_sale')
       expect(body.test_settings?.enabled).toBe(false)
       await expect(page).toHaveURL(/compose=bc-1/)

@@ -54,7 +54,11 @@ func TestBroadcastService_SendToIndividual_Companies(t *testing.T) {
 			sentSubject = r.Subject
 			return nil
 		})
-		d.messageHistoryRepo.EXPECT().Create(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any()).Return(nil)
+		d.testSends.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, "sk", "mkt", gomock.Any()).DoAndReturn(func(_ context.Context, _, _, _ string, message *domain.MessageHistory) error {
+			assert.Equal(t, contactID, *message.ContactID)
+			assert.Nil(t, message.BroadcastID, "a test is not part of the broadcast")
+			return nil
+		})
 		require.NoError(t, d.svc.SendToIndividual(ctx, req))
 		check(compiled, sentSubject)
 	}

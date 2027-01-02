@@ -12,6 +12,7 @@ import (
 	"github.com/Notifuse/notifuse/config"
 	"github.com/Notifuse/notifuse/internal/app"
 	"github.com/Notifuse/notifuse/internal/domain"
+	"github.com/Notifuse/notifuse/internal/repository"
 	"github.com/Notifuse/notifuse/tests/testutil"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -19,12 +20,11 @@ import (
 )
 
 // TestWebhookRedelivery: a provider that gets no answer, or a server error, posts the same
-// events to /webhooks/email again. The redelivery stores no second event and no second
-// timeline entry, so a soft bounce counts once toward the threshold. It still applies a
-// bounce or an unsubscribe to a list row unchanged since Notifuse first received the
-// event, which is what repairs a delivery whose processing failed after the events were
-// stored, and leaves a row changed since, such as a bounce cleared or a contact subscribed
-// again, as it is.
+// events to /webhooks/email again. The redelivery applies nothing twice, so a soft bounce
+// counts once toward the threshold, and changes nothing that was decided since the first
+// delivery, such as a block lifted or a contact subscribed again.
+//
+// Requirements: SEND-029, SEND-030, SEND-086.
 func TestWebhookRedelivery(t *testing.T) {
 	testutil.SkipIfShort(t)
 	testutil.SetupTestEnvironment()
@@ -47,7 +47,8 @@ func TestWebhookRedelivery(t *testing.T) {
 	require.NoError(t, err)
 	list, err := factory.CreateList(workspace.ID)
 	require.NoError(t, err)
-	contactListRepo := suite.ServerManager.GetApp().GetContactListRepository()
+	sending := repository.NewSendingRepository(suite.ServerManager.GetApp().GetWorkspaceRepository())
+	require.NoError(t, suite.ServerManager.StartBackgroundWorkers(bg))
 
 	sender := []domain.EmailSender{domain.NewEmailSender("test@example.com", "Test Sender")}
 	webhookURL := func(t *testing.T, provider domain.EmailProvider) string {
@@ -81,29 +82,38 @@ func TestWebhookRedelivery(t *testing.T) {
 		defer func() { _ = resp.Body.Close() }()
 		require.Equal(t, http.StatusOK, resp.StatusCode, "webhook POST must return 200")
 	}
-	storedFor := func(t *testing.T, messageID string) int {
+	// postTwice sends the same delivery twice, and checks that its event was applied once
+	postTwice := func(t *testing.T, url, body string) {
 		t.Helper()
-		var n int
-		require.NoError(t, db.QueryRowContext(bg, `SELECT COUNT(*) FROM inbound_webhook_events WHERE message_id = $1`, messageID).Scan(&n))
-		return n
+		before := appliedEvents(t, db)
+		post(t, url, body)
+		require.Equal(t, before+1, appliedEvents(t, db), "the event is applied")
+		post(t, url, body)
+		require.Equal(t, before+1, appliedEvents(t, db), "and only once")
 	}
-	timelineEventsOf := func(t *testing.T, email string) int {
+	timelineEventsOf := func(t *testing.T, messageID, kind string) int {
 		t.Helper()
 		var n int
 		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT COUNT(*) FROM contact_timeline WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND entity_type = 'inbound_webhook_event'`, email).Scan(&n))
+			`SELECT COUNT(*) FROM contact_timeline WHERE entity_id = $1 AND kind = $2`, messageID, kind).Scan(&n))
 		return n
 	}
-	statusOf := func(t *testing.T, email string) domain.ContactListStatus {
+	statusOf := func(t *testing.T, email string) string {
 		t.Helper()
-		row, err := contactListRepo.GetContactListByIDs(bg, workspace.ID, email, list.ID)
+		return subscriptionStatus(t, db, email, list.ID)
+	}
+	const hard, soft = "hard_bounce:provider_webhook", "soft_bounce:soft_bounce_threshold"
+	lift := func(t *testing.T, email string, cause domain.SuppressionCause) {
+		t.Helper()
+		lifted, err := sending.LiftSuppression(bg, workspace.ID, email, cause, "owner")
 		require.NoError(t, err)
-		return row.Status
+		require.True(t, lifted)
+		require.Empty(t, addressBlocks(t, db, email))
 	}
 	at := time.Now().UTC().Truncate(time.Second)
 
 	// Each provider's soft bounce of the email; eventID sets what identifies the event for
-	// the provider: its event ID, or its message ID for Mailjet (SMTP has none of its own)
+	// the provider: its event ID (SMTP has none of its own)
 	providers := []struct {
 		name       string
 		url        string
@@ -123,18 +133,6 @@ func TestWebhookRedelivery(t *testing.T) {
 				return fmt.Sprintf(`{"event-data":{"event":"failed","id":%q,"severity":"temporary","timestamp":%d,"recipient":%q,"reason":"greylisted","message":{"headers":{"message-id":"mg-%s"}},"user-variables":{"notifuse_message_id":%q}}}`,
 					eventID, at.Unix(), email, messageID, messageID)
 			}},
-		{"SparkPost", webhookURL(t, domain.EmailProvider{Kind: domain.EmailProviderKindSparkPost, Senders: sender,
-			SparkPost: &domain.SparkPostSettings{APIKey: "test-api-key", Endpoint: "https://api.sparkpost.com"}}),
-			func(messageID, email, eventID string) string {
-				return fmt.Sprintf(`[{"msys":{"message_event":{"type":"bounce","event_id":%q,"rcpt_to":%q,"message_id":"sp-%s","timestamp":%q,"bounce_class":"21","rcpt_meta":{"notifuse_message_id":%q}}}}]`,
-					eventID, email, messageID, at.Format(time.RFC3339), messageID)
-			}},
-		{"Mailjet", webhookURL(t, domain.EmailProvider{Kind: domain.EmailProviderKindMailjet, Senders: sender,
-			Mailjet: &domain.MailjetSettings{APIKey: "test-api-key", SecretKey: "test-secret-key"}}),
-			func(messageID, email, eventID string) string {
-				return fmt.Sprintf(`[{"event":"bounce","time":%d,"MessageID":%s,"email":%q,"hard_bounce":false,"error":"mailbox full","CustomID":%q}]`,
-					at.Unix(), numericID(eventID), email, messageID)
-			}},
 		{"SMTP", webhookURL(t, domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, Senders: sender,
 			SMTP: &domain.SMTPSettings{Host: "localhost", Port: 1025}}),
 			func(messageID, email, eventID string) string {
@@ -150,177 +148,75 @@ func TestWebhookRedelivery(t *testing.T) {
 	}
 
 	for _, p := range providers {
-		t.Run(p.name+": a soft bounce posted twice is stored once", func(t *testing.T) {
+		t.Run(p.name+": a soft bounce posted twice counts once", func(t *testing.T) {
 			email := newContact(t)
 			messageID := sentEmailID(t, factory, workspace.ID, template.ID, email)
 			body := p.softBounce(messageID, email, uuid.New().String())
 
-			post(t, p.url, body)
-			post(t, p.url, body)
+			postTwice(t, p.url, body)
 
-			assert.Equal(t, 1, storedFor(t, messageID))
-			assert.Equal(t, 1, timelineEventsOf(t, email))
-			assert.Equal(t, domain.ContactListStatusActive, statusOf(t, email))
+			assert.Equal(t, 1, countedSoftBounces(t, db, email))
+			assert.Empty(t, addressBlocks(t, db, email))
+			assert.Equal(t, "active", statusOf(t, email))
 		})
 	}
 
 	t.Run("soft bounces each posted twice reach the threshold only with as many emails", func(t *testing.T) {
 		email := newContact(t)
-		for i := 1; i < domain.DefaultSoftBounceThreshold; i++ {
+		for i := 1; i < softBounceLimit; i++ {
 			messageID := sentEmailID(t, factory, workspace.ID, template.ID, email)
 			body := sesSoftBounceWithSNSID(messageID, email, "sns-"+uuid.New().String(), at)
-			post(t, sesURL, body)
-			post(t, sesURL, body)
-			require.Equalf(t, domain.ContactListStatusActive, statusOf(t, email), "after soft bounce %d, posted twice", i)
+			postTwice(t, sesURL, body)
+			require.Emptyf(t, addressBlocks(t, db, email), "after soft bounce %d, posted twice", i)
 		}
 
 		messageID := sentEmailID(t, factory, workspace.ID, template.ID, email)
 		post(t, sesURL, sesSoftBounceWithSNSID(messageID, email, "sns-"+uuid.New().String(), at))
-		assert.Equal(t, domain.ContactListStatusBounced, statusOf(t, email))
+		assert.Equal(t, soft, addressBlocks(t, db, email))
 	})
 
-	t.Run("a Postmark hard bounce, with the numeric ID Postmark sends, is applied and stored once", func(t *testing.T) {
+	t.Run("a Postmark hard bounce, with the numeric ID Postmark sends, is applied once", func(t *testing.T) {
 		email := newContact(t)
 		messageID := sentEmailID(t, factory, workspace.ID, template.ID, email)
 		body := postmarkBouncePayload(messageID, email, "HardBounce", numericID(uuid.New().String()), at)
 
-		post(t, providers[1].url, body)
-		post(t, providers[1].url, body)
+		postTwice(t, providers[1].url, body)
 
-		assert.Equal(t, 1, storedFor(t, messageID))
-		assert.Equal(t, domain.ContactListStatusBounced, statusOf(t, email))
+		assert.Equal(t, hard, addressBlocks(t, db, email))
+		waitForEffects(t, db)
+		assert.Equal(t, 1, timelineEventsOf(t, messageID, "email.bounced"))
 	})
 
-	mailjetURL := providers[4].url
-	mailjetUnsub := func(messageID, email string) string {
-		return fmt.Sprintf(`[{"event":"unsub","time":%d,"MessageID":%s,"email":%q,"mj_list_id":1,"CustomID":%q}]`,
-			at.Unix(), numericID(messageID), email, messageID)
-	}
-	sentForList := func(t *testing.T, email string) string {
-		t.Helper()
-		message, err := factory.CreateMessageHistory(workspace.ID,
-			testutil.WithMessageHistoryContactEmail(email),
-			testutil.WithMessageTemplate(template.ID),
-			testutil.WithMessageListID(list.ID))
-		require.NoError(t, err)
-		return message.ID
-	}
-	// clearBounce is the console's Re-subscribe on a bounced row: the one write that
-	// leaves a bounce.
-	clearBounce := func(t *testing.T, email string) {
-		t.Helper()
-		written, err := contactListRepo.ResubscribeContactToList(bg, workspace.ID, &domain.ContactList{
-			Email: email, ListID: list.ID, Status: domain.ContactListStatusActive,
-		}, true)
-		require.NoError(t, err)
-		require.True(t, written)
-	}
-	// unapplied puts the row back as it was before the event's delivery applied anything,
-	// unchanged since the event was stored: the state a delivery that failed after storing
-	// its events leaves
-	unapplied := func(t *testing.T, email, messageID string) {
-		t.Helper()
-		var storedAt time.Time
-		require.NoError(t, db.QueryRowContext(bg,
-			`SELECT created_at FROM inbound_webhook_events WHERE message_id = $1`, messageID).Scan(&storedAt))
-		_, err := db.ExecContext(bg,
-			`UPDATE contact_lists SET status = 'active', updated_at = $3 WHERE contact_id = (SELECT id FROM contacts WHERE email = $1) AND list_id = $2`,
-			email, list.ID, storedAt.Add(-time.Second))
-		require.NoError(t, err)
-		_, err = db.ExecContext(bg, `UPDATE message_history SET unsubscribed_at = NULL WHERE id = $1`, messageID)
-		require.NoError(t, err)
-	}
-	unsubscribedAt := func(t *testing.T, messageID string) *time.Time {
-		t.Helper()
-		var at *time.Time
-		require.NoError(t, db.QueryRowContext(bg, `SELECT unsubscribed_at FROM message_history WHERE id = $1`, messageID).Scan(&at))
-		return at
-	}
-
-	t.Run("a hard bounce posted again keeps a bounce cleared since", func(t *testing.T) {
+	t.Run("a hard bounce posted again keeps a block lifted since", func(t *testing.T) {
 		email := newContact(t)
 		messageID := sentEmailID(t, factory, workspace.ID, template.ID, email)
 		body := sesBouncePayloadAt(messageID, email, "Permanent", "General", "smtp; 550 5.1.1 user unknown", at)
 
 		post(t, sesURL, body)
-		require.Equal(t, domain.ContactListStatusBounced, statusOf(t, email))
-		clearBounce(t, email)
+		require.Equal(t, hard, addressBlocks(t, db, email))
+		lift(t, email, domain.SuppressionCauseHardBounce)
 
 		post(t, sesURL, body)
 
-		assert.Equal(t, domain.ContactListStatusActive, statusOf(t, email))
-		assert.Equal(t, 1, storedFor(t, messageID))
+		assert.Empty(t, addressBlocks(t, db, email))
+		assert.Equal(t, "active", statusOf(t, email))
 	})
 
-	t.Run("a Mailjet unsubscribe posted again keeps a contact subscribed since", func(t *testing.T) {
-		email := newContact(t)
-		messageID := sentForList(t, email)
-		body := mailjetUnsub(messageID, email)
-
-		post(t, mailjetURL, body)
-		require.Equal(t, domain.ContactListStatusUnsubscribed, statusOf(t, email))
-		// Subscribed again on purpose: the resubscribe write, since an ordinary add keeps
-		// an unsubscribe.
-		written, err := contactListRepo.ResubscribeContactToList(bg, workspace.ID, &domain.ContactList{
-			Email: email, ListID: list.ID, Status: domain.ContactListStatusActive,
-		}, false)
-		require.NoError(t, err)
-		require.True(t, written)
-
-		post(t, mailjetURL, body)
-
-		assert.Equal(t, domain.ContactListStatusActive, statusOf(t, email))
-		assert.Equal(t, 1, storedFor(t, messageID))
-	})
-
-	// A delivery whose events were stored before a later step failed is answered 500, and
-	// only the provider's redelivery applies its events
-	t.Run("a hard bounce posted again repairs a delivery that stored it without applying it", func(t *testing.T) {
-		email := newContact(t)
-		messageID := sentEmailID(t, factory, workspace.ID, template.ID, email)
-		body := sesBouncePayloadAt(messageID, email, "Permanent", "General", "smtp; 550 5.1.1 user unknown", at)
-
-		post(t, sesURL, body)
-		unapplied(t, email, messageID)
-		require.Equal(t, domain.ContactListStatusActive, statusOf(t, email))
-
-		post(t, sesURL, body)
-
-		assert.Equal(t, domain.ContactListStatusBounced, statusOf(t, email))
-		assert.Equal(t, 1, storedFor(t, messageID))
-	})
-
-	t.Run("a Mailjet unsubscribe posted again repairs a delivery that stored it without applying it", func(t *testing.T) {
-		email := newContact(t)
-		messageID := sentForList(t, email)
-		body := mailjetUnsub(messageID, email)
-
-		post(t, mailjetURL, body)
-		unapplied(t, email, messageID)
-		require.Equal(t, domain.ContactListStatusActive, statusOf(t, email))
-		require.Nil(t, unsubscribedAt(t, messageID))
-
-		post(t, mailjetURL, body)
-
-		assert.Equal(t, domain.ContactListStatusUnsubscribed, statusOf(t, email))
-		assert.NotNil(t, unsubscribedAt(t, messageID), "the email is marked unsubscribed")
-		assert.Equal(t, 1, storedFor(t, messageID))
-	})
-
-	t.Run("the soft bounce that reached the threshold, posted again, keeps a bounce cleared since", func(t *testing.T) {
+	t.Run("the soft bounce that reached the threshold, posted again, keeps a block lifted since", func(t *testing.T) {
 		email := newContact(t)
 		var last string
-		for i := 0; i < domain.DefaultSoftBounceThreshold; i++ {
+		for i := 0; i < softBounceLimit; i++ {
 			messageID := sentEmailID(t, factory, workspace.ID, template.ID, email)
 			last = sesSoftBounceWithSNSID(messageID, email, "sns-"+uuid.New().String(), at)
 			post(t, sesURL, last)
 		}
-		require.Equal(t, domain.ContactListStatusBounced, statusOf(t, email))
-		clearBounce(t, email)
+		require.Equal(t, soft, addressBlocks(t, db, email))
+		lift(t, email, domain.SuppressionCauseSoftBounce)
 
 		post(t, sesURL, last)
 
-		assert.Equal(t, domain.ContactListStatusActive, statusOf(t, email))
+		assert.Empty(t, addressBlocks(t, db, email))
+		assert.Zero(t, countedSoftBounces(t, db, email), "a lift starts the count again")
 	})
 }
 
@@ -337,7 +233,7 @@ func sesSoftBounceWithSNSID(messageID, email, snsMessageID string, at time.Time)
 }
 
 // numericID is a positive integer that the text sets, written as a JSON number, for the
-// numeric IDs of Postmark and Mailjet
+// numeric IDs of Postmark
 func numericID(text string) string {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(text))

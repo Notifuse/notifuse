@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"strconv"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/Notifuse/notifuse/internal/domain"
 	domainmocks "github.com/Notifuse/notifuse/internal/domain/mocks"
 	broadcastmocks "github.com/Notifuse/notifuse/internal/service/broadcast/mocks"
+	servicemocks "github.com/Notifuse/notifuse/internal/service/mocks"
 	"github.com/Notifuse/notifuse/pkg/logger"
 	pkgmocks "github.com/Notifuse/notifuse/pkg/mocks"
 	notifusemjml "github.com/Notifuse/notifuse/pkg/notifuse_mjml"
@@ -33,9 +33,6 @@ func testBroadcast(workspaceID, id string) *domain.Broadcast {
 		Audience: domain.AudienceSettings{
 			List:     "list1",
 			Segments: []string{"seg1"},
-		},
-		Schedule: domain.ScheduleSettings{
-			IsScheduled: false,
 		},
 		TestSettings: domain.BroadcastTestSettings{
 			Enabled:    false,
@@ -60,23 +57,13 @@ type broadcastSvcDeps struct {
 	contactRepo        *domainmocks.MockContactRepository
 	emailSvc           *domainmocks.MockEmailServiceInterface
 	templateSvc        *domainmocks.MockTemplateService
-	taskService        *domainmocks.MockTaskService
-	taskRepo           *domainmocks.MockTaskRepository
 	authService        *domainmocks.MockAuthService
-	eventBus           *domainmocks.MockEventBus
+	engine             *servicemocks.MockBroadcastEngine
+	testSends          *domainmocks.MockTestSendRecorder
 	messageHistoryRepo *domainmocks.MockMessageHistoryRepository
-	emailQueueRepo     *domainmocks.MockEmailQueueRepository
 	listService        *domainmocks.MockListService
 	dataFeedFetcher    *broadcastmocks.MockDataFeedFetcher
 	svc                *BroadcastService
-}
-
-// runsInTx lets the repository's transaction wrapper run its function, with no real
-// transaction: the Tx methods are mocked.
-func runsInTx(d *broadcastSvcDeps, workspaceID string) {
-	d.repo.EXPECT().WithTransaction(gomock.Any(), workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) },
-	)
 }
 
 func setupBroadcastSvc(t *testing.T) *broadcastSvcDeps {
@@ -88,12 +75,10 @@ func setupBroadcastSvc(t *testing.T) *broadcastSvcDeps {
 	contactRepo := domainmocks.NewMockContactRepository(ctrl)
 	emailSvc := domainmocks.NewMockEmailServiceInterface(ctrl)
 	templateSvc := domainmocks.NewMockTemplateService(ctrl)
-	taskService := domainmocks.NewMockTaskService(ctrl)
-	taskRepo := domainmocks.NewMockTaskRepository(ctrl)
 	authService := domainmocks.NewMockAuthService(ctrl)
-	eventBus := domainmocks.NewMockEventBus(ctrl)
+	engine := servicemocks.NewMockBroadcastEngine(ctrl)
+	testSends := domainmocks.NewMockTestSendRecorder(ctrl)
 	messageHistoryRepo := domainmocks.NewMockMessageHistoryRepository(ctrl)
-	emailQueueRepo := domainmocks.NewMockEmailQueueRepository(ctrl)
 	listService := domainmocks.NewMockListService(ctrl)
 	dataFeedFetcher := broadcastmocks.NewMockDataFeedFetcher(ctrl)
 
@@ -107,12 +92,10 @@ func setupBroadcastSvc(t *testing.T) *broadcastSvcDeps {
 		emailSvc,
 		contactRepo,
 		templateSvc,
-		taskService,
-		taskRepo,
 		authService,
-		eventBus,
+		engine,
+		testSends,
 		messageHistoryRepo,
-		emailQueueRepo,
 		listService,
 		dataFeedFetcher,
 		"https://api.example.test", nil)
@@ -124,12 +107,10 @@ func setupBroadcastSvc(t *testing.T) *broadcastSvcDeps {
 		contactRepo:        contactRepo,
 		emailSvc:           emailSvc,
 		templateSvc:        templateSvc,
-		taskService:        taskService,
-		taskRepo:           taskRepo,
 		authService:        authService,
-		eventBus:           eventBus,
+		engine:             engine,
+		testSends:          testSends,
 		messageHistoryRepo: messageHistoryRepo,
-		emailQueueRepo:     emailQueueRepo,
 		listService:        listService,
 		dataFeedFetcher:    dataFeedFetcher,
 		svc:                svc,
@@ -194,103 +175,6 @@ func TestBroadcastService_CreateBroadcast_Success(t *testing.T) {
 	assert.NotEmpty(t, b.ID)
 }
 
-func TestBroadcastService_ScheduleBroadcast_SendNow_Success(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ScheduleBroadcastRequest{WorkspaceID: "w1", ID: "b1", SendNow: true}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	// workspace with marketing email provider configured
-	workspace := &domain.Workspace{
-		ID:       "w1",
-		Settings: domain.WorkspaceSettings{MarketingEmailProviderID: "mkt"},
-		Integrations: domain.Integrations{
-			{ID: "mkt", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, Senders: []domain.EmailSender{domain.NewEmailSender("from@example.com", "From")}}},
-		},
-	}
-	d.workspaceRepo.EXPECT().GetByID(ctx, req.WorkspaceID).Return(workspace, nil)
-
-	// Transaction flow
-	committed := false
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			err := fn(nil)
-			committed = err == nil
-			return err
-		},
-	)
-
-	// Inside tx: get -> update -> the broadcast's task; after the commit, that task runs
-	draft := testBroadcast(req.WorkspaceID, req.ID)
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(draft, nil)
-	d.repo.EXPECT().UpdateBroadcastTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-	d.taskService.EXPECT().ScheduleBroadcastTask(gomock.Any(), "w1", "b1", true, (*time.Time)(nil)).DoAndReturn(
-		func(context.Context, string, string, bool, *time.Time) (string, error) {
-			assert.False(t, committed, "the task is written before the broadcast commits")
-			return "task-1", nil
-		})
-	d.taskService.EXPECT().RunTaskNow("w1", "task-1").Do(func(string, string) {
-		assert.True(t, committed, "this broadcast's task runs once the broadcast has committed")
-	})
-
-	err := d.svc.ScheduleBroadcast(ctx, req)
-	require.NoError(t, err)
-}
-
-func TestBroadcastService_PauseBroadcast_Success(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.PauseBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) },
-	)
-
-	sending := testBroadcast(req.WorkspaceID, req.ID)
-	sending.Status = domain.BroadcastStatusProcessing
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(sending, nil)
-	d.repo.EXPECT().UpdateBroadcastStatusTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-	d.emailQueueRepo.EXPECT().PauseBySourceTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, req.ID).Return(int64(0), nil)
-	d.eventBus.EXPECT().PublishWithAck(gomock.Any(), gomock.Any(), gomock.Any()).Do(func(_ context.Context, _ domain.EventPayload, ack domain.EventAckCallback) { ack(nil) })
-
-	err := d.svc.PauseBroadcast(ctx, req)
-	require.NoError(t, err)
-}
-
-func TestBroadcastService_ResumeBroadcast_ToScheduled_Success(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ResumeBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-	authOK(d.authService, ctx, req.WorkspaceID)
-	noTaskStateYet(d)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) },
-	)
-
-	paused := testBroadcast(req.WorkspaceID, req.ID)
-	paused.Status = domain.BroadcastStatusPaused
-	// schedule in the future
-	future := time.Now().UTC().Add(2 * time.Hour)
-	_ = paused.Schedule.SetScheduledDateTime(future, "UTC")
-	paused.Schedule.IsScheduled = true
-
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(paused, nil)
-	d.repo.EXPECT().UpdateBroadcastStatusTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-	d.emailQueueRepo.EXPECT().ResumeBySourceTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, req.ID).Return(int64(0), nil)
-	d.eventBus.EXPECT().PublishWithAck(gomock.Any(), gomock.Any(), gomock.Any()).Do(func(_ context.Context, _ domain.EventPayload, ack domain.EventAckCallback) { ack(nil) })
-
-	err := d.svc.ResumeBroadcast(ctx, req)
-	require.NoError(t, err)
-}
-
 func TestBroadcastService_SendToIndividual_Success(t *testing.T) {
 	d := setupBroadcastSvc(t)
 	defer d.ctrl.Finish()
@@ -342,8 +226,8 @@ func TestBroadcastService_SendToIndividual_Success(t *testing.T) {
 
 	d.emailSvc.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil)
 
-	d.messageHistoryRepo.EXPECT().Create(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any()).Do(
-		func(_ context.Context, _ string, _ string, msg *domain.MessageHistory) {
+	d.testSends.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any(), gomock.Any()).Do(
+		func(_ context.Context, _, _, _ string, msg *domain.MessageHistory) {
 			// Verify list_id is populated from broadcast audience
 			assert.NotNil(t, msg.ListID)
 			assert.Equal(t, b.Audience.List, *msg.ListID)
@@ -444,7 +328,7 @@ func TestBroadcastService_SendToIndividual_NeverMintsIdentityToken(t *testing.T)
 			})
 
 			d.emailSvc.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil)
-			d.messageHistoryRepo.EXPECT().Create(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any()).Return(nil)
+			d.testSends.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
 
 			require.NoError(t, d.svc.SendToIndividual(ctx, req))
 		})
@@ -507,7 +391,7 @@ func TestBroadcastService_SendToIndividual_SetsTrackingSigningKey(t *testing.T) 
 	})
 
 	d.emailSvc.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil)
-	d.messageHistoryRepo.EXPECT().Create(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any()).Return(nil)
+	d.testSends.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
 
 	require.NoError(t, d.svc.SendToIndividual(ctx, req))
 
@@ -525,7 +409,7 @@ func TestBroadcastService_GetTestResults_ComputesRecommendation(t *testing.T) {
 	authOK(d.authService, ctx, workspaceID)
 
 	b := testBroadcast(workspaceID, broadcastID)
-	b.Status = domain.BroadcastStatusTesting
+	b.Status, b.ABPhase = domain.BroadcastStatusSending, domain.BroadcastABPhaseTesting
 	b.TestSettings.Enabled = true
 	b.TestSettings.AutoSendWinner = false
 	b.TestSettings.Variations = []domain.BroadcastVariation{
@@ -544,238 +428,6 @@ func TestBroadcastService_GetTestResults_ComputesRecommendation(t *testing.T) {
 	// Variation B should win: higher clicks weighted 0.7
 	assert.Equal(t, "tplB", res.RecommendedWinner)
 	assert.Equal(t, b.Status, domain.BroadcastStatus(res.Status))
-}
-
-func TestBroadcastService_SelectWinner_SetsWinnerAndResumesTask(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	workspaceID := "w1"
-	broadcastID := "b1"
-	winner := "tplA"
-	authOK(d.authService, ctx, workspaceID)
-
-	// transaction wrapper; committed turns true once it has returned
-	committed := false
-	d.repo.EXPECT().WithTransaction(ctx, workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			err := fn(nil)
-			committed = err == nil
-			return err
-		},
-	)
-
-	b := testBroadcast(workspaceID, broadcastID)
-	b.Status = domain.BroadcastStatusTesting
-	b.TestSettings.Enabled = true
-	b.TestSettings.AutoSendWinner = false
-	b.TestSettings.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: winner}, {VariationName: "B", TemplateID: "tplB"}}
-
-	d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, gomock.Any(), workspaceID, broadcastID).Return(b, nil)
-	d.repo.EXPECT().UpdateBroadcastTx(ctx, gomock.Any(), gomock.Any()).Return(nil)
-
-	// Task repo: wake the task if present, once the winner is committed, so the
-	// broadcast row is not held during calls to the system database. Never
-	// Update: writing back the task it read would hand a running task to a
-	// second execution.
-	task := &domain.Task{ID: "task1", WorkspaceID: workspaceID, Status: domain.TaskStatusPaused}
-	d.taskRepo.EXPECT().GetTaskByBroadcastID(ctx, workspaceID, broadcastID).DoAndReturn(
-		func(context.Context, string, string) (*domain.Task, error) {
-			assert.True(t, committed, "the task is looked up after the winner is committed")
-			return task, nil
-		})
-	d.taskRepo.EXPECT().WakeTask(ctx, workspaceID, task.ID, gomock.Any()).DoAndReturn(
-		func(context.Context, string, string, time.Time) (bool, error) {
-			assert.True(t, committed, "the task is woken after the winner is committed")
-			return true, nil
-		})
-
-	// A woken task is run straight away: this broadcast's task, by its ID.
-	d.taskService.EXPECT().RunTaskNow(workspaceID, task.ID).Do(func(string, string) {
-		assert.True(t, committed, "the task runs after the winner is committed")
-	})
-
-	err := d.svc.SelectWinner(ctx, workspaceID, broadcastID, winner)
-	require.NoError(t, err)
-}
-
-// TestBroadcastService_SelectWinner_LeavesAHeldTaskToItsRun covers a pick made
-// while the broadcast's run holds its task: the run switches to the winner on
-// its next refresh, so the pick must neither wake the task nor start a second
-// execution.
-func TestBroadcastService_SelectWinner_LeavesAHeldTaskToItsRun(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	workspaceID := "w1"
-	broadcastID := "b1"
-	winner := "tplA"
-	authOK(d.authService, ctx, workspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) },
-	)
-
-	b := testBroadcast(workspaceID, broadcastID)
-	b.Status = domain.BroadcastStatusTesting
-	b.TestSettings.Enabled = true
-	b.TestSettings.AutoSendWinner = false
-	b.TestSettings.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: winner}, {VariationName: "B", TemplateID: "tplB"}}
-
-	d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, gomock.Any(), workspaceID, broadcastID).Return(b, nil)
-	d.repo.EXPECT().UpdateBroadcastTx(ctx, gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ *sql.Tx, saved *domain.Broadcast) error {
-			require.NotNil(t, saved.WinningTemplate)
-			assert.Equal(t, winner, *saved.WinningTemplate)
-			assert.Equal(t, domain.BroadcastStatusWinnerSelected, saved.Status)
-			return nil
-		})
-
-	task := &domain.Task{ID: "task1", WorkspaceID: workspaceID, Status: domain.TaskStatusRunning}
-	d.taskRepo.EXPECT().GetTaskByBroadcastID(ctx, workspaceID, broadcastID).Return(task, nil)
-	d.taskRepo.EXPECT().WakeTask(ctx, workspaceID, task.ID, gomock.Any()).Return(false, nil)
-
-	d.taskService.EXPECT().RunTaskNow(gomock.Any(), gomock.Any()).Times(0)
-
-	err := d.svc.SelectWinner(ctx, workspaceID, broadcastID, winner)
-	require.NoError(t, err)
-}
-
-// TestBroadcastService_SelectWinner_TaskGoneBeforeWake keeps the "no task"
-// answer when the task disappears between the lookup and the wake.
-func TestBroadcastService_SelectWinner_TaskGoneBeforeWake(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	workspaceID := "w1"
-	broadcastID := "b1"
-	templateID := "tplA"
-	authOK(d.authService, ctx, workspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			b := testBroadcast(workspaceID, broadcastID)
-			b.Status = domain.BroadcastStatusTestCompleted
-			b.TestSettings.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: templateID}}
-			d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, gomock.Any(), workspaceID, broadcastID).Return(b, nil)
-			d.repo.EXPECT().UpdateBroadcastTx(ctx, gomock.Any(), gomock.Any()).Return(nil)
-
-			task := &domain.Task{ID: "task1", WorkspaceID: workspaceID, Status: domain.TaskStatusPending}
-			d.taskRepo.EXPECT().GetTaskByBroadcastID(ctx, workspaceID, broadcastID).Return(task, nil)
-			d.taskRepo.EXPECT().WakeTask(ctx, workspaceID, task.ID, gomock.Any()).Return(false, domain.ErrTaskNotFound)
-			return fn(nil)
-		},
-	)
-	d.taskService.EXPECT().ExecutePendingTasks(gomock.Any(), gomock.Any()).Times(0)
-
-	err := d.svc.SelectWinner(ctx, workspaceID, broadcastID, templateID)
-	require.NoError(t, err)
-}
-
-// A wake that fails after the winner is saved returns its error and leaves the
-// winner saved (the next test covers the owner repeating that pick).
-func TestBroadcastService_SelectWinner_WakeErrorKeepsTheSavedWinner(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	workspaceID := "w1"
-	broadcastID := "b1"
-	templateID := "tplA"
-	authOK(d.authService, ctx, workspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) },
-	)
-	b := testBroadcast(workspaceID, broadcastID)
-	b.Status = domain.BroadcastStatusTestCompleted
-	b.TestSettings.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: templateID}}
-	d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, gomock.Any(), workspaceID, broadcastID).Return(b, nil)
-	d.repo.EXPECT().UpdateBroadcastTx(ctx, gomock.Any(), gomock.Any()).Return(nil)
-
-	task := &domain.Task{ID: "task1", WorkspaceID: workspaceID, Status: domain.TaskStatusPaused}
-	d.taskRepo.EXPECT().GetTaskByBroadcastID(ctx, workspaceID, broadcastID).Return(task, nil)
-	d.taskRepo.EXPECT().WakeTask(ctx, workspaceID, task.ID, gomock.Any()).Return(false, errors.New("system db down"))
-	d.taskService.EXPECT().ExecutePendingTasks(gomock.Any(), gomock.Any()).Times(0)
-
-	err := d.svc.SelectWinner(ctx, workspaceID, broadcastID, templateID)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "system db down")
-}
-
-// Repeating the pick recorded on a broadcast in winner_selected saves nothing
-// again and wakes the task.
-func TestBroadcastService_SelectWinner_RepeatingTheRecordedPickWakesTheTask(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	workspaceID := "w1"
-	broadcastID := "b1"
-	templateID := "tplA"
-	authOK(d.authService, ctx, workspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) },
-	)
-	b := testBroadcast(workspaceID, broadcastID)
-	b.Status = domain.BroadcastStatusWinnerSelected
-	recorded := templateID
-	b.WinningTemplate = &recorded
-	b.TestSettings.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: templateID}, {VariationName: "B", TemplateID: "tplB"}}
-	d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, gomock.Any(), workspaceID, broadcastID).Return(b, nil)
-	d.repo.EXPECT().UpdateBroadcastTx(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-
-	task := &domain.Task{ID: "task1", WorkspaceID: workspaceID, Status: domain.TaskStatusPaused}
-	d.taskRepo.EXPECT().GetTaskByBroadcastID(ctx, workspaceID, broadcastID).Return(task, nil)
-	d.taskRepo.EXPECT().WakeTask(ctx, workspaceID, task.ID, gomock.Any()).Return(true, nil)
-	d.taskService.EXPECT().RunTaskNow(workspaceID, task.ID)
-
-	require.NoError(t, d.svc.SelectWinner(ctx, workspaceID, broadcastID, templateID))
-}
-
-// Once the owner's pick is recorded and the broadcast waits for its run
-// (winner_selected), another pick is refused and wakes nothing.
-func TestBroadcastService_SelectWinner_RefusesADifferentPickOnceChosen(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	workspaceID := "w1"
-	broadcastID := "b1"
-	authOK(d.authService, ctx, workspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) },
-	)
-	b := testBroadcast(workspaceID, broadcastID)
-	b.Status = domain.BroadcastStatusWinnerSelected
-	recorded := "tplA"
-	b.WinningTemplate = &recorded
-	b.TestSettings.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: "tplA"}, {VariationName: "B", TemplateID: "tplB"}}
-	d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, gomock.Any(), workspaceID, broadcastID).Return(b, nil)
-	d.repo.EXPECT().UpdateBroadcastTx(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-	d.taskRepo.EXPECT().GetTaskByBroadcastID(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-	d.taskRepo.EXPECT().WakeTask(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-
-	err := d.svc.SelectWinner(ctx, workspaceID, broadcastID, "tplB")
-	require.Error(t, err)
-	requireInvalidState(t, err, "broadcast", "b1", "select_winner", string(domain.BroadcastStatusWinnerSelected))
-}
-
-func TestBroadcastService_SetTaskService_SetsField(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	// Create a new mock task service and set it
-	newTaskSvc := domainmocks.NewMockTaskService(d.ctrl)
-	d.svc.SetTaskService(newTaskSvc)
-
-	// Since tests are in the same package, we can assert internal field
-	assert.Equal(t, newTaskSvc, d.svc.taskService)
 }
 
 func TestBroadcastService_GetBroadcast_Success(t *testing.T) {
@@ -868,38 +520,6 @@ func TestBroadcastService_GetBroadcast_WithTemplates(t *testing.T) {
 	})
 }
 
-func TestBroadcastService_UpdateBroadcast_Success(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.UpdateBroadcastRequest{
-		WorkspaceID: "w1",
-		ID:          "b1",
-		Name:        "Updated Name",
-		Audience:    domain.AudienceSettings{List: "list1", Segments: []string{"seg1"}},
-		Schedule:    domain.ScheduleSettings{IsScheduled: false},
-		TestSettings: domain.BroadcastTestSettings{
-			Enabled:    false,
-			Variations: []domain.BroadcastVariation{{VariationName: "A", TemplateID: "tplA"}},
-		},
-	}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	existing := testBroadcast(req.WorkspaceID, req.ID)
-	existing.Status = domain.BroadcastStatusDraft
-
-	runsInTx(d, req.WorkspaceID)
-
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(existing, nil)
-	d.repo.EXPECT().UpdateBroadcastTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-
-	updated, err := d.svc.UpdateBroadcast(ctx, req)
-	require.NoError(t, err)
-	require.NotNil(t, updated)
-	assert.Equal(t, req.Name, updated.Name)
-}
-
 func TestBroadcastService_ListBroadcasts_WithTemplates(t *testing.T) {
 	d := setupBroadcastSvc(t)
 	defer d.ctrl.Finish()
@@ -926,35 +546,6 @@ func TestBroadcastService_ListBroadcasts_WithTemplates(t *testing.T) {
 	v := out.Broadcasts[0].TestSettings.Variations[0]
 	require.NotNil(t, v.Template)
 	assert.Equal(t, "tplA", v.Template.ID)
-}
-
-func TestBroadcastService_CancelBroadcast_Success(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.CancelBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	// Transaction wrapper
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) },
-	)
-
-	scheduled := testBroadcast(req.WorkspaceID, req.ID)
-	scheduled.Status = domain.BroadcastStatusScheduled
-
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(scheduled, nil)
-	d.repo.EXPECT().UpdateBroadcastStatusTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-	d.emailQueueRepo.EXPECT().DeleteBySourceTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, req.ID).Return(int64(0), nil)
-
-	// Publish event and ack
-	d.eventBus.EXPECT().PublishWithAck(gomock.Any(), gomock.Any(), gomock.Any()).Do(
-		func(_ context.Context, _ domain.EventPayload, ack domain.EventAckCallback) { ack(nil) },
-	)
-
-	err := d.svc.CancelBroadcast(ctx, req)
-	require.NoError(t, err)
 }
 
 // Error scenario tests
@@ -1064,85 +655,6 @@ func TestBroadcastService_GetBroadcast_PermissionDenied(t *testing.T) {
 	assert.IsType(t, &domain.PermissionError{}, err)
 }
 
-func TestBroadcastService_UpdateBroadcast_AuthFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.UpdateBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-
-	d.authService.EXPECT().AuthenticateUserForWorkspace(ctx, "w1").Return(ctx, nil, nil, errors.New("auth failed"))
-
-	_, err := d.svc.UpdateBroadcast(ctx, req)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to authenticate user")
-}
-
-func TestBroadcastService_UpdateBroadcast_GetBroadcastFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.UpdateBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	runsInTx(d, req.WorkspaceID)
-
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(nil, errors.New("not found"))
-
-	_, err := d.svc.UpdateBroadcast(ctx, req)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
-}
-
-func TestBroadcastService_UpdateBroadcast_ValidationFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.UpdateBroadcastRequest{
-		WorkspaceID: "w1",
-		ID:          "b1",
-		Name:        "", // empty name should fail validation
-	}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	existing := testBroadcast(req.WorkspaceID, req.ID)
-	runsInTx(d, req.WorkspaceID)
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(existing, nil)
-
-	_, err := d.svc.UpdateBroadcast(ctx, req)
-	require.Error(t, err)
-}
-
-func TestBroadcastService_UpdateBroadcast_RepositoryFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.UpdateBroadcastRequest{
-		WorkspaceID: "w1",
-		ID:          "b1",
-		Name:        "Updated Name",
-		Audience:    domain.AudienceSettings{List: "list1", Segments: []string{"seg1"}},
-		Schedule:    domain.ScheduleSettings{IsScheduled: false},
-		TestSettings: domain.BroadcastTestSettings{
-			Enabled:    false,
-			Variations: []domain.BroadcastVariation{{VariationName: "A", TemplateID: "tplA"}},
-		},
-	}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	existing := testBroadcast(req.WorkspaceID, req.ID)
-	runsInTx(d, req.WorkspaceID)
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(existing, nil)
-	d.repo.EXPECT().UpdateBroadcastTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(errors.New("db error"))
-
-	_, err := d.svc.UpdateBroadcast(ctx, req)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "db error")
-}
-
 func TestBroadcastService_ListBroadcasts_AuthFailure(t *testing.T) {
 	d := setupBroadcastSvc(t)
 	defer d.ctrl.Finish()
@@ -1236,959 +748,10 @@ func TestBroadcastService_ListBroadcasts_WithTemplates_TemplateError(t *testing.
 	assert.Nil(t, out.Broadcasts[0].TestSettings.Variations[0].Template)
 }
 
-func TestBroadcastService_ScheduleBroadcast_AuthFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ScheduleBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-
-	d.authService.EXPECT().AuthenticateUserForWorkspace(ctx, "w1").Return(ctx, nil, nil, errors.New("auth failed"))
-
-	err := d.svc.ScheduleBroadcast(ctx, req)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to authenticate user")
-}
-
-func TestBroadcastService_ScheduleBroadcast_ValidationFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ScheduleBroadcastRequest{WorkspaceID: "", ID: "b1"} // empty workspace should fail
-
-	// Mock auth with empty workspace ID
-	d.authService.EXPECT().AuthenticateUserForWorkspace(ctx, "").Return(ctx, nil, nil, errors.New("invalid workspace"))
-
-	err := d.svc.ScheduleBroadcast(ctx, req)
-	require.Error(t, err)
-}
-
-func TestBroadcastService_ScheduleBroadcast_WorkspaceNotFound(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ScheduleBroadcastRequest{WorkspaceID: "w1", ID: "b1", SendNow: true}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	d.workspaceRepo.EXPECT().GetByID(ctx, req.WorkspaceID).Return(nil, errors.New("workspace not found"))
-
-	err := d.svc.ScheduleBroadcast(ctx, req)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to get workspace")
-}
-
-func TestBroadcastService_ScheduleBroadcast_NoEmailProvider(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ScheduleBroadcastRequest{WorkspaceID: "w1", ID: "b1", SendNow: true}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	// workspace without marketing email provider
-	workspace := &domain.Workspace{
-		ID:           "w1",
-		Settings:     domain.WorkspaceSettings{},
-		Integrations: domain.Integrations{},
-	}
-	d.workspaceRepo.EXPECT().GetByID(ctx, req.WorkspaceID).Return(workspace, nil)
-
-	err := d.svc.ScheduleBroadcast(ctx, req)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "no marketing email provider configured")
-}
-
-func TestBroadcastService_ScheduleBroadcast_TransactionFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ScheduleBroadcastRequest{WorkspaceID: "w1", ID: "b1", SendNow: true}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	workspace := &domain.Workspace{
-		ID:       "w1",
-		Settings: domain.WorkspaceSettings{MarketingEmailProviderID: "mkt"},
-		Integrations: domain.Integrations{
-			{ID: "mkt", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP}},
-		},
-	}
-	d.workspaceRepo.EXPECT().GetByID(ctx, req.WorkspaceID).Return(workspace, nil)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).Return(errors.New("transaction error"))
-
-	err := d.svc.ScheduleBroadcast(ctx, req)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "transaction error")
-}
-
-func TestBroadcastService_ScheduleBroadcast_InvalidStatus(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ScheduleBroadcastRequest{WorkspaceID: "w1", ID: "b1", SendNow: true}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	workspace := &domain.Workspace{
-		ID:       "w1",
-		Settings: domain.WorkspaceSettings{MarketingEmailProviderID: "mkt"},
-		Integrations: domain.Integrations{
-			{ID: "mkt", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP}},
-		},
-	}
-	d.workspaceRepo.EXPECT().GetByID(ctx, req.WorkspaceID).Return(workspace, nil)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			// broadcast with invalid status for scheduling
-			broadcast := testBroadcast(req.WorkspaceID, req.ID)
-			broadcast.Status = domain.BroadcastStatusProcessing // not draft
-			d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(broadcast, nil)
-			return fn(nil)
-		},
-	)
-
-	err := d.svc.ScheduleBroadcast(ctx, req)
-	require.Error(t, err)
-	requireInvalidState(t, err, "broadcast", req.ID, "schedule", string(domain.BroadcastStatusProcessing))
-}
-
-func TestBroadcastService_ScheduleBroadcast_TaskSchedulingFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ScheduleBroadcastRequest{WorkspaceID: "w1", ID: "b1", SendNow: true}
-	authOK(d.authService, ctx, req.WorkspaceID)
-	taskWriteErr := errors.New("system database unavailable")
-
-	workspace := &domain.Workspace{
-		ID:       "w1",
-		Settings: domain.WorkspaceSettings{MarketingEmailProviderID: "mkt"},
-		Integrations: domain.Integrations{
-			{ID: "mkt", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP}},
-		},
-	}
-	d.workspaceRepo.EXPECT().GetByID(ctx, req.WorkspaceID).Return(workspace, nil)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			draft := testBroadcast(req.WorkspaceID, req.ID)
-			d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(draft, nil)
-			d.repo.EXPECT().UpdateBroadcastTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-
-			// The task cannot be written: the transaction returns the error, so the
-			// broadcast rolls back, and nothing runs.
-			d.taskService.EXPECT().ScheduleBroadcastTask(gomock.Any(), "w1", "b1", true, gomock.Any()).
-				Return("", taskWriteErr)
-			err := fn(nil)
-			assert.ErrorIs(t, err, taskWriteErr, "the transaction rolls back on the task's error")
-			return err
-		},
-	)
-	d.taskService.EXPECT().RunTaskNow(gomock.Any(), gomock.Any()).Times(0)
-
-	err := d.svc.ScheduleBroadcast(ctx, req)
-	assert.ErrorIs(t, err, taskWriteErr)
-}
-
 // Global Feed Integration Tests
-
-func TestBroadcastService_ScheduleWithGlobalFeed_Success(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ScheduleBroadcastRequest{WorkspaceID: "w1", ID: "b1", SendNow: true}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	// workspace with marketing email provider configured
-	workspace := &domain.Workspace{
-		ID:       "w1",
-		Name:     "Test Workspace",
-		Settings: domain.WorkspaceSettings{MarketingEmailProviderID: "mkt"},
-		Integrations: domain.Integrations{
-			{ID: "mkt", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, Senders: []domain.EmailSender{domain.NewEmailSender("from@example.com", "From")}}},
-		},
-	}
-	d.workspaceRepo.EXPECT().GetByID(ctx, req.WorkspaceID).Return(workspace, nil)
-
-	// Transaction flow
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			return fn(nil)
-		},
-	)
-
-	// Inside tx: get broadcast with GlobalFeed enabled
-	draft := testBroadcast(req.WorkspaceID, req.ID)
-	draft.DataFeed = &domain.DataFeedSettings{
-		GlobalFeed: &domain.GlobalFeedSettings{
-			Enabled: true,
-			URL:     "https://api.example.com/feed",
-		},
-	}
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(draft, nil)
-
-	// List service returns list details
-	list := &domain.List{ID: "list1", Name: "Test List"}
-	d.listService.EXPECT().GetListByID(ctx, req.WorkspaceID, "list1").Return(list, nil)
-
-	// DataFeedFetcher returns feed data
-	feedData := map[string]interface{}{
-		"products": []interface{}{
-			map[string]interface{}{"id": "1", "name": "Product 1"},
-			map[string]interface{}{"id": "2", "name": "Product 2"},
-		},
-		"_success":    true,
-		"_fetched_at": "2024-01-15T10:00:00Z",
-	}
-	d.dataFeedFetcher.EXPECT().FetchGlobal(gomock.Any(), draft.DataFeed.GlobalFeed, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ *domain.GlobalFeedSettings, payload *domain.GlobalFeedRequestPayload) (map[string]interface{}, error) {
-			// Verify payload contains expected data
-			assert.Equal(t, draft.ID, payload.Broadcast.ID)
-			assert.Equal(t, draft.Name, payload.Broadcast.Name)
-			assert.Equal(t, "list1", payload.List.ID)
-			assert.Equal(t, "Test List", payload.List.Name)
-			assert.Equal(t, "w1", payload.Workspace.ID)
-			assert.Equal(t, "Test Workspace", payload.Workspace.Name)
-			return feedData, nil
-		},
-	)
-
-	// Update broadcast with feed data
-	d.repo.EXPECT().UpdateBroadcastTx(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ *sql.Tx, b *domain.Broadcast) error {
-			// Verify feed data was set
-			assert.NotNil(t, b.DataFeed.GlobalFeedData)
-			assert.NotNil(t, b.DataFeed.GlobalFeedFetchedAt)
-			assert.Equal(t, feedData, map[string]interface{}(b.DataFeed.GlobalFeedData))
-			return nil
-		},
-	)
-
-	d.taskService.EXPECT().ScheduleBroadcastTask(gomock.Any(), req.WorkspaceID, req.ID, req.SendNow, gomock.Any()).Return("task-1", nil)
-	d.taskService.EXPECT().RunTaskNow(req.WorkspaceID, "task-1").AnyTimes()
-
-	err := d.svc.ScheduleBroadcast(ctx, req)
-	require.NoError(t, err)
-}
-
-func TestBroadcastService_ScheduleWithGlobalFeed_FetchError(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ScheduleBroadcastRequest{WorkspaceID: "w1", ID: "b1", SendNow: true}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	// workspace with marketing email provider configured
-	workspace := &domain.Workspace{
-		ID:       "w1",
-		Name:     "Test Workspace",
-		Settings: domain.WorkspaceSettings{MarketingEmailProviderID: "mkt"},
-		Integrations: domain.Integrations{
-			{ID: "mkt", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP}},
-		},
-	}
-	d.workspaceRepo.EXPECT().GetByID(ctx, req.WorkspaceID).Return(workspace, nil)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			// broadcast with GlobalFeed enabled
-			draft := testBroadcast(req.WorkspaceID, req.ID)
-			draft.DataFeed = &domain.DataFeedSettings{
-				GlobalFeed: &domain.GlobalFeedSettings{
-					Enabled: true,
-					URL:     "https://api.example.com/feed",
-				},
-			}
-			d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(draft, nil)
-
-			// List service returns list details
-			d.listService.EXPECT().GetListByID(ctx, req.WorkspaceID, "list1").Return(&domain.List{ID: "list1", Name: "Test List"}, nil)
-
-			// DataFeedFetcher returns error
-			d.dataFeedFetcher.EXPECT().FetchGlobal(gomock.Any(), draft.DataFeed.GlobalFeed, gomock.Any()).Return(nil, errors.New("connection timeout"))
-
-			return fn(nil)
-		},
-	)
-
-	err := d.svc.ScheduleBroadcast(ctx, req)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to fetch global feed")
-	assert.Contains(t, err.Error(), "connection timeout")
-}
-
-func TestBroadcastService_ScheduleWithoutGlobalFeed(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ScheduleBroadcastRequest{WorkspaceID: "w1", ID: "b1", SendNow: true}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	// workspace with marketing email provider configured
-	workspace := &domain.Workspace{
-		ID:       "w1",
-		Name:     "Test Workspace",
-		Settings: domain.WorkspaceSettings{MarketingEmailProviderID: "mkt"},
-		Integrations: domain.Integrations{
-			{ID: "mkt", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, Senders: []domain.EmailSender{domain.NewEmailSender("from@example.com", "From")}}},
-		},
-	}
-	d.workspaceRepo.EXPECT().GetByID(ctx, req.WorkspaceID).Return(workspace, nil)
-
-	// Transaction flow
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			return fn(nil)
-		},
-	)
-
-	// Inside tx: get broadcast WITHOUT GlobalFeed
-	draft := testBroadcast(req.WorkspaceID, req.ID)
-	// DataFeed is already nil from testBroadcast(), meaning no global feed configured
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(draft, nil)
-
-	// FetchGlobal should NOT be called
-	// (no expectation set means it will fail if called)
-
-	d.repo.EXPECT().UpdateBroadcastTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-
-	d.taskService.EXPECT().ScheduleBroadcastTask(gomock.Any(), req.WorkspaceID, req.ID, req.SendNow, gomock.Any()).Return("task-1", nil)
-	d.taskService.EXPECT().RunTaskNow(req.WorkspaceID, "task-1").AnyTimes()
-
-	err := d.svc.ScheduleBroadcast(ctx, req)
-	require.NoError(t, err)
-}
-
-func TestBroadcastService_ScheduleWithGlobalFeed_Disabled(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ScheduleBroadcastRequest{WorkspaceID: "w1", ID: "b1", SendNow: true}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	// workspace with marketing email provider configured
-	workspace := &domain.Workspace{
-		ID:       "w1",
-		Name:     "Test Workspace",
-		Settings: domain.WorkspaceSettings{MarketingEmailProviderID: "mkt"},
-		Integrations: domain.Integrations{
-			{ID: "mkt", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, Senders: []domain.EmailSender{domain.NewEmailSender("from@example.com", "From")}}},
-		},
-	}
-	d.workspaceRepo.EXPECT().GetByID(ctx, req.WorkspaceID).Return(workspace, nil)
-
-	// Transaction flow
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			return fn(nil)
-		},
-	)
-
-	// Inside tx: get broadcast with GlobalFeed disabled
-	draft := testBroadcast(req.WorkspaceID, req.ID)
-	draft.DataFeed = &domain.DataFeedSettings{
-		GlobalFeed: &domain.GlobalFeedSettings{
-			Enabled: false, // Disabled
-			URL:     "https://api.example.com/feed",
-		},
-	}
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(draft, nil)
-
-	// FetchGlobal should NOT be called when disabled
-	// (no expectation set means it will fail if called)
-
-	d.repo.EXPECT().UpdateBroadcastTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-
-	d.taskService.EXPECT().ScheduleBroadcastTask(gomock.Any(), req.WorkspaceID, req.ID, req.SendNow, gomock.Any()).Return("task-1", nil)
-	d.taskService.EXPECT().RunTaskNow(req.WorkspaceID, "task-1").AnyTimes()
-
-	err := d.svc.ScheduleBroadcast(ctx, req)
-	require.NoError(t, err)
-}
-
-func TestBroadcastService_ScheduleWithGlobalFeed_ListNotFound(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ScheduleBroadcastRequest{WorkspaceID: "w1", ID: "b1", SendNow: true}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	// workspace with marketing email provider configured
-	workspace := &domain.Workspace{
-		ID:       "w1",
-		Name:     "Test Workspace",
-		Settings: domain.WorkspaceSettings{MarketingEmailProviderID: "mkt"},
-		Integrations: domain.Integrations{
-			{ID: "mkt", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP, Senders: []domain.EmailSender{domain.NewEmailSender("from@example.com", "From")}}},
-		},
-	}
-	d.workspaceRepo.EXPECT().GetByID(ctx, req.WorkspaceID).Return(workspace, nil)
-
-	// Transaction flow
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			return fn(nil)
-		},
-	)
-
-	// Inside tx: get broadcast with GlobalFeed enabled
-	draft := testBroadcast(req.WorkspaceID, req.ID)
-	draft.DataFeed = &domain.DataFeedSettings{
-		GlobalFeed: &domain.GlobalFeedSettings{
-			Enabled: true,
-			URL:     "https://api.example.com/feed",
-		},
-	}
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(draft, nil)
-
-	// List service returns error (list not found) - should continue with empty list name
-	d.listService.EXPECT().GetListByID(ctx, req.WorkspaceID, "list1").Return(nil, errors.New("list not found"))
-
-	// DataFeedFetcher should still be called but with empty list name
-	feedData := map[string]interface{}{"_success": true}
-	d.dataFeedFetcher.EXPECT().FetchGlobal(gomock.Any(), draft.DataFeed.GlobalFeed, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ *domain.GlobalFeedSettings, payload *domain.GlobalFeedRequestPayload) (map[string]interface{}, error) {
-			// List name should be empty since list fetch failed
-			assert.Equal(t, "", payload.List.Name)
-			return feedData, nil
-		},
-	)
-
-	d.repo.EXPECT().UpdateBroadcastTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-
-	d.taskService.EXPECT().ScheduleBroadcastTask(gomock.Any(), req.WorkspaceID, req.ID, req.SendNow, gomock.Any()).Return("task-1", nil)
-	d.taskService.EXPECT().RunTaskNow(req.WorkspaceID, "task-1").AnyTimes()
-
-	err := d.svc.ScheduleBroadcast(ctx, req)
-	require.NoError(t, err)
-}
-
-func TestBroadcastService_PauseBroadcast_AuthFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.PauseBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-
-	d.authService.EXPECT().AuthenticateUserForWorkspace(ctx, "w1").Return(ctx, nil, nil, errors.New("auth failed"))
-
-	err := d.svc.PauseBroadcast(ctx, req)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to authenticate user")
-}
-
-func TestBroadcastService_PauseBroadcast_InvalidStatus(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.PauseBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			// broadcast with invalid status for pausing
-			broadcast := testBroadcast(req.WorkspaceID, req.ID)
-			broadcast.Status = domain.BroadcastStatusDraft // not sending
-			d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(broadcast, nil)
-			return fn(nil)
-		},
-	)
-
-	err := d.svc.PauseBroadcast(ctx, req)
-	require.Error(t, err)
-	requireInvalidState(t, err, "broadcast", req.ID, "pause", string(domain.BroadcastStatusDraft))
-}
-
-func TestBroadcastService_ResumeBroadcast_AuthFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ResumeBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-
-	d.authService.EXPECT().AuthenticateUserForWorkspace(ctx, "w1").Return(ctx, nil, nil, errors.New("auth failed"))
-
-	err := d.svc.ResumeBroadcast(ctx, req)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to authenticate user")
-}
-
-// The paused check reads the broadcast with its lock: the status write that follows has no
-// condition, so two resumes reading it unlocked would both pass the check. A second resume waits
-// for the first to commit and then reads a broadcast that is no longer paused.
-func TestBroadcastService_ResumeBroadcast_InvalidStatus(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ResumeBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			// What the first resume left: a broadcast sending again.
-			broadcast := testBroadcast(req.WorkspaceID, req.ID)
-			broadcast.Status = domain.BroadcastStatusProcessing
-			d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(broadcast, nil)
-			d.repo.EXPECT().GetBroadcastTx(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-			d.repo.EXPECT().UpdateBroadcastStatusTx(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
-			return fn(nil)
-		},
-	)
-
-	err := d.svc.ResumeBroadcast(ctx, req)
-	require.Error(t, err)
-	requireInvalidState(t, err, "broadcast", req.ID, "resume", string(domain.BroadcastStatusProcessing))
-}
-
-func TestBroadcastService_ResumeBroadcast_ToSending_Success(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ResumeBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-	authOK(d.authService, ctx, req.WorkspaceID)
-	noTaskStateYet(d)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) },
-	)
-
-	paused := testBroadcast(req.WorkspaceID, req.ID)
-	paused.Status = domain.BroadcastStatusPaused
-	// no schedule, should resume to sending
-	paused.Schedule.IsScheduled = false
-
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(paused, nil)
-	d.repo.EXPECT().UpdateBroadcastStatusTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-	d.emailQueueRepo.EXPECT().ResumeBySourceTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, req.ID).Return(int64(0), nil)
-	d.eventBus.EXPECT().PublishWithAck(gomock.Any(), gomock.Any(), gomock.Any()).Do(func(_ context.Context, _ domain.EventPayload, ack domain.EventAckCallback) { ack(nil) })
-
-	err := d.svc.ResumeBroadcast(ctx, req)
-	require.NoError(t, err)
-}
-
-func TestBroadcastService_CancelBroadcast_AuthFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.CancelBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-
-	d.authService.EXPECT().AuthenticateUserForWorkspace(ctx, "w1").Return(ctx, nil, nil, errors.New("auth failed"))
-
-	err := d.svc.CancelBroadcast(ctx, req)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to authenticate user")
-}
-
-func TestBroadcastService_CancelBroadcast_InvalidStatus(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.CancelBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			// broadcast with invalid status for cancelling (draft is rejected;
-			// processing/processed are now allowed)
-			broadcast := testBroadcast(req.WorkspaceID, req.ID)
-			broadcast.Status = domain.BroadcastStatusDraft
-			d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(broadcast, nil)
-			return fn(nil)
-		},
-	)
-
-	err := d.svc.CancelBroadcast(ctx, req)
-	require.Error(t, err)
-	requireInvalidState(t, err, "broadcast", req.ID, "cancel", string(domain.BroadcastStatusDraft))
-}
 
 // Phase-2 scenarios: pause/resume/cancel work once orchestrator has enqueued
 // all recipients (status=Processed) and queue workers are draining.
-
-func TestBroadcastService_PauseBroadcast_FromProcessed_Success(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.PauseBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) },
-	)
-
-	processed := testBroadcast(req.WorkspaceID, req.ID)
-	processed.Status = domain.BroadcastStatusProcessed
-	now := time.Now().UTC()
-	processed.CompletedAt = &now
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(processed, nil)
-	d.repo.EXPECT().UpdateBroadcastStatusTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-	d.emailQueueRepo.EXPECT().PauseBySourceTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, req.ID).Return(int64(12), nil)
-	d.eventBus.EXPECT().PublishWithAck(gomock.Any(), gomock.Any(), gomock.Any()).Do(func(_ context.Context, _ domain.EventPayload, ack domain.EventAckCallback) { ack(nil) })
-
-	err := d.svc.PauseBroadcast(ctx, req)
-	require.NoError(t, err)
-}
-
-func TestBroadcastService_ResumeBroadcast_FromPhase2_RestoresProcessed(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ResumeBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) },
-	)
-
-	// Paused broadcast that was in Phase 2 (CompletedAt set)
-	paused := testBroadcast(req.WorkspaceID, req.ID)
-	paused.Status = domain.BroadcastStatusPaused
-	completed := time.Now().UTC().Add(-1 * time.Hour)
-	paused.CompletedAt = &completed
-	nowPtr := time.Now().UTC().Add(-2 * time.Hour)
-	paused.StartedAt = &nowPtr
-
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(paused, nil)
-	// Capture the updated broadcast to assert final status and start_now flag.
-	d.repo.EXPECT().UpdateBroadcastStatusTx(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ *sql.Tx, b *domain.Broadcast) error {
-			assert.Equal(t, domain.BroadcastStatusProcessed, b.Status, "Phase-2 resume must restore to processed")
-			assert.Nil(t, b.PausedAt)
-			return nil
-		},
-	)
-	d.emailQueueRepo.EXPECT().ResumeBySourceTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, req.ID).Return(int64(8), nil)
-	d.eventBus.EXPECT().PublishWithAck(gomock.Any(), gomock.Any(), gomock.Any()).Do(
-		func(_ context.Context, event domain.EventPayload, ack domain.EventAckCallback) {
-			// Phase-2 resume must NOT set start_now, otherwise ExecutePendingTasks
-			// would immediately pick up the (already completed) task.
-			startNow, _ := event.Data["start_now"].(bool)
-			assert.False(t, startNow, "Phase-2 resume must not set start_now=true")
-			ack(nil)
-		},
-	)
-
-	err := d.svc.ResumeBroadcast(ctx, req)
-	require.NoError(t, err)
-}
-
-func TestBroadcastService_CancelBroadcast_FromProcessing_Success(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.CancelBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) },
-	)
-
-	processing := testBroadcast(req.WorkspaceID, req.ID)
-	processing.Status = domain.BroadcastStatusProcessing
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(processing, nil)
-	d.repo.EXPECT().UpdateBroadcastStatusTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-	d.emailQueueRepo.EXPECT().DeleteBySourceTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, req.ID).Return(int64(42), nil)
-	d.eventBus.EXPECT().PublishWithAck(gomock.Any(), gomock.Any(), gomock.Any()).Do(func(_ context.Context, _ domain.EventPayload, ack domain.EventAckCallback) { ack(nil) })
-
-	err := d.svc.CancelBroadcast(ctx, req)
-	require.NoError(t, err)
-}
-
-func TestBroadcastService_CancelBroadcast_FromProcessed_Success(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.CancelBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) },
-	)
-
-	processed := testBroadcast(req.WorkspaceID, req.ID)
-	processed.Status = domain.BroadcastStatusProcessed
-	completedAt := time.Now().UTC().Add(-5 * time.Minute)
-	processed.CompletedAt = &completedAt
-	d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(processed, nil)
-	d.repo.EXPECT().UpdateBroadcastStatusTx(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ *sql.Tx, b *domain.Broadcast) error {
-			assert.Equal(t, domain.BroadcastStatusCancelled, b.Status)
-			assert.NotNil(t, b.CancelledAt)
-			// CompletedAt is preserved for audit; don't null it.
-			assert.NotNil(t, b.CompletedAt)
-			return nil
-		},
-	)
-	d.emailQueueRepo.EXPECT().DeleteBySourceTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, req.ID).Return(int64(17), nil)
-	d.eventBus.EXPECT().PublishWithAck(gomock.Any(), gomock.Any(), gomock.Any()).Do(func(_ context.Context, _ domain.EventPayload, ack domain.EventAckCallback) { ack(nil) })
-
-	err := d.svc.CancelBroadcast(ctx, req)
-	require.NoError(t, err)
-}
-
-func TestBroadcastService_DeleteBroadcast_AuthFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.DeleteBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-
-	d.authService.EXPECT().AuthenticateUserForWorkspace(ctx, "w1").Return(ctx, nil, nil, errors.New("auth failed"))
-
-	err := d.svc.DeleteBroadcast(ctx, req)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to authenticate user")
-}
-
-func TestBroadcastService_DeleteBroadcast_ValidationFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.DeleteBroadcastRequest{WorkspaceID: "", ID: "b1"} // empty workspace
-
-	// Mock auth with empty workspace ID
-	d.authService.EXPECT().AuthenticateUserForWorkspace(ctx, "").Return(ctx, nil, nil, errors.New("invalid workspace"))
-
-	err := d.svc.DeleteBroadcast(ctx, req)
-	require.Error(t, err)
-}
-
-// expectDeleteTx runs the delete's transaction on a tx the test can recognize, so an
-// expectation on it proves a call ran inside that transaction.
-func expectDeleteTx(d *broadcastSvcDeps, ctx context.Context, workspaceID string) *sql.Tx {
-	tx := &sql.Tx{}
-	d.repo.EXPECT().WithTransaction(ctx, workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(tx) },
-	)
-	return tx
-}
-
-// expectRetryTx runs the retry's transaction on a tx the test can recognize.
-func expectRetryTx(d *broadcastSvcDeps, workspaceID string) *sql.Tx {
-	tx := &sql.Tx{}
-	d.repo.EXPECT().WithTransaction(gomock.Any(), workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(tx) },
-	)
-	return tx
-}
-
-func TestBroadcastService_DeleteBroadcast_DeletesUnderTheLockWhenTheQueueIsEmpty(t *testing.T) {
-	for _, status := range []domain.BroadcastStatus{
-		domain.BroadcastStatusDraft, domain.BroadcastStatusProcessed,
-		domain.BroadcastStatusFailed, domain.BroadcastStatusCancelled,
-	} {
-		t.Run(string(status), func(t *testing.T) {
-			d := setupBroadcastSvc(t)
-			defer d.ctrl.Finish()
-
-			ctx := context.Background()
-			req := &domain.DeleteBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-			authOK(d.authService, ctx, req.WorkspaceID)
-			tx := expectDeleteTx(d, ctx, req.WorkspaceID)
-
-			b := testBroadcast(req.WorkspaceID, req.ID)
-			b.Status = status
-			// The row is read locked, on the delete's own transaction; the unlocked
-			// GetBroadcast would let a cancel or a resume slip between check and delete.
-			gomock.InOrder(
-				d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, tx, req.WorkspaceID, req.ID).Return(b, nil),
-				// Rows given up on send nothing: they do not hold the delete back.
-				d.emailQueueRepo.EXPECT().GetSourceCountsTx(ctx, tx, domain.EmailQueueSourceBroadcast, req.ID).
-					Return(&domain.EmailQueueSourceCounts{FailedTerminal: 2}, nil),
-				// Those rows go with the broadcast, so none stays in the queue without one.
-				d.emailQueueRepo.EXPECT().DeleteTerminallyFailedBySourceTx(ctx, tx, domain.EmailQueueSourceBroadcast, req.ID).
-					Return(int64(2), nil),
-				d.repo.EXPECT().DeleteBroadcastTx(ctx, tx, req.WorkspaceID, req.ID).Return(nil),
-			)
-
-			require.NoError(t, d.svc.DeleteBroadcast(ctx, req))
-		})
-	}
-}
-
-func TestBroadcastService_DeleteBroadcast_RefusesAStatusThatCanStillSend(t *testing.T) {
-	for _, status := range []domain.BroadcastStatus{
-		domain.BroadcastStatusProcessing, domain.BroadcastStatusPaused, domain.BroadcastStatusTesting,
-		domain.BroadcastStatusTestCompleted, domain.BroadcastStatusWinnerSelected,
-	} {
-		t.Run(string(status), func(t *testing.T) {
-			d := setupBroadcastSvc(t)
-			defer d.ctrl.Finish()
-
-			ctx := context.Background()
-			req := &domain.DeleteBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-			authOK(d.authService, ctx, req.WorkspaceID)
-			tx := expectDeleteTx(d, ctx, req.WorkspaceID)
-
-			b := testBroadcast(req.WorkspaceID, req.ID)
-			b.Status = status
-			d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, tx, req.WorkspaceID, req.ID).Return(b, nil)
-			// No queue read and no delete: the mocks fail on any other call.
-
-			err := d.svc.DeleteBroadcast(ctx, req)
-			var stateErr *domain.InvalidStateError
-			require.ErrorAs(t, err, &stateErr)
-			assert.Equal(t, domain.InvalidStateError{
-				Entity: "broadcast", ID: "b1", Action: "delete", Status: string(status),
-				Reason: "Cancel it first: cancelling empties its email queue.",
-			}, *stateErr)
-		})
-	}
-}
-
-func TestBroadcastService_DeleteBroadcast_RefusesAScheduledBroadcast(t *testing.T) {
-	// Its send task would outlive it: unscheduling removes the task first.
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.DeleteBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-	authOK(d.authService, ctx, req.WorkspaceID)
-	tx := expectDeleteTx(d, ctx, req.WorkspaceID)
-
-	b := testBroadcast(req.WorkspaceID, req.ID)
-	b.Status = domain.BroadcastStatusScheduled
-	d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, tx, req.WorkspaceID, req.ID).Return(b, nil)
-	// No queue read and no delete: the mocks fail on any other call.
-
-	err := d.svc.DeleteBroadcast(ctx, req)
-	var stateErr *domain.InvalidStateError
-	require.ErrorAs(t, err, &stateErr)
-	assert.Equal(t, domain.InvalidStateError{
-		Entity: "broadcast", ID: "b1", Action: "delete", Status: "scheduled",
-		Reason: "Unschedule it first: unscheduling removes its send task.",
-	}, *stateErr)
-}
-
-func TestBroadcastService_DeleteBroadcast_RefusesWhileTheQueueHoldsEmails(t *testing.T) {
-	cases := []struct {
-		name   string
-		status domain.BroadcastStatus
-		counts domain.EmailQueueSourceCounts
-		reason string
-	}{
-		{"pending", domain.BroadcastStatusProcessed, domain.EmailQueueSourceCounts{Pending: 3, FailedTerminal: 9},
-			"Its email queue still holds 3 emails to send: cancel it first, which empties the queue."},
-		{"processing", domain.BroadcastStatusCancelled, domain.EmailQueueSourceCounts{Processing: 2},
-			"Its email queue still holds 2 emails to send: wait for the queue to empty."},
-		{"paused", domain.BroadcastStatusProcessed, domain.EmailQueueSourceCounts{Paused: 4},
-			"Its email queue still holds 4 emails to send: cancel it first, which empties the queue."},
-		// Cancelling leaves the rows being sent, so it would not empty this queue.
-		{"processing only, cancellable", domain.BroadcastStatusProcessed, domain.EmailQueueSourceCounts{Processing: 2, FailedTerminal: 1},
-			"Its email queue still holds 2 emails to send: wait for the queue to empty."},
-		{"processing and pending, cancellable", domain.BroadcastStatusProcessed, domain.EmailQueueSourceCounts{Processing: 1, Pending: 1},
-			"Its email queue still holds 2 emails to send: cancel it first, which empties the queue."},
-		{"retrying", domain.BroadcastStatusFailed, domain.EmailQueueSourceCounts{FailedRetrying: 1},
-			"Its email queue still holds 1 email to send: wait for the queue to empty."},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			d := setupBroadcastSvc(t)
-			defer d.ctrl.Finish()
-
-			ctx := context.Background()
-			req := &domain.DeleteBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-			authOK(d.authService, ctx, req.WorkspaceID)
-			tx := expectDeleteTx(d, ctx, req.WorkspaceID)
-
-			b := testBroadcast(req.WorkspaceID, req.ID)
-			b.Status = c.status
-			counts := c.counts
-			d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, tx, req.WorkspaceID, req.ID).Return(b, nil)
-			d.emailQueueRepo.EXPECT().GetSourceCountsTx(ctx, tx, domain.EmailQueueSourceBroadcast, req.ID).Return(&counts, nil)
-			// No DeleteBroadcastTx: the mock fails on it.
-
-			err := d.svc.DeleteBroadcast(ctx, req)
-			var stateErr *domain.InvalidStateError
-			require.ErrorAs(t, err, &stateErr)
-			assert.Equal(t, domain.InvalidStateError{
-				Entity: "broadcast", ID: "b1", Action: "delete", Status: string(c.status), Reason: c.reason,
-			}, *stateErr)
-		})
-	}
-}
-
-func TestBroadcastService_DeleteBroadcast_PassesErrorsThrough(t *testing.T) {
-	t.Run("reading the broadcast", func(t *testing.T) {
-		d := setupBroadcastSvc(t)
-		defer d.ctrl.Finish()
-
-		ctx := context.Background()
-		req := &domain.DeleteBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-		authOK(d.authService, ctx, req.WorkspaceID)
-		tx := expectDeleteTx(d, ctx, req.WorkspaceID)
-		d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, tx, req.WorkspaceID, req.ID).Return(nil, &domain.ErrBroadcastNotFound{ID: "b1"})
-
-		var notFound *domain.ErrBroadcastNotFound
-		require.ErrorAs(t, d.svc.DeleteBroadcast(ctx, req), &notFound)
-	})
-
-	t.Run("counting the queue", func(t *testing.T) {
-		d := setupBroadcastSvc(t)
-		defer d.ctrl.Finish()
-
-		ctx := context.Background()
-		req := &domain.DeleteBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-		authOK(d.authService, ctx, req.WorkspaceID)
-		tx := expectDeleteTx(d, ctx, req.WorkspaceID)
-		d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, tx, req.WorkspaceID, req.ID).Return(testBroadcast(req.WorkspaceID, req.ID), nil)
-		d.emailQueueRepo.EXPECT().GetSourceCountsTx(ctx, tx, domain.EmailQueueSourceBroadcast, req.ID).Return(nil, errors.New("queue error"))
-
-		assert.ErrorContains(t, d.svc.DeleteBroadcast(ctx, req), "queue error")
-	})
-
-	t.Run("deleting", func(t *testing.T) {
-		d := setupBroadcastSvc(t)
-		defer d.ctrl.Finish()
-
-		ctx := context.Background()
-		req := &domain.DeleteBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-		authOK(d.authService, ctx, req.WorkspaceID)
-		tx := expectDeleteTx(d, ctx, req.WorkspaceID)
-		d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, tx, req.WorkspaceID, req.ID).Return(testBroadcast(req.WorkspaceID, req.ID), nil)
-		d.emailQueueRepo.EXPECT().GetSourceCountsTx(ctx, tx, domain.EmailQueueSourceBroadcast, req.ID).Return(&domain.EmailQueueSourceCounts{}, nil)
-		d.emailQueueRepo.EXPECT().DeleteTerminallyFailedBySourceTx(ctx, tx, domain.EmailQueueSourceBroadcast, req.ID).Return(int64(0), nil)
-		d.repo.EXPECT().DeleteBroadcastTx(ctx, tx, req.WorkspaceID, req.ID).Return(errors.New("db error"))
-
-		assert.ErrorContains(t, d.svc.DeleteBroadcast(ctx, req), "db error")
-	})
-
-	t.Run("deleting the abandoned queue rows", func(t *testing.T) {
-		d := setupBroadcastSvc(t)
-		defer d.ctrl.Finish()
-
-		ctx := context.Background()
-		req := &domain.DeleteBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-		authOK(d.authService, ctx, req.WorkspaceID)
-		tx := expectDeleteTx(d, ctx, req.WorkspaceID)
-		d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, tx, req.WorkspaceID, req.ID).Return(testBroadcast(req.WorkspaceID, req.ID), nil)
-		d.emailQueueRepo.EXPECT().GetSourceCountsTx(ctx, tx, domain.EmailQueueSourceBroadcast, req.ID).Return(&domain.EmailQueueSourceCounts{FailedTerminal: 1}, nil)
-		d.emailQueueRepo.EXPECT().DeleteTerminallyFailedBySourceTx(ctx, tx, domain.EmailQueueSourceBroadcast, req.ID).Return(int64(0), errors.New("queue delete error"))
-		// No DeleteBroadcastTx: the mock fails on it.
-
-		assert.ErrorContains(t, d.svc.DeleteBroadcast(ctx, req), "queue delete error")
-	})
-}
 
 func TestBroadcastService_SendToIndividual_AuthFailure(t *testing.T) {
 	d := setupBroadcastSvc(t)
@@ -2581,7 +1144,7 @@ func TestBroadcastService_SendToIndividual_MessageHistoryFailure(t *testing.T) {
 
 	d.emailSvc.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil)
 
-	d.messageHistoryRepo.EXPECT().Create(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any()).Return(errors.New("message history failed"))
+	d.testSends.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any(), gomock.Any()).Return(errors.New("message history failed"))
 
 	err := d.svc.SendToIndividual(ctx, req)
 	require.Error(t, err)
@@ -2647,7 +1210,7 @@ func TestBroadcastService_GetTestResults_StatsFailure(t *testing.T) {
 	authOK(d.authService, ctx, workspaceID)
 
 	b := testBroadcast(workspaceID, broadcastID)
-	b.Status = domain.BroadcastStatusTesting
+	b.Status, b.ABPhase = domain.BroadcastStatusSending, domain.BroadcastABPhaseTesting
 	b.TestSettings.Enabled = true
 	b.TestSettings.Variations = []domain.BroadcastVariation{
 		{VariationName: "A", TemplateID: "tplA"},
@@ -2662,172 +1225,6 @@ func TestBroadcastService_GetTestResults_StatsFailure(t *testing.T) {
 	require.NotNil(t, res)
 	// Should have empty results since stats failed
 	assert.Empty(t, res.VariationResults)
-}
-
-func TestBroadcastService_SelectWinner_AuthFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	workspaceID := "w1"
-	broadcastID := "b1"
-	templateID := "tplA"
-
-	d.authService.EXPECT().AuthenticateUserForWorkspace(ctx, workspaceID).Return(ctx, nil, nil, errors.New("auth failed"))
-
-	err := d.svc.SelectWinner(ctx, workspaceID, broadcastID, templateID)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "auth failed")
-}
-
-func TestBroadcastService_SelectWinner_TransactionFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	workspaceID := "w1"
-	broadcastID := "b1"
-	templateID := "tplA"
-	authOK(d.authService, ctx, workspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, workspaceID, gomock.Any()).Return(errors.New("transaction failed"))
-
-	err := d.svc.SelectWinner(ctx, workspaceID, broadcastID, templateID)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "transaction failed")
-}
-
-func TestBroadcastService_SelectWinner_InvalidStatus(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	workspaceID := "w1"
-	broadcastID := "b1"
-	templateID := "tplA"
-	authOK(d.authService, ctx, workspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			b := testBroadcast(workspaceID, broadcastID)
-			b.Status = domain.BroadcastStatusDraft // invalid status
-			d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, gomock.Any(), workspaceID, broadcastID).Return(b, nil)
-			return fn(nil)
-		},
-	)
-
-	err := d.svc.SelectWinner(ctx, workspaceID, broadcastID, templateID)
-	require.Error(t, err)
-	requireInvalidState(t, err, "broadcast", broadcastID, "select_winner", string(domain.BroadcastStatusDraft))
-}
-
-func TestBroadcastService_SelectWinner_InvalidTemplate(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	workspaceID := "w1"
-	broadcastID := "b1"
-	templateID := "invalid"
-	authOK(d.authService, ctx, workspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			b := testBroadcast(workspaceID, broadcastID)
-			b.Status = domain.BroadcastStatusTestCompleted
-			b.TestSettings.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: "tplA"}}
-			d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, gomock.Any(), workspaceID, broadcastID).Return(b, nil)
-			return fn(nil)
-		},
-	)
-
-	err := d.svc.SelectWinner(ctx, workspaceID, broadcastID, templateID)
-	require.Error(t, err)
-	requireNotFound(t, err, "broadcast_variation", templateID)
-}
-
-func TestBroadcastService_SelectWinner_UpdateFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	workspaceID := "w1"
-	broadcastID := "b1"
-	templateID := "tplA"
-	authOK(d.authService, ctx, workspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			b := testBroadcast(workspaceID, broadcastID)
-			b.Status = domain.BroadcastStatusTestCompleted
-			b.TestSettings.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: templateID}}
-			d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, gomock.Any(), workspaceID, broadcastID).Return(b, nil)
-			d.repo.EXPECT().UpdateBroadcastTx(ctx, gomock.Any(), gomock.Any()).Return(errors.New("update failed"))
-			return fn(nil)
-		},
-	)
-
-	err := d.svc.SelectWinner(ctx, workspaceID, broadcastID, templateID)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "update failed")
-}
-
-func TestBroadcastService_SelectWinner_TaskUpdateFailure(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	workspaceID := "w1"
-	broadcastID := "b1"
-	templateID := "tplA"
-	authOK(d.authService, ctx, workspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			b := testBroadcast(workspaceID, broadcastID)
-			b.Status = domain.BroadcastStatusTestCompleted
-			b.TestSettings.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: templateID}}
-			d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, gomock.Any(), workspaceID, broadcastID).Return(b, nil)
-			d.repo.EXPECT().UpdateBroadcastTx(ctx, gomock.Any(), gomock.Any()).Return(nil)
-
-			task := &domain.Task{ID: "task1", WorkspaceID: workspaceID, Status: domain.TaskStatusPaused}
-			d.taskRepo.EXPECT().GetTaskByBroadcastID(ctx, workspaceID, broadcastID).Return(task, nil)
-			d.taskRepo.EXPECT().WakeTask(ctx, workspaceID, task.ID, gomock.Any()).Return(false, errors.New("task update failed"))
-			return fn(nil)
-		},
-	)
-
-	err := d.svc.SelectWinner(ctx, workspaceID, broadcastID, templateID)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "task update failed")
-}
-
-func TestBroadcastService_SelectWinner_NoTask(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	workspaceID := "w1"
-	broadcastID := "b1"
-	templateID := "tplA"
-	authOK(d.authService, ctx, workspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			b := testBroadcast(workspaceID, broadcastID)
-			b.Status = domain.BroadcastStatusTestCompleted
-			b.TestSettings.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: templateID}}
-			d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, gomock.Any(), workspaceID, broadcastID).Return(b, nil)
-			d.repo.EXPECT().UpdateBroadcastTx(ctx, gomock.Any(), gomock.Any()).Return(nil)
-
-			// No task found - should not be an error
-			d.taskRepo.EXPECT().GetTaskByBroadcastID(ctx, workspaceID, broadcastID).Return(nil, errors.New("task not found"))
-			return fn(nil)
-		},
-	)
-
-	err := d.svc.SelectWinner(ctx, workspaceID, broadcastID, templateID)
-	require.NoError(t, err)
 }
 
 // Context cancellation tests
@@ -2854,7 +1251,7 @@ func TestBroadcastService_CreateBroadcast_AlwaysCreatesInDraftStatus(t *testing.
 			// Verify status is always set to draft on creation
 			assert.Equal(t, domain.BroadcastStatusDraft, b.Status)
 			// Verify schedule is empty (scheduling must be done separately)
-			assert.False(t, b.Schedule.IsScheduled)
+			assert.Nil(t, b.ScheduledAt)
 			return nil
 		},
 	)
@@ -2922,8 +1319,8 @@ func TestBroadcastService_SendToIndividual_WithContact(t *testing.T) {
 
 	d.emailSvc.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil)
 
-	d.messageHistoryRepo.EXPECT().Create(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any()).Do(
-		func(_ context.Context, _ string, _ string, msg *domain.MessageHistory) {
+	d.testSends.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any(), gomock.Any()).Do(
+		func(_ context.Context, _, _, _ string, msg *domain.MessageHistory) {
 			// Verify list_id is populated from broadcast audience
 			assert.NotNil(t, msg.ListID)
 			assert.Equal(t, b.Audience.List, *msg.ListID)
@@ -2999,8 +1396,8 @@ func TestBroadcastService_SendToIndividual_WithCustomEndpoint(t *testing.T) {
 
 	d.emailSvc.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil)
 
-	d.messageHistoryRepo.EXPECT().Create(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any()).Do(
-		func(_ context.Context, _ string, _ string, msg *domain.MessageHistory) {
+	d.testSends.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any(), gomock.Any()).Do(
+		func(_ context.Context, _, _, _ string, msg *domain.MessageHistory) {
 			// Verify list_id is populated from broadcast audience
 			assert.NotNil(t, msg.ListID)
 			assert.Equal(t, b.Audience.List, *msg.ListID)
@@ -3021,7 +1418,7 @@ func TestBroadcastService_GetTestResults_WithAutoSendWinner(t *testing.T) {
 	authOK(d.authService, ctx, workspaceID)
 
 	b := testBroadcast(workspaceID, broadcastID)
-	b.Status = domain.BroadcastStatusTesting
+	b.Status, b.ABPhase = domain.BroadcastStatusSending, domain.BroadcastABPhaseTesting
 	b.TestSettings.Enabled = true
 	b.TestSettings.AutoSendWinner = true // auto-send enabled
 	b.TestSettings.Variations = []domain.BroadcastVariation{
@@ -3052,7 +1449,7 @@ func TestBroadcastService_GetTestResults_WithWinnerAlreadySelected(t *testing.T)
 	authOK(d.authService, ctx, workspaceID)
 
 	b := testBroadcast(workspaceID, broadcastID)
-	b.Status = domain.BroadcastStatusWinnerSelected
+	b.Status, b.ABPhase = domain.BroadcastStatusSending, domain.BroadcastABPhaseSendingWinner
 	b.TestSettings.Enabled = true
 	b.TestSettings.AutoSendWinner = false
 	tplB := "tplB"
@@ -3085,7 +1482,7 @@ func TestBroadcastService_GetTestResults_ZeroSentMessages(t *testing.T) {
 	authOK(d.authService, ctx, workspaceID)
 
 	b := testBroadcast(workspaceID, broadcastID)
-	b.Status = domain.BroadcastStatusTesting
+	b.Status, b.ABPhase = domain.BroadcastStatusSending, domain.BroadcastABPhaseTesting
 	b.TestSettings.Enabled = true
 	b.TestSettings.AutoSendWinner = false
 	b.TestSettings.Variations = []domain.BroadcastVariation{
@@ -3104,66 +1501,6 @@ func TestBroadcastService_GetTestResults_ZeroSentMessages(t *testing.T) {
 	result := res.VariationResults["tplA"]
 	assert.Equal(t, 0.0, result.OpenRate)
 	assert.Equal(t, 0.0, result.ClickRate)
-}
-
-func TestBroadcastService_SelectWinner_DuringTestingPhase(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	workspaceID := "w1"
-	broadcastID := "b1"
-	templateID := "tplA"
-	authOK(d.authService, ctx, workspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			b := testBroadcast(workspaceID, broadcastID)
-			b.Status = domain.BroadcastStatusTesting // testing phase
-			b.TestSettings.Enabled = true
-			b.TestSettings.AutoSendWinner = false // manual selection allowed
-			b.TestSettings.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: templateID}}
-			d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, gomock.Any(), workspaceID, broadcastID).Return(b, nil)
-			d.repo.EXPECT().UpdateBroadcastTx(ctx, gomock.Any(), gomock.Any()).Return(nil)
-
-			// No task found - should not be an error
-			d.taskRepo.EXPECT().GetTaskByBroadcastID(ctx, workspaceID, broadcastID).Return(nil, errors.New("task not found"))
-			return fn(nil)
-		},
-	)
-
-	err := d.svc.SelectWinner(ctx, workspaceID, broadcastID, templateID)
-	require.NoError(t, err)
-}
-
-func TestBroadcastService_SelectWinner_DuringSendingPhase(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	workspaceID := "w1"
-	broadcastID := "b1"
-	templateID := "tplA"
-	authOK(d.authService, ctx, workspaceID)
-
-	d.repo.EXPECT().WithTransaction(ctx, workspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			b := testBroadcast(workspaceID, broadcastID)
-			b.Status = domain.BroadcastStatusProcessing // sending phase
-			b.TestSettings.Enabled = true
-			b.TestSettings.AutoSendWinner = false // manual selection allowed
-			b.TestSettings.Variations = []domain.BroadcastVariation{{VariationName: "A", TemplateID: templateID}}
-			d.repo.EXPECT().GetBroadcastForUpdateTx(ctx, gomock.Any(), workspaceID, broadcastID).Return(b, nil)
-			d.repo.EXPECT().UpdateBroadcastTx(ctx, gomock.Any(), gomock.Any()).Return(nil)
-
-			// No task found - should not be an error
-			d.taskRepo.EXPECT().GetTaskByBroadcastID(ctx, workspaceID, broadcastID).Return(nil, errors.New("task not found"))
-			return fn(nil)
-		},
-	)
-
-	err := d.svc.SelectWinner(ctx, workspaceID, broadcastID, templateID)
-	require.NoError(t, err)
 }
 
 // Additional tests to improve coverage on the lower-coverage methods
@@ -3194,84 +1531,6 @@ func TestBroadcastService_CreateBroadcast_IDGeneration(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, b)
 	assert.NotEmpty(t, b.ID)
-}
-
-func TestBroadcastService_ScheduleBroadcast_ScheduledTimeInPayload(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ScheduleBroadcastRequest{
-		WorkspaceID:   "w1",
-		ID:            "b1",
-		SendNow:       false,
-		ScheduledDate: "2024-12-25",
-		ScheduledTime: "10:00",
-		Timezone:      "UTC",
-	}
-	authOK(d.authService, ctx, req.WorkspaceID)
-
-	workspace := &domain.Workspace{
-		ID:       "w1",
-		Settings: domain.WorkspaceSettings{MarketingEmailProviderID: "mkt"},
-		Integrations: domain.Integrations{
-			{ID: "mkt", Type: domain.IntegrationTypeEmail, EmailProvider: domain.EmailProvider{Kind: domain.EmailProviderKindSMTP}},
-		},
-	}
-	d.workspaceRepo.EXPECT().GetByID(ctx, req.WorkspaceID).Return(workspace, nil)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			draft := testBroadcast(req.WorkspaceID, req.ID)
-			d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(draft, nil)
-			d.repo.EXPECT().UpdateBroadcastTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-
-			// The task is due at the broadcast's scheduled time
-			d.taskService.EXPECT().ScheduleBroadcastTask(gomock.Any(), "w1", "b1", false, gomock.Any()).DoAndReturn(
-				func(_ context.Context, _, _ string, _ bool, scheduledAt *time.Time) (string, error) {
-					require.NotNil(t, scheduledAt)
-					assert.True(t, scheduledAt.Equal(time.Date(2024, 12, 25, 10, 0, 0, 0, time.UTC)), "got %v", scheduledAt)
-					return "task-1", nil
-				})
-			return fn(nil)
-		},
-	)
-	// A later schedule runs nothing now.
-	d.taskService.EXPECT().RunTaskNow(gomock.Any(), gomock.Any()).Times(0)
-
-	err := d.svc.ScheduleBroadcast(ctx, req)
-	require.NoError(t, err)
-}
-
-func TestBroadcastService_ResumeBroadcast_ScheduleParseError(t *testing.T) {
-	d := setupBroadcastSvc(t)
-	defer d.ctrl.Finish()
-
-	ctx := context.Background()
-	req := &domain.ResumeBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-	authOK(d.authService, ctx, req.WorkspaceID)
-	noTaskStateYet(d)
-
-	d.repo.EXPECT().WithTransaction(ctx, req.WorkspaceID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ string, fn func(*sql.Tx) error) error {
-			paused := testBroadcast(req.WorkspaceID, req.ID)
-			paused.Status = domain.BroadcastStatusPaused
-			paused.Schedule.IsScheduled = true
-			// Set invalid schedule data to trigger parse error
-			paused.Schedule.ScheduledDate = "invalid-date"
-			paused.Schedule.ScheduledTime = "invalid-time"
-
-			d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(paused, nil)
-			d.repo.EXPECT().UpdateBroadcastStatusTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-			d.emailQueueRepo.EXPECT().ResumeBySourceTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, req.ID).Return(int64(0), nil)
-			d.eventBus.EXPECT().PublishWithAck(gomock.Any(), gomock.Any(), gomock.Any()).Do(func(_ context.Context, _ domain.EventPayload, ack domain.EventAckCallback) { ack(nil) })
-
-			return fn(nil)
-		},
-	)
-
-	err := d.svc.ResumeBroadcast(ctx, req)
-	require.NoError(t, err)
 }
 
 func TestBroadcastService_SendToIndividual_ContactToMapError(t *testing.T) {
@@ -3324,8 +1583,8 @@ func TestBroadcastService_SendToIndividual_ContactToMapError(t *testing.T) {
 	)
 
 	d.emailSvc.EXPECT().SendEmail(gomock.Any(), gomock.Any(), true).Return(nil)
-	d.messageHistoryRepo.EXPECT().Create(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any()).Do(
-		func(_ context.Context, _ string, _ string, msg *domain.MessageHistory) {
+	d.testSends.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any(), gomock.Any()).Do(
+		func(_ context.Context, _, _, _ string, msg *domain.MessageHistory) {
 			// Verify list_id is populated from broadcast audience
 			assert.NotNil(t, msg.ListID)
 			assert.Equal(t, b.Audience.List, *msg.ListID)
@@ -3414,7 +1673,7 @@ func TestBroadcastService_SendToIndividual_LanguageResolution(t *testing.T) {
 		},
 	)
 
-	d.messageHistoryRepo.EXPECT().Create(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any()).Return(nil)
+	d.testSends.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
 
 	err := d.svc.SendToIndividual(ctx, req)
 	require.NoError(t, err)
@@ -3903,6 +2162,13 @@ func TestBroadcastService_PermissionEnforcement(t *testing.T) {
 			_, err := d.svc.GetTestResults(ctx, "w1", "b1")
 			return err
 		}},
+		{"UnscheduleBroadcast", domain.PermissionTypeWrite, func(d *broadcastSvcDeps, ctx context.Context) error {
+			return d.svc.UnscheduleBroadcast(ctx, &domain.UnscheduleBroadcastRequest{WorkspaceID: "w1", ID: "b1"})
+		}},
+		{"RetryFailedRecipients", domain.PermissionTypeWrite, func(d *broadcastSvcDeps, ctx context.Context) error {
+			_, err := d.svc.RetryFailedRecipients(ctx, &domain.RetryFailedBroadcastRequest{WorkspaceID: "w1", ID: "b1"})
+			return err
+		}},
 		{"SelectWinner", domain.PermissionTypeWrite, func(d *broadcastSvcDeps, ctx context.Context) error {
 			return d.svc.SelectWinner(ctx, "w1", "b1", "t1")
 		}},
@@ -3930,279 +2196,6 @@ func TestBroadcastService_PermissionEnforcement(t *testing.T) {
 			assert.IsType(t, &domain.PermissionError{}, err)
 		})
 	}
-}
-
-// retryWorkspace is a workspace whose marketing provider is configured, which the
-// retry path requires for the same reason the send path does: requeueing into a
-// workspace with no provider would only reproduce the failure.
-func retryWorkspace(id string) *domain.Workspace {
-	return &domain.Workspace{
-		ID: id,
-		Settings: domain.WorkspaceSettings{
-			MarketingEmailProviderID: "integration-1",
-		},
-		Integrations: []domain.Integration{{
-			ID:   "integration-1",
-			Type: domain.IntegrationTypeEmail,
-			EmailProvider: domain.EmailProvider{
-				Kind:               domain.EmailProviderKindSMTP,
-				RateLimitPerMinute: 60,
-				Senders:            []domain.EmailSender{domain.NewEmailSender("a@b.com", "A")},
-			},
-		}},
-	}
-}
-
-// TestBroadcastService_RetryFailedRecipients covers the action that exists because a
-// campaign used to lose recipients silently: entries that spent their attempts were
-// deleted, so nobody could see who had missed the email, let alone send it to them.
-func TestBroadcastService_RetryFailedRecipients(t *testing.T) {
-	processedBroadcast := func(wsID, id string) *domain.Broadcast {
-		b := testBroadcast(wsID, id)
-		b.Status = domain.BroadcastStatusProcessed
-		return b
-	}
-
-	t.Run("requeues the recipients that were given up on", func(t *testing.T) {
-		d := setupBroadcastSvc(t)
-		defer d.ctrl.Finish()
-
-		ctx := context.Background()
-		req := &domain.RetryFailedBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-		authOK(d.authService, ctx, req.WorkspaceID)
-
-		expectRetryTx(d, req.WorkspaceID)
-		d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(processedBroadcast("w1", "b1"), nil)
-		d.emailQueueRepo.EXPECT().GetSourceCountsTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, req.ID).
-			Return(&domain.EmailQueueSourceCounts{FailedTerminal: 23}, nil)
-		d.workspaceRepo.EXPECT().GetByID(gomock.Any(), req.WorkspaceID).Return(retryWorkspace("w1"), nil)
-		d.emailQueueRepo.EXPECT().ResetTerminallyFailedBySourceTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, req.ID, "integration-1").
-			Return(int64(23), nil)
-
-		requeued, err := d.svc.RetryFailedRecipients(ctx, req)
-		require.NoError(t, err)
-		assert.Equal(t, int64(23), requeued)
-	})
-
-	t.Run("checks and requeues under the broadcast's row lock", func(t *testing.T) {
-		// A delete takes the same lock, so it cannot commit between the checks and the
-		// reset and leave requeued emails for a broadcast that no longer exists.
-		d := setupBroadcastSvc(t)
-		defer d.ctrl.Finish()
-
-		ctx := context.Background()
-		req := &domain.RetryFailedBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-		authOK(d.authService, ctx, req.WorkspaceID)
-		tx := expectRetryTx(d, req.WorkspaceID)
-
-		gomock.InOrder(
-			d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), tx, req.WorkspaceID, req.ID).Return(processedBroadcast("w1", "b1"), nil),
-			d.emailQueueRepo.EXPECT().GetSourceCountsTx(gomock.Any(), tx, domain.EmailQueueSourceBroadcast, req.ID).
-				Return(&domain.EmailQueueSourceCounts{FailedTerminal: 4}, nil),
-			d.emailQueueRepo.EXPECT().ResetTerminallyFailedBySourceTx(gomock.Any(), tx, domain.EmailQueueSourceBroadcast, req.ID, "integration-1").
-				Return(int64(4), nil),
-		)
-		d.workspaceRepo.EXPECT().GetByID(gomock.Any(), req.WorkspaceID).Return(retryWorkspace("w1"), nil)
-
-		requeued, err := d.svc.RetryFailedRecipients(ctx, req)
-		require.NoError(t, err)
-		assert.Equal(t, int64(4), requeued)
-	})
-
-	t.Run("refuses while the queue is still working", func(t *testing.T) {
-		// Requeueing mid-flight would reset attempt counters underneath the worker
-		// and could mail recipients it is about to reach anyway.
-		d := setupBroadcastSvc(t)
-		defer d.ctrl.Finish()
-
-		ctx := context.Background()
-		req := &domain.RetryFailedBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-		authOK(d.authService, ctx, req.WorkspaceID)
-
-		expectRetryTx(d, req.WorkspaceID)
-		d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(processedBroadcast("w1", "b1"), nil)
-		d.emailQueueRepo.EXPECT().GetSourceCountsTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, req.ID).
-			Return(&domain.EmailQueueSourceCounts{Pending: 4, FailedTerminal: 23}, nil)
-
-		_, err := d.svc.RetryFailedRecipients(ctx, req)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "still sending")
-	})
-
-	t.Run("nothing to retry is not an error", func(t *testing.T) {
-		d := setupBroadcastSvc(t)
-		defer d.ctrl.Finish()
-
-		ctx := context.Background()
-		req := &domain.RetryFailedBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-		authOK(d.authService, ctx, req.WorkspaceID)
-
-		expectRetryTx(d, req.WorkspaceID)
-		d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(processedBroadcast("w1", "b1"), nil)
-		d.emailQueueRepo.EXPECT().GetSourceCountsTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, req.ID).
-			Return(&domain.EmailQueueSourceCounts{}, nil)
-
-		requeued, err := d.svc.RetryFailedRecipients(ctx, req)
-		require.NoError(t, err)
-		assert.Equal(t, int64(0), requeued)
-	})
-
-	t.Run("a paused broadcast is resumed, not retried", func(t *testing.T) {
-		// Resetting entries underneath a pause would start sending again while the
-		// operator believes the campaign is stopped.
-		d := setupBroadcastSvc(t)
-		defer d.ctrl.Finish()
-
-		ctx := context.Background()
-		req := &domain.RetryFailedBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-		authOK(d.authService, ctx, req.WorkspaceID)
-
-		paused := testBroadcast("w1", "b1")
-		paused.Status = domain.BroadcastStatusPaused
-		expectRetryTx(d, req.WorkspaceID)
-		d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(paused, nil)
-
-		_, err := d.svc.RetryFailedRecipients(ctx, req)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "paused")
-	})
-
-	t.Run("refuses when the workspace has no marketing provider", func(t *testing.T) {
-		d := setupBroadcastSvc(t)
-		defer d.ctrl.Finish()
-
-		ctx := context.Background()
-		req := &domain.RetryFailedBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-		authOK(d.authService, ctx, req.WorkspaceID)
-
-		expectRetryTx(d, req.WorkspaceID)
-		d.repo.EXPECT().GetBroadcastForUpdateTx(gomock.Any(), gomock.Any(), req.WorkspaceID, req.ID).Return(processedBroadcast("w1", "b1"), nil)
-		d.emailQueueRepo.EXPECT().GetSourceCountsTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, req.ID).
-			Return(&domain.EmailQueueSourceCounts{FailedTerminal: 5}, nil)
-		d.workspaceRepo.EXPECT().GetByID(gomock.Any(), req.WorkspaceID).Return(&domain.Workspace{ID: "w1"}, nil)
-
-		_, err := d.svc.RetryFailedRecipients(ctx, req)
-		require.Error(t, err)
-	})
-
-	t.Run("refuses without write permission", func(t *testing.T) {
-		d := setupBroadcastSvc(t)
-		defer d.ctrl.Finish()
-
-		ctx := context.Background()
-		req := &domain.RetryFailedBroadcastRequest{WorkspaceID: "w1", ID: "b1"}
-		readOnly := &domain.UserWorkspace{
-			UserID: "user1", WorkspaceID: "w1", Role: "member",
-			Permissions: domain.UserPermissions{
-				domain.PermissionResourceBroadcasts: {Read: true, Write: false},
-			},
-		}
-		d.authService.EXPECT().AuthenticateUserForWorkspace(ctx, "w1").
-			Return(ctx, &domain.User{ID: "user1"}, readOnly, nil)
-
-		_, err := d.svc.RetryFailedRecipients(ctx, req)
-		require.Error(t, err)
-		assert.IsType(t, &domain.PermissionError{}, err)
-	})
-}
-
-// TestBroadcastService_PauseForCircuitBreaker covers what happens when a provider
-// starts refusing everything. Before this the breaker only rescheduled entries and told
-// nobody, so a campaign kept spending its retries a few a minute until its recipients
-// were gone.
-func TestBroadcastService_PauseForCircuitBreaker(t *testing.T) {
-	t.Run("pauses the campaign, stops its queue and raises the alert", func(t *testing.T) {
-		d := setupBroadcastSvc(t)
-		defer d.ctrl.Finish()
-
-		ctx := context.Background()
-		sending := testBroadcast("w1", "b1")
-		sending.Status = domain.BroadcastStatusProcessing
-
-		d.emailQueueRepo.EXPECT().
-			ListActiveSourcesByIntegration(gomock.Any(), "w1", domain.EmailQueueSourceBroadcast, "intg-1").
-			Return([]string{"b1"}, nil)
-		d.repo.EXPECT().GetBroadcast(gomock.Any(), "w1", "b1").Return(sending, nil)
-		d.repo.EXPECT().WithTransaction(gomock.Any(), "w1", gomock.Any()).DoAndReturn(
-			func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) },
-		)
-		d.repo.EXPECT().UpdateBroadcastStatusTx(gomock.Any(), gomock.Any(), gomock.Any()).
-			DoAndReturn(func(_ context.Context, _ *sql.Tx, b *domain.Broadcast) error {
-				assert.Equal(t, domain.BroadcastStatusPaused, b.Status)
-				require.NotNil(t, b.PauseReason)
-				assert.Contains(t, *b.PauseReason, "Circuit breaker triggered")
-				assert.Contains(t, *b.PauseReason, "quota exceeded")
-				return nil
-			})
-		// The queue has to stop too, or the worker keeps spending attempts the pause
-		// exists to protect.
-		d.emailQueueRepo.EXPECT().
-			PauseBySourceTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, "b1").
-			Return(int64(23), nil)
-
-		var published []domain.EventType
-		d.eventBus.EXPECT().Publish(gomock.Any(), gomock.Any()).Times(2).
-			Do(func(_ context.Context, p domain.EventPayload) { published = append(published, p.Type) })
-
-		err := d.svc.PauseForCircuitBreaker(ctx, "w1", "intg-1", "message rejected with code 452: quota exceeded")
-		require.NoError(t, err)
-		assert.Contains(t, published, domain.EventBroadcastCircuitBreaker)
-		assert.Contains(t, published, domain.EventBroadcastPaused)
-	})
-
-	t.Run("leaves a broadcast that is already paused alone", func(t *testing.T) {
-		// The breaker does not latch: it re-opens once per cooldown for as long as the
-		// outage lasts, so this runs repeatedly and must not rewrite the pause reason
-		// or re-alert the owners each minute.
-		d := setupBroadcastSvc(t)
-		defer d.ctrl.Finish()
-
-		alreadyPaused := testBroadcast("w1", "b1")
-		alreadyPaused.Status = domain.BroadcastStatusPaused
-
-		d.emailQueueRepo.EXPECT().
-			ListActiveSourcesByIntegration(gomock.Any(), "w1", domain.EmailQueueSourceBroadcast, "intg-1").
-			Return([]string{"b1"}, nil)
-		d.repo.EXPECT().GetBroadcast(gomock.Any(), "w1", "b1").Return(alreadyPaused, nil)
-
-		err := d.svc.PauseForCircuitBreaker(context.Background(), "w1", "intg-1", "still down")
-		require.NoError(t, err)
-	})
-
-	t.Run("nothing riding on the integration is not an error", func(t *testing.T) {
-		d := setupBroadcastSvc(t)
-		defer d.ctrl.Finish()
-
-		d.emailQueueRepo.EXPECT().
-			ListActiveSourcesByIntegration(gomock.Any(), "w1", domain.EmailQueueSourceBroadcast, "intg-1").
-			Return(nil, nil)
-
-		err := d.svc.PauseForCircuitBreaker(context.Background(), "w1", "intg-1", "down")
-		require.NoError(t, err)
-	})
-
-	t.Run("one broadcast that cannot be paused does not stop the others", func(t *testing.T) {
-		d := setupBroadcastSvc(t)
-		defer d.ctrl.Finish()
-
-		sending := testBroadcast("w1", "b2")
-		sending.Status = domain.BroadcastStatusProcessed
-
-		d.emailQueueRepo.EXPECT().
-			ListActiveSourcesByIntegration(gomock.Any(), "w1", domain.EmailQueueSourceBroadcast, "intg-1").
-			Return([]string{"b1", "b2"}, nil)
-		d.repo.EXPECT().GetBroadcast(gomock.Any(), "w1", "b1").Return(nil, errors.New("gone"))
-		d.repo.EXPECT().GetBroadcast(gomock.Any(), "w1", "b2").Return(sending, nil)
-		d.repo.EXPECT().WithTransaction(gomock.Any(), "w1", gomock.Any()).DoAndReturn(
-			func(_ context.Context, _ string, fn func(*sql.Tx) error) error { return fn(nil) },
-		)
-		d.repo.EXPECT().UpdateBroadcastStatusTx(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
-		d.emailQueueRepo.EXPECT().PauseBySourceTx(gomock.Any(), gomock.Any(), domain.EmailQueueSourceBroadcast, "b2").Return(int64(1), nil)
-		d.eventBus.EXPECT().Publish(gomock.Any(), gomock.Any()).Times(2)
-
-		err := d.svc.PauseForCircuitBreaker(context.Background(), "w1", "intg-1", "down")
-		require.NoError(t, err)
-	})
 }
 
 // A test send shows what recipients get (issue #484): a broadcast that keeps the list's
@@ -4236,7 +2229,7 @@ func TestBroadcastService_SendToIndividual_ListUnsubscribeHeader(t *testing.T) {
 			d.workspaceRepo.EXPECT().GetByID(ctx, req.WorkspaceID).Return(workspace, nil)
 
 			b := testBroadcast(req.WorkspaceID, req.BroadcastID)
-			b.Audience.ExcludeUnsubscribed = tc.excludeUnsubscribed
+			b.Commercial = tc.excludeUnsubscribed
 			d.repo.EXPECT().GetBroadcast(ctx, req.WorkspaceID, req.BroadcastID).Return(b, nil)
 
 			// The one-click URL is only built for a known contact.
@@ -4266,7 +2259,7 @@ func TestBroadcastService_SendToIndividual_ListUnsubscribeHeader(t *testing.T) {
 					sent = request
 					return nil
 				})
-			d.messageHistoryRepo.EXPECT().Create(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any()).Return(nil)
+			d.testSends.EXPECT().RecordTestSend(gomock.Any(), req.WorkspaceID, gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
 
 			require.NoError(t, d.svc.SendToIndividual(ctx, req))
 			if tc.wantURL {
@@ -4370,8 +2363,8 @@ func TestBroadcastService_SendToIndividual_ByContactID(t *testing.T) {
 					assert.Equal(t, "holder@example.com", sent.To)
 					return nil
 				})
-			d.messageHistoryRepo.EXPECT().Create(gomock.Any(), "w1", gomock.Any(), gomock.Any()).DoAndReturn(
-				func(_ context.Context, _ string, _ string, msg *domain.MessageHistory) error {
+			d.testSends.EXPECT().RecordTestSend(gomock.Any(), "w1", gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(
+				func(_ context.Context, _, _, _ string, msg *domain.MessageHistory) error {
 					assert.Equal(t, "holder@example.com", msg.ContactEmail)
 					require.NotNil(t, msg.ContactID)
 					assert.Equal(t, contactID, *msg.ContactID)

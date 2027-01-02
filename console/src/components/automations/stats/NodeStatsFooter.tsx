@@ -4,6 +4,8 @@ import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { Pill } from '../../layout'
 import type { NodeStats, NodeType } from '../../../services/api/automation'
+import type { NotSentCause } from '../../../services/api/messages_history'
+import { NOT_SENT_CAUSE_LABELS } from '../../logs/labels'
 import { useNodeStatsState } from './nodeStatsState'
 
 const ZERO: Omit<NodeStats, 'node_type'> = {
@@ -41,7 +43,7 @@ export function NodeStatsFooter({ nodeId, nodeType }: NodeStatsFooterProps) {
 }
 
 function StatsLines({ nodeType, stats, canReadHistory }: { nodeType: NodeType; stats: NodeStats; canReadHistory: boolean }) {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   const parts: ReactNode[] = []
   let warning: string | null = null
 
@@ -80,9 +82,15 @@ function StatsLines({ nodeType, stats, canReadHistory }: { nodeType: NodeType; s
       parts.push(plural(stats.visits, { one: '# reached', other: '# reached' }))
   }
 
-  // The list status that stopped the email.
+  // Why the email was not sent, or the list status that stopped it on an older journey.
   const reasonLabel = (reason: string) =>
-    reason === 'unsubscribed' ? t`Unsubscribed` : reason === 'bounced' ? t`Bounced` : reason === 'complained' ? t`Complained` : reason
+    reason === 'bounced'
+      ? t`Bounced`
+      : reason === 'complained'
+        ? t`Complained`
+        : reason in NOT_SENT_CAUSE_LABELS
+          ? i18n._(NOT_SENT_CAUSE_LABELS[reason as NotSentCause])
+          : reason
   const reasons = Object.entries(stats.skip_reasons ?? {})
   const pills: ReactNode[] = []
   if (stats.failed_journeys > 0) {

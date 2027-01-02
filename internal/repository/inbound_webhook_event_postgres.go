@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -12,7 +11,6 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/tracing"
-	"github.com/lib/pq"
 )
 
 type inboundWebhookEventRepository struct {
@@ -172,32 +170,6 @@ func storeInboundEventsSQL(values string) string {
 // StoreEvent stores a single inbound webhook event in the database
 func (r *inboundWebhookEventRepository) StoreEvent(ctx context.Context, workspaceID string, event *domain.InboundWebhookEvent) error {
 	return r.StoreEvents(ctx, workspaceID, []*domain.InboundWebhookEvent{event})
-}
-
-// StoreReplyEvent inserts a single inbound reply event and reports whether it was newly
-// stored. The reply dedup index (integration_id, message_id WHERE type IN reply/auto_reply)
-// makes a provider retry of the same reply conflict; ON CONFLICT DO NOTHING ... RETURNING
-// then yields no row, which we surface as inserted=false so callers don't re-fire side
-// effects (e.g. exiting a journey twice).
-func (r *inboundWebhookEventRepository) StoreReplyEvent(ctx context.Context, workspaceID string, event *domain.InboundWebhookEvent) (bool, error) {
-	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		return false, fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	query := storeInboundEventsSQL(inboundEventPlaceholders(0)) + `
-		ON CONFLICT DO NOTHING
-		RETURNING id`
-
-	var id string
-	err = workspaceDB.QueryRowContext(ctx, query, inboundEventArgs(event, time.Now().UTC())...).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil // deduplicated — an event with this Message-ID already exists
-	}
-	if err != nil {
-		return false, fmt.Errorf("failed to store reply event: %w", err)
-	}
-	return true, nil
 }
 
 // ListEvents retrieves all inbound webhook events for a workspace
@@ -416,163 +388,6 @@ func (r *inboundWebhookEventRepository) ListEvents(ctx context.Context, workspac
 		NextCursor: nextCursor,
 		HasMore:    hasMore,
 	}, nil
-}
-
-// countConsecutiveSoftBouncesSQL counts, for each recipient email, the emails
-// sent to it that bounced since its last successful delivery, toward the
-// soft-bounce threshold. It counts emails, not events: a provider that reports
-// each attempt to deliver one email (Mailgun's temporary failures) or reports
-// it twice counts it once.
-//
-// We do not filter on bounce_type because the per-provider string varies
-// (`Transient` for SES, `Failed` for Mailgun, `Bounce` for SparkPost/SMTP,
-// `bounce`/`blocked`/`dropped` for SendGrid, etc.) — a strict allow-list would
-// silently exclude most providers' soft bounces. Instead we count the emails with
-// a `type='bounce'` event in the window, leaving out SES's message-level
-// rejections and the Postmark reports ClassifyBounce ignores, and rely on the
-// per-event `domain.ClassifyBounce` call in the service to have already gated
-// which events become a count attempt.
-//
-// Edge case: a hard bounce since last delivery would also be counted, but a
-// hard bounce already flipped contact_lists.status='bounced', so the eventual
-// MarkEmailsAsBounced UPDATE is a no-op via its status guard.
-//
-// A bounce counts only when it names an email sent to that address. The service
-// stores no other event, so this only leaves out what was stored before it checked
-// that. Its addresses are the ones stored on the emails, so the match is exact.
-//
-// The ignored-subtype filters, SES's and Postmark's, must stay in sync with the
-// SoftIgnore branches of ClassifyBounce.
-const countConsecutiveSoftBouncesSQL = `
-WITH last_delivery AS (
-  SELECT contact_email AS email, MAX(delivered_at) AS ts
-    FROM message_history
-   WHERE contact_email = ANY($1)
-     AND delivered_at IS NOT NULL
-   GROUP BY contact_email
-)
-SELECT e.recipient_email, COUNT(DISTINCT e.message_id)::int
-  FROM inbound_webhook_events e
-  JOIN message_history mh ON mh.id = e.message_id AND mh.contact_email = e.recipient_email
-  LEFT JOIN last_delivery d ON d.email = e.recipient_email
- WHERE e.recipient_email = ANY($1)
-   AND e.type = 'bounce'
-   AND lower(coalesce(e.bounce_category, '')) NOT IN
-        ('messagetoolarge','contentrejected','attachmentrejected')
-   AND NOT (e.source = 'postmark' AND lower(coalesce(e.bounce_category, '')) IN
-        ('autoresponder','addresschange','subscribe','unsubscribe','spamnotification',
-         'openrelaytest','virusnotification','challengeverification','smtpapierror',
-         'inbounderror','dmarcpolicy','templaterenderingfailed','unconfirmed',
-         'manuallydeactivated','spamcomplaint','messagecontent','ruleblocked'))
-   AND e.timestamp > COALESCE(d.ts, 'epoch'::timestamptz)
- GROUP BY e.recipient_email`
-
-// FirstStoredAt returns the created_at of each given event ID that has a row:
-// when Notifuse first received the event, since StoreEvents keeps the first row
-// on a conflict.
-func (r *inboundWebhookEventRepository) FirstStoredAt(ctx context.Context, workspaceID string, ids []string) (map[string]time.Time, error) {
-	// codecov:ignore:start
-	ctx, span := tracing.StartServiceSpan(ctx, "InboundWebhookEventRepository", "FirstStoredAt")
-	defer tracing.EndSpan(span, nil)
-	tracing.AddAttribute(ctx, "workspaceID", workspaceID)
-	tracing.AddAttribute(ctx, "idCount", len(ids))
-	// codecov:ignore:end
-
-	result := map[string]time.Time{}
-	if len(ids) == 0 {
-		return result, nil
-	}
-
-	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	rows, err := workspaceDB.QueryContext(ctx,
-		`SELECT id, created_at FROM inbound_webhook_events WHERE id = ANY($1)`, pq.Array(ids))
-	if err != nil {
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		return nil, fmt.Errorf("failed to read when the events were first stored: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	for rows.Next() {
-		var id string
-		var createdAt time.Time
-		if err := rows.Scan(&id, &createdAt); err != nil {
-			// codecov:ignore:start
-			tracing.MarkSpanError(ctx, err)
-			// codecov:ignore:end
-			return nil, fmt.Errorf("failed to scan stored event row: %w", err)
-		}
-		result[id] = createdAt
-	}
-	if err := rows.Err(); err != nil {
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		return nil, fmt.Errorf("failed to read stored event rows: %w", err)
-	}
-	return result, nil
-}
-
-// CountConsecutiveSoftBounces returns, per email, the number of emails sent to it
-// with a countable soft bounce recorded since its last successful delivery.
-func (r *inboundWebhookEventRepository) CountConsecutiveSoftBounces(ctx context.Context, workspaceID string, emails []string) (map[string]int, error) {
-	// codecov:ignore:start
-	ctx, span := tracing.StartServiceSpan(ctx, "InboundWebhookEventRepository", "CountConsecutiveSoftBounces")
-	defer tracing.EndSpan(span, nil)
-	tracing.AddAttribute(ctx, "workspaceID", workspaceID)
-	tracing.AddAttribute(ctx, "emailCount", len(emails))
-	// codecov:ignore:end
-
-	result := map[string]int{}
-	if len(emails) == 0 {
-		return result, nil
-	}
-
-	workspaceDB, err := r.workspaceRepo.GetConnection(ctx, workspaceID)
-	if err != nil {
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		return nil, fmt.Errorf("failed to get workspace connection: %w", err)
-	}
-
-	rows, err := workspaceDB.QueryContext(ctx, countConsecutiveSoftBouncesSQL, pq.Array(emails))
-	if err != nil {
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		return nil, fmt.Errorf("failed to count consecutive soft bounces: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	for rows.Next() {
-		var email string
-		var count int
-		if err := rows.Scan(&email, &count); err != nil {
-			// codecov:ignore:start
-			tracing.MarkSpanError(ctx, err)
-			// codecov:ignore:end
-			return nil, fmt.Errorf("failed to scan soft-bounce count row: %w", err)
-		}
-		result[email] = count
-	}
-
-	if err := rows.Err(); err != nil {
-		// codecov:ignore:start
-		tracing.MarkSpanError(ctx, err)
-		// codecov:ignore:end
-		return nil, fmt.Errorf("error iterating soft-bounce count rows: %w", err)
-	}
-
-	return result, nil
 }
 
 // DeleteForContact redacts the inbound webhook events an erasure reaches (domain.ErasureScope).

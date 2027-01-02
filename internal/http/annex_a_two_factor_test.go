@@ -110,10 +110,10 @@ func TestAnnexA_BroadcastUpdate(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			svc := mocks.NewMockBroadcastService(ctrl)
 			h := NewBroadcastHandler(svc, func() ([]byte, error) { return []byte("s"), nil }, quietLogger(ctrl), false)
-			svc.EXPECT().GetBroadcast(gomock.Any(), "ws1", "b1", gomock.Any()).Return(nil, tc.err)
+			svc.EXPECT().UpdateBroadcast(gomock.Any(), gomock.Any()).Return(nil, tc.err)
 
 			w := httptest.NewRecorder()
-			h.HandleUpdate(w, httptest.NewRequest(http.MethodPost, "/api/broadcasts.update", bytes.NewBufferString(`{"workspace_id":"ws1","id":"b1"}`)))
+			h.HandleUpdate(w, httptest.NewRequest(http.MethodPost, "/api/broadcasts.update", bytes.NewBufferString(`{"workspace_id":"ws1","id":"b1","name":"Letter"}`)))
 			assertAuthAnswer(t, w, tc.status, tc.code)
 		})
 	}

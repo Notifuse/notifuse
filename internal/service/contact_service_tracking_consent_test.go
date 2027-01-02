@@ -37,7 +37,7 @@ func TestContactService_UpsertContact_TrackingConsentSource(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
-			service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+			service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
 
 			ctx := context.Background()
 			if tc.systemCall {
@@ -72,7 +72,7 @@ func TestContactService_UpsertContact_TrackingConsentSource(t *testing.T) {
 func TestContactService_BatchImportContacts_TrackingConsentSource(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
+	service, mockRepo, _, mockAuthService, _, _, _, _, _, _, _, _ := createContactServiceWithMocks(ctrl)
 
 	const workspaceID = "workspace123"
 	ctx := context.Background()

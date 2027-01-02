@@ -28,9 +28,6 @@ type ContactEngagementRepository interface {
 	// contact id, or an email: the contact that holds it when the statement runs.
 	Touch(ctx context.Context, workspaceID, contact string, at time.Time) error
 
-	// TouchForMessage records engagement for the contact noted on a message.
-	TouchForMessage(ctx context.Context, workspaceID, messageID string, at time.Time) error
-
 	// TouchForWebSessions records engagement for the contacts identified on web sessions,
 	// at each session's last activity.
 	TouchForWebSessions(ctx context.Context, workspaceID string, sessions []*WebSession) error

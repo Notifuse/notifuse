@@ -18,6 +18,7 @@ const (
 	CodeConflict         = "conflict"
 	CodeLicenceRequired  = "licence_required"
 	CodeRateLimited      = "rate_limited"
+	CodeUnavailable      = "unavailable"
 	CodeInternal         = "internal"
 )
 
@@ -56,6 +57,8 @@ func (e *ToolError) auditStatus() int {
 		return http.StatusConflict
 	case CodeRateLimited:
 		return http.StatusTooManyRequests
+	case CodeUnavailable:
+		return http.StatusServiceUnavailable
 	default:
 		return http.StatusInternalServerError
 	}
@@ -106,6 +109,9 @@ func toToolError(err error) *ToolError {
 	if errors.As(err, &workspaceMissing) {
 		return workspaceNotFound()
 	}
+	if errors.Is(err, domain.ErrSendingBusy) {
+		return &ToolError{Code: CodeUnavailable, Message: domain.ErrSendingBusy.Error()}
+	}
 	var notLicensed *domain.ErrFeatureNotLicensed
 	if errors.As(err, &notLicensed) {
 		return &ToolError{
@@ -134,6 +140,10 @@ func toToolError(err error) *ToolError {
 	var invalidState *domain.InvalidStateError
 	if errors.As(err, &invalidState) {
 		return &ToolError{Code: CodeInvalidState, Message: invalidState.Error(), Status: invalidState.Status}
+	}
+	var relaunch *domain.ErrRelaunchRefused
+	if errors.As(err, &relaunch) {
+		return &ToolError{Code: CodeInvalidState, Message: relaunch.Error()}
 	}
 	var exists *domain.AlreadyExistsError
 	if errors.As(err, &exists) {
@@ -255,6 +265,9 @@ func notFoundMessage(err error) (string, bool) {
 	}
 	if errors.Is(err, domain.ErrCompanyNotFound) {
 		return "company not found", true
+	}
+	if errors.Is(err, domain.ErrMessageHistoryNotFound) {
+		return "message not found", true
 	}
 	if errors.Is(err, domain.ErrContactNotLinked) {
 		return domain.ErrContactNotLinked.Error(), true

@@ -1,3 +1,4 @@
+import { isComposing } from '../lib/isComposing'
 import type { ReactNode } from 'react'
 import { ChevronDown, ChevronLeft, Search, X } from 'lucide-react'
 
@@ -113,7 +114,7 @@ export function MobileSearch({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') onEnter?.()
+          if (event.key === 'Enter' && !isComposing(event)) onEnter?.()
         }}
         className="min-w-0 flex-1 border-0 bg-transparent text-touch text-ink outline-none"
       />
