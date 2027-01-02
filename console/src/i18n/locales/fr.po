@@ -4055,7 +4055,7 @@ msgid "Annotation updated"
 msgstr "Annotation mise à jour"
 
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:349
-#: src/layouts/app-shell/menuItems.ts:240
+#: src/layouts/app-shell/menuItems.ts:223
 #: src/pages/WebAnalyticsPage.tsx:100
 msgid "Annotations"
 msgstr "Annotations"
@@ -4941,7 +4941,7 @@ msgstr "Automation mise à jour avec succès"
 #: src/components/logs/MessagesTab.tsx:275
 #: src/components/settings/permissionLabels.ts:15
 #: src/components/templates/DeleteTemplateModal.tsx:43
-#: src/layouts/app-shell/menuItems.ts:244
+#: src/layouts/app-shell/menuItems.ts:227
 #: src/mobile/automations/MobileAutomationDetail.tsx:53
 #: src/mobile/MobileShell.tsx:151
 #: src/mobile/pages/MobileAutomationsPage.tsx:56
@@ -5479,7 +5479,7 @@ msgstr "Blocs"
 #: src/components/settings/permissionLabels.ts:14
 #: src/components/settings/SettingsSidebar.tsx:74
 #: src/components/templates/templateCategories.ts:28
-#: src/layouts/app-shell/menuItems.ts:248
+#: src/layouts/app-shell/menuItems.ts:231
 #: src/pages/BlogPage.tsx:89
 #: src/services/api/errors.ts:106
 msgid "Blog"
@@ -5970,7 +5970,7 @@ msgstr "Newsletter : {0}"
 #: src/components/broadcasts/compose/BroadcastCompose.tsx:447
 #: src/components/settings/permissionLabels.ts:10
 #: src/components/templates/DeleteTemplateModal.tsx:41
-#: src/layouts/app-shell/menuItems.ts:243
+#: src/layouts/app-shell/menuItems.ts:226
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:69
 #: src/mobile/MobileShell.tsx:147
 #: src/mobile/pages/MobileBroadcastsPage.tsx:149
@@ -7498,7 +7498,7 @@ msgstr "Community"
 #: src/components/contacts/csv-import/ColumnsStep.tsx:248
 #: src/components/contacts/sheet/ContactCompaniesCard.tsx:95
 #: src/components/settings/CustomFieldsConfiguration.tsx:91
-#: src/layouts/app-shell/menuItems.ts:242
+#: src/layouts/app-shell/menuItems.ts:225
 #: src/mobile/contacts/MobileContactSheet.tsx:210
 msgid "Companies"
 msgstr "Entreprises"
@@ -8181,7 +8181,7 @@ msgstr "Contact mis à jour avec succès"
 #: src/components/settings/CustomFieldsConfiguration.tsx:100
 #: src/components/settings/permissionLabels.ts:7
 #: src/components/settings/WebAnalyticsSettings.tsx:333
-#: src/layouts/app-shell/menuItems.ts:241
+#: src/layouts/app-shell/menuItems.ts:224
 #: src/mobile/contacts/MobileContactSheet.tsx:57
 #: src/mobile/MobileShell.tsx:148
 #: src/mobile/pages/MobileContactsPage.tsx:61
@@ -8313,7 +8313,7 @@ msgstr "contient"
 #: src/components/templates/TemplateDrawerBar.tsx:83
 #: src/components/templates/TemplateSettingsAside.tsx:140
 #: src/components/templates/TemplateTranslationsTab.tsx:424
-#: src/layouts/app-shell/menuItems.ts:246
+#: src/layouts/app-shell/menuItems.ts:229
 #: src/services/api/permissions.ts:78
 msgid "Content"
 msgstr "Contenu"
@@ -9825,8 +9825,7 @@ msgstr "Zone de danger"
 #~ msgid "Danger Zone"
 #~ msgstr "Zone de danger"
 
-#: src/layouts/app-shell/AppSidebar.tsx:256
-#: src/layouts/app-shell/menuItems.ts:234
+#: src/layouts/app-shell/menuItems.ts:217
 #: src/mobile/MobileShell.tsx:146
 #: src/mobile/pages/MobileDashboardPage.tsx:102
 #: src/pages/AnalyticsPage.tsx:138
@@ -13211,7 +13210,7 @@ msgstr "Expire :"
 
 #: src/components/web_analytics/explore/BreakdownDrawer.tsx:140
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:346
-#: src/layouts/app-shell/menuItems.ts:237
+#: src/layouts/app-shell/menuItems.ts:220
 #: src/pages/WebAnalyticsPage.tsx:97
 msgid "Explore"
 msgstr "Explorer"
@@ -13986,7 +13985,7 @@ msgstr "Échec de la mise à jour des paramètres d'analyse web"
 msgid "Failed to update workspace settings"
 msgstr "Échec de la mise à jour des paramètres de l'espace de travail"
 
-#: src/layouts/WorkspaceLayout.tsx:144
+#: src/layouts/WorkspaceLayout.tsx:143
 msgid "Failed to update workspace settings: {errorMessage}"
 msgstr "Échec de la mise à jour des paramètres de l'espace de travail : {errorMessage}"
 
@@ -14139,7 +14138,7 @@ msgid "File is too large. Maximum size is 1MB."
 msgstr "Le fichier est trop volumineux. La taille maximale est de 1 Mo."
 
 #: src/components/file_manager/FileExplorer.tsx:1051
-#: src/layouts/app-shell/menuItems.ts:249
+#: src/layouts/app-shell/menuItems.ts:232
 msgid "File Manager"
 msgstr "Gestionnaire de fichiers"
 
@@ -14233,7 +14232,7 @@ msgstr "Filtré par"
 
 #: src/components/segment/form_leaf.tsx:642
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:348
-#: src/layouts/app-shell/menuItems.ts:239
+#: src/layouts/app-shell/menuItems.ts:222
 #: src/mobile/pages/MobileLogsPage.tsx:266
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:98
 #: src/pages/WebAnalyticsPage.tsx:99
@@ -15054,7 +15053,7 @@ msgstr "Valeur de l'objectif"
 #: src/components/web_analytics/tabs/DashboardTab.tsx:285
 #: src/components/web_analytics/tabs/DashboardTab.tsx:295
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:347
-#: src/layouts/app-shell/menuItems.ts:238
+#: src/layouts/app-shell/menuItems.ts:221
 #: src/pages/WebAnalyticsPage.tsx:98
 msgid "Goals"
 msgstr "Objectifs"
@@ -18028,7 +18027,7 @@ msgstr "L'écriture Listes accorde aussi l'écriture des contacts. Abonner une a
 #: src/components/blog/RecentThemesTable.tsx:122
 #: src/components/templates/templateUsage.ts:90
 #: src/components/web_analytics/LiveButton.tsx:48
-#: src/layouts/app-shell/menuItems.ts:236
+#: src/layouts/app-shell/menuItems.ts:219
 #: src/mobile/automations/automationSteps.ts:22
 #: src/mobile/pages/MobileAutomationsPage.tsx:180
 #: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:35
@@ -18200,7 +18199,7 @@ msgstr "URL du logo"
 msgid "Logout"
 msgstr "Déconnexion"
 
-#: src/layouts/app-shell/menuItems.ts:250
+#: src/layouts/app-shell/menuItems.ts:233
 #: src/mobile/MobileShell.tsx:153
 #: src/mobile/pages/MobileLogsPage.tsx:91
 #: src/mobile/pages/MobileLogsPage.tsx:95
@@ -18322,7 +18321,7 @@ msgstr "Entreprise principale : {list}"
 msgid "Main logo URL"
 msgstr "URL du logo principal"
 
-#: src/layouts/app-shell/AppSidebar.tsx:300
+#: src/layouts/app-shell/AppSidebar.tsx:297
 #: src/mobile/MobileShell.tsx:216
 msgid "Main navigation"
 msgstr "Navigation principale"
@@ -22591,7 +22590,7 @@ msgstr "A choisi la version gagnante de la newsletter <0>{target}</0>"
 msgid "Picked up {name}."
 msgstr "{name} saisi."
 
-#: src/layouts/app-shell/AppSidebar.tsx:185
+#: src/layouts/app-shell/AppSidebar.tsx:181
 msgid "Pin sidebar"
 msgstr "Épingler la barre latérale"
 
@@ -26538,6 +26537,7 @@ msgstr "Sélectionner le segment auquel ce déclencheur s'applique"
 #~ msgid "Select Winner"
 #~ msgstr "Sélectionner le gagnant"
 
+#: src/layouts/app-shell/AppSidebar.tsx:253
 #: src/pages/DashboardPage.tsx:39
 msgid "Select workspace"
 msgstr "Sélectionner un espace de travail"
@@ -27417,7 +27417,7 @@ msgstr "Installation…"
 #: src/components/templates/TemplateDrawerBar.tsx:82
 #: src/components/transactional/NotificationChecks.tsx:74
 #: src/components/transactional/TransactionalDetail.tsx:485
-#: src/layouts/app-shell/menuItems.ts:251
+#: src/layouts/app-shell/menuItems.ts:234
 #: src/pages/WorkspaceSettingsPage.tsx:320
 msgid "Settings"
 msgstr "Paramètres"
@@ -29230,7 +29230,7 @@ msgstr "Expéditeur du modèle ({0})"
 #: src/components/settings/permissionLabels.ts:9
 #: src/components/templates/CreateTemplateDrawer.tsx:969
 #: src/components/templates/TemplateSelectorModal.tsx:285
-#: src/layouts/app-shell/menuItems.ts:247
+#: src/layouts/app-shell/menuItems.ts:230
 #: src/pages/TemplatesPage.tsx:593
 #: src/services/api/errors.ts:101
 msgid "Templates"
@@ -32015,7 +32015,7 @@ msgstr "Type de trafic"
 #: src/components/transactional/TransactionalDetail.tsx:83
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:380
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:380
-#: src/layouts/app-shell/menuItems.ts:245
+#: src/layouts/app-shell/menuItems.ts:228
 #: src/mobile/MobileShell.tsx:152
 #: src/mobile/pages/MobileTransactionalPage.tsx:75
 #: src/mobile/pages/MobileTransactionalPage.tsx:79
@@ -32465,7 +32465,7 @@ msgstr "Appareil inconnu"
 #: src/components/contacts/bulk-update/useBulkUpdateRun.ts:92
 #: src/components/contacts/csv-import/useCsvImportRun.ts:200
 #: src/components/contacts/csv-import/useCsvImportRun.ts:206
-#: src/layouts/WorkspaceLayout.tsx:143
+#: src/layouts/WorkspaceLayout.tsx:142
 msgid "Unknown error"
 msgstr "Erreur inconnue"
 
@@ -32522,7 +32522,7 @@ msgstr "Retiré(e) de l'entreprise {company}"
 msgid "Unlinked the contact <0>{target}</0> from a company"
 msgstr "A délié le contact <0>{target}</0> d'une entreprise"
 
-#: src/layouts/app-shell/AppSidebar.tsx:185
+#: src/layouts/app-shell/AppSidebar.tsx:181
 msgid "Unpin sidebar"
 msgstr "Désépingler la barre latérale"
 
@@ -33810,7 +33810,7 @@ msgstr "Analytique web"
 #: src/components/settings/permissionLabels.ts:17
 #: src/components/settings/WebAnalyticsSettings.tsx:212
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:345
-#: src/layouts/app-shell/menuItems.ts:235
+#: src/layouts/app-shell/menuItems.ts:218
 #: src/mobile/MobileShell.tsx:149
 #: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:52
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:41
@@ -34607,7 +34607,7 @@ msgstr "Le nom de l'espace de travail doit comporter au moins 3 caractères"
 msgid "Workspace name must be at most {WORKSPACE_NAME_MAX_LENGTH} characters long"
 msgstr "Le nom de l'espace de travail doit comporter au plus {WORKSPACE_NAME_MAX_LENGTH} caractères"
 
-#: src/layouts/WorkspaceLayout.tsx:122
+#: src/layouts/WorkspaceLayout.tsx:121
 #: src/mobile/pages/MobileDashboardPage.tsx:81
 #: src/pages/AnalyticsPage.tsx:110
 #: src/pages/FileManagerPage.tsx:52
@@ -34615,7 +34615,7 @@ msgid "Workspace not found"
 msgstr "Espace de travail introuvable"
 
 #: src/components/settings/GeneralSettings.tsx:116
-#: src/layouts/WorkspaceLayout.tsx:140
+#: src/layouts/WorkspaceLayout.tsx:139
 msgid "Workspace settings updated successfully"
 msgstr "Paramètres de l'espace de travail mis à jour avec succès"
 

@@ -76,7 +76,7 @@ function Dashboard({ workspaceId }: { workspaceId: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- tick only recomputes the bounds
   const periods = useMemo(() => resolveDashboardPeriods(period, timezone), [period, timezone, tick])
 
-  // Read strictly, as the sidebar's logo reads it (menuItems.ts, canReadDashboard)
+  // Read strictly (menuItems.ts, canReadDashboard)
   const canRead = canReadDashboard(permissions)
   const series = useOriginSeries({
     workspaceId,

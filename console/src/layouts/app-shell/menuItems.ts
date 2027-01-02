@@ -213,23 +213,6 @@ export function canReadDashboard(permissions: UserPermissions | null | undefined
   return Boolean(permissions?.message_history?.read)
 }
 
-/**
- * Where the sidebar's logo leads, and its name: the dashboard, or for a member who cannot read it the
- * page the dashboard would send them to. The dashboard while the rights load.
- */
-export function homePage(
-  permissions: UserPermissions | null | undefined,
-  loading: boolean,
-  workspaceId: string,
-  i18n: I18n
-): { target: MenuTarget; label: string } {
-  if (loading || canReadDashboard(permissions)) {
-    return { target: { to: '/console/workspace/$workspaceId', params: { workspaceId } }, label: i18n._(LABELS.dashboard) }
-  }
-  const page = dashboardFallback(permissions, workspaceId)
-  return { target: page.target, label: i18n._(ENTRY_LABELS[page.key] ?? LABELS.settings) }
-}
-
 const LABELS = {
   dashboard: msg`Dashboard`,
   webAnalytics: msg`Web Analytics`,
@@ -250,18 +233,6 @@ const LABELS = {
   logs: msg`Logs`,
   settings: msg`Settings`
 } satisfies Record<string, MessageDescriptor>
-
-/** The name of each top entry a member can land on instead of the dashboard. */
-const ENTRY_LABELS: Record<string, MessageDescriptor> = {
-  'web-analytics': LABELS.webAnalytics,
-  contacts: LABELS.contacts,
-  broadcasts: LABELS.broadcasts,
-  automations: LABELS.automations,
-  'transactional-notifications': LABELS.transactional,
-  content: LABELS.content,
-  logs: LABELS.logs,
-  settings: LABELS.settings
-}
 
 /** The name of the page each menu key opens, for a screen that needs the page's name without its menu. */
 const PAGE_LABELS: Record<string, MessageDescriptor> = {

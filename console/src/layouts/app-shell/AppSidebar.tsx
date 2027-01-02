@@ -18,7 +18,6 @@ import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 import { HelpMenu } from './HelpMenu'
 import { AccountMenu, type AccountRole } from './AccountMenu'
 import type { MenuItem } from './menuItems'
-import type { MenuTarget } from './MenuLink'
 
 export interface AppSidebarProps {
   /** Pinned, the sidebar is open in the page flow; unpinned, it is the folded rail. */
@@ -42,8 +41,6 @@ export interface AppSidebarProps {
   onOpenAccountSecurity?: () => void
   /** Switches a phone that chose the full console back to the mobile view. */
   onMobileView?: () => void
-  /** Where the logo leads, and its name; the workspace dashboard without one. */
-  home?: { target: MenuTarget; label: string }
 }
 
 type SidebarMenu = 'workspace' | 'help' | 'account'
@@ -72,8 +69,7 @@ export function AppSidebar({
   role,
   onSignout,
   onOpenAccountSecurity,
-  onMobileView,
-  home
+  onMobileView
 }: AppSidebarProps) {
   const { t } = useLingui()
   const asideRef = useRef<HTMLElement>(null)
@@ -252,8 +248,9 @@ export function AppSidebar({
       >
         <Link
           ref={logoRef}
-          {...(home?.target ?? { to: '/console/workspace/$workspaceId', params: { workspaceId } })}
-          aria-label={home?.label ?? t`Dashboard`}
+          // The workspaces and, for a root user, the settings of the instance.
+          to="/console"
+          aria-label={t`Select workspace`}
           className={`min-w-0 rounded-sm ${focusRing}`}
         >
           {expanded ? (

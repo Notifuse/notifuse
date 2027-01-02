@@ -106,26 +106,11 @@ describe('AppSidebar', () => {
     vi.clearAllMocks()
   })
 
-  it('links the Notifuse logo to the workspace dashboard', () => {
+  it('links the logo to the home page of the console, where the instance settings are', () => {
     render(<Harness />)
-    const logo = screen.getByRole('img', { name: 'Notifuse' })
-    const link = logo.closest('a')!
-    expect(link).toHaveAttribute('href', '/console/workspace/$workspaceId')
-    expect(link.dataset.params).toBe(JSON.stringify({ workspaceId: 'ws1' }))
-  })
-
-  it('links the logo to the page it is given, under that page\'s name', () => {
-    render(
-      <Harness
-        home={{
-          target: { to: '/console/workspace/$workspaceId/contacts', params: { workspaceId: 'ws1' } },
-          label: 'Contacts'
-        }}
-      />
-    )
     const link = screen.getByRole('img', { name: 'Notifuse' }).closest('a')!
-    expect(link).toHaveAttribute('href', '/console/workspace/$workspaceId/contacts')
-    expect(link).toHaveAttribute('aria-label', 'Contacts')
+    expect(link).toHaveAttribute('href', '/console')
+    expect(link).toHaveAttribute('aria-label', 'Select workspace')
   })
 
   it('follows the banner and keeps the chrome under the banner', () => {
@@ -333,7 +318,7 @@ describe('AppSidebar', () => {
       act(() => pinButton().focus())
       fireEvent.keyDown(document, { key: 'Escape' })
       expect(isExpanded()).toBe(false)
-      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Dashboard' }))
+      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Select workspace' }))
     })
 
     it('stays open while a sidebar menu takes the Escape', async () => {
@@ -370,7 +355,7 @@ describe('AppSidebar', () => {
       expect(document.activeElement).toBe(pinButton())
       fireEvent.pointerLeave(aside())
       expect(isExpanded()).toBe(false)
-      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Dashboard' }))
+      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Select workspace' }))
     })
 
     it('does not keep a focus taken while pinned once unpinned with the mouse', async () => {

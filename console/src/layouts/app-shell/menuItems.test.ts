@@ -5,9 +5,10 @@ import type { UserPermissions } from '../../services/api/types'
 import {
   activeGroup,
   buildMenuItems,
+  canReadDashboard,
+  dashboardFallback,
   firstAccessiblePage,
   firstPageOfGroup,
-  homePage,
   pageLabel,
   selectedMenuKey,
   type HasAccess,
@@ -251,31 +252,25 @@ describe('firstAccessiblePage', () => {
   })
 })
 
-describe('homePage', () => {
+describe('dashboard access', () => {
   const grant = (grants: Partial<Record<keyof UserPermissions, { read: boolean; write: boolean }>>) =>
     grants as unknown as UserPermissions
 
-  it('leads to the dashboard for a member who reads the messages, and while the rights load', () => {
-    const dashboard = {
-      target: { to: '/console/workspace/$workspaceId', params: { workspaceId: 'ws1' } },
-      label: 'Dashboard'
-    }
-    expect(homePage(grant({ message_history: { read: true, write: false } }), false, 'ws1', i18n)).toEqual(dashboard)
-    expect(homePage(undefined, true, 'ws1', i18n)).toEqual(dashboard)
+  it('opens the dashboard only to a member who reads the messages', () => {
+    expect(canReadDashboard(grant({ message_history: { read: true, write: false } }))).toBe(true)
+    expect(canReadDashboard(grant({ message_history: { read: false, write: true } }))).toBe(false)
+    expect(canReadDashboard(undefined)).toBe(false)
   })
 
-  it('leads where the dashboard would send a member who cannot read it, under that page\'s name', () => {
-    const contactsOnly = grant({
-      contacts: { read: true, write: false },
-      message_history: { read: false, write: true }
+  it('sends the others to the first page they can open', () => {
+    const contactsOnly = grant({ contacts: { read: true, write: false }, message_history: { read: false, write: true } })
+    expect(dashboardFallback(contactsOnly, 'ws1').target).toEqual({
+      to: '/console/workspace/$workspaceId/contacts',
+      params: { workspaceId: 'ws1' }
     })
-    expect(homePage(contactsOnly, false, 'ws1', i18n)).toEqual({
-      target: { to: '/console/workspace/$workspaceId/contacts', params: { workspaceId: 'ws1' } },
-      label: 'Contacts'
-    })
-    expect(homePage(grant({}), false, 'ws1', i18n)).toEqual({
-      target: { to: '/console/workspace/$workspaceId/settings', params: { workspaceId: 'ws1' } },
-      label: 'Settings'
+    expect(dashboardFallback(grant({}), 'ws1').target).toEqual({
+      to: '/console/workspace/$workspaceId/settings',
+      params: { workspaceId: 'ws1' }
     })
   })
 })
