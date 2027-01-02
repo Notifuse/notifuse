@@ -293,6 +293,18 @@ func (s *WorkspaceService) ensureCustomDomainIsFree(ctx context.Context, workspa
 	return nil
 }
 
+// ensureMayUseInstanceHost refuses the host of the API endpoint as a custom domain to
+// anyone but an instance administrator: that address is the whole instance's.
+func (s *WorkspaceService) ensureMayUseInstanceHost(ctx context.Context, user *domain.User, host string) error {
+	if !trackingtoken.SameHostname(host, trackingtoken.HostOf(s.config.APIEndpoint)) {
+		return nil
+	}
+	if user.Type == domain.UserTypeAPIKey || !s.config.IsRootEmail(user.Email) {
+		return domain.ValidationError{Message: fmt.Sprintf("%s is the address of this instance: only an instance administrator can set it as a custom domain", strings.TrimSuffix(host, "."))}
+	}
+	return s.authService.RequireCompliantRootSession(ctx)
+}
+
 // CreateWorkspace creates a new workspace and adds the creator as owner
 func (s *WorkspaceService) CreateWorkspace(ctx context.Context, id string, name string, websiteURL string, logoURL string, coverURL string, timezone string, fileManager domain.FileManagerSettings, defaultLanguage string, languages []string) (*domain.Workspace, error) {
 	user, err := s.authService.AuthenticateUserFromContext(ctx)
@@ -656,6 +668,9 @@ func (s *WorkspaceService) UpdateWorkspace(ctx context.Context, id string, name 
 				previousHost = trackingtoken.HostOf(*existingWorkspace.Settings.CustomEndpointURL)
 			}
 			if !trackingtoken.SameHostname(previousHost, newHost) {
+				if err := s.ensureMayUseInstanceHost(ctx, user, newHost); err != nil {
+					return nil, err
+				}
 				if err := s.ensureCustomDomainIsFree(ctx, id, *settings.CustomEndpointURL); err != nil {
 					return nil, err
 				}

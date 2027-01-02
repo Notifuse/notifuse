@@ -6,14 +6,33 @@ import (
 	"net"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	"github.com/Notifuse/notifuse/pkg/logger"
+	"github.com/Notifuse/notifuse/pkg/trackingtoken"
 )
+
+const (
+	// dnsVerificationTimeout bounds a whole verification, every lookup included.
+	dnsVerificationTimeout = 30 * time.Second
+	// maxCNAMELookups bounds the lookups that follow one chain of CNAME records.
+	maxCNAMELookups = 8
+	// dnsPropagationHint ends the refusals that a recent DNS change can explain.
+	dnsPropagationHint = "DNS changes can take a while to show up. If you just made one, wait a few minutes and try again."
+)
+
+// dnsResolver is the part of net.Resolver that the verification uses.
+type dnsResolver interface {
+	LookupCNAME(ctx context.Context, host string) (string, error)
+	LookupIP(ctx context.Context, network, host string) ([]net.IP, error)
+	LookupTXT(ctx context.Context, name string) ([]string, error)
+}
 
 // DNSVerificationService handles DNS verification for custom domains
 type DNSVerificationService struct {
 	logger         logger.Logger
+	resolver       dnsResolver
 	expectedTarget string // The CNAME target (e.g., "notifuse.com" or your main domain)
 }
 
@@ -21,6 +40,7 @@ type DNSVerificationService struct {
 func NewDNSVerificationService(logger logger.Logger, expectedTarget string) *DNSVerificationService {
 	return &DNSVerificationService{
 		logger:         logger,
+		resolver:       net.DefaultResolver,
 		expectedTarget: expectedTarget,
 	}
 }
@@ -40,7 +60,9 @@ func extractHostname(target string) (string, error) {
 	return hostname, nil
 }
 
-// VerifyDomainOwnership checks if the domain has correct CNAME or A record pointing to our service
+// VerifyDomainOwnership checks that the DNS of the domain leads to this instance: a CNAME
+// to the host of the API endpoint, to one of its subdomains or to the name that host is
+// itself an alias of, or an address record with one of its IP addresses.
 func (s *DNSVerificationService) VerifyDomainOwnership(ctx context.Context, domainURL string) error {
 	// Extract hostname from custom_endpoint_url
 	parsed, err := url.Parse(domainURL)
@@ -53,99 +75,147 @@ func (s *DNSVerificationService) VerifyDomainOwnership(ctx context.Context, doma
 		return domain.ValidationError{Message: "no hostname found in URL"}
 	}
 
-	s.logger.WithFields(map[string]interface{}{
-		"hostname":        hostname,
-		"expected_target": s.expectedTarget,
-	}).Debug("Verifying domain ownership")
-
-	// Look up CNAME record
-	cname, err := net.LookupCNAME(hostname)
-	if err != nil {
-		return domain.ValidationError{
-			Message: fmt.Sprintf("DNS lookup failed for %s: %v. Please ensure DNS is configured with a CNAME record pointing to %s or an A record pointing to the same IP address(es) as %s",
-				hostname, err, s.expectedTarget, s.expectedTarget),
-		}
-	}
-
-	// Verify CNAME points to expected target
-	cname = strings.TrimSuffix(cname, ".")
-
 	// Extract hostname from expectedTarget (it might be a URL)
-	expectedTargetHostname, err := extractHostname(s.expectedTarget)
+	expectedHost, err := extractHostname(s.expectedTarget)
 	if err != nil {
 		return domain.ValidationError{Message: fmt.Sprintf("invalid expected target: %v", err)}
 	}
-	expectedTargetHostname = strings.TrimSuffix(expectedTargetHostname, ".")
+	expectedHost = strings.TrimSuffix(expectedHost, ".")
 
 	s.logger.WithFields(map[string]interface{}{
-		"hostname":             hostname,
-		"cname":                cname,
-		"expected_target":      s.expectedTarget,
-		"expected_target_host": expectedTargetHostname,
-	}).Debug("CNAME lookup result")
+		"hostname":      hostname,
+		"expected_host": expectedHost,
+	}).Debug("Verifying domain ownership")
 
-	// If CNAME points to itself, it means no CNAME record exists (A record instead)
-	if cname == hostname+"." || cname == hostname {
-		// Fall back to A record validation
-		return s.verifyARecord(ctx, hostname, s.expectedTarget)
+	ctx, cancel := context.WithTimeout(ctx, dnsVerificationTimeout)
+	defer cancel()
+
+	first, err := s.lookupCNAME(ctx, hostname)
+	if err != nil {
+		return domain.ValidationError{
+			Message: fmt.Sprintf("DNS lookup failed for %s: %v. Please ensure DNS is configured with a CNAME record pointing to %s or an A record pointing to the same IP address(es) as %s. %s",
+				hostname, err, expectedHost, expectedHost, dnsPropagationHint),
+		}
 	}
 
-	// Check if CNAME ends with expected target (allows subdomains)
-	if !strings.HasSuffix(cname, expectedTargetHostname) && cname != hostname {
+	// A name that resolves to itself has no CNAME record: it has address records
+	if trackingtoken.SameHostname(first, hostname) {
+		return s.verifyARecord(ctx, hostname, expectedHost)
+	}
+
+	// Its last name is the instance's own by definition, which proves nothing of the domain
+	if trackingtoken.SameHostname(hostname, expectedHost) {
 		return domain.ValidationError{
-			Message: fmt.Sprintf("CNAME verification failed: %s points to %s, but expected it to point to %s. Alternatively, you can use an A record pointing to the same IP address(es) as %s",
-				hostname, cname, expectedTargetHostname, s.expectedTarget),
+			Message: fmt.Sprintf("%s is already the address of this Notifuse instance. Use another domain, or leave this field empty.", expectedHost),
+		}
+	}
+
+	last, complete := s.followCNAME(ctx, first, 1, expectedHost)
+	if !complete || !s.leadsToExpectedHost(ctx, last, expectedHost) {
+		return domain.ValidationError{
+			Message: fmt.Sprintf("CNAME verification failed: %s points to %s. Set its CNAME to %s, or use an A record with one of the IP addresses of %s. %s",
+				hostname, strings.TrimSuffix(last, "."), expectedHost, expectedHost, dnsPropagationHint),
 		}
 	}
 
 	s.logger.WithFields(map[string]interface{}{
 		"hostname": hostname,
-		"cname":    cname,
+		"cname":    last,
 	}).Info("Domain ownership verified successfully via CNAME")
 
 	return nil
 }
 
-// verifyARecord verifies domain ownership via A record by comparing IP addresses
-func (s *DNSVerificationService) verifyARecord(ctx context.Context, hostname, expectedTarget string) error {
-	// Extract hostname from expectedTarget (it might be a URL like https://preview.notifuse.com)
-	expectedTargetHostname, err := extractHostname(expectedTarget)
-	if err != nil {
-		return domain.ValidationError{
-			Message: fmt.Sprintf("Failed to parse expected target %s: %v. Please ensure DNS is configured with a CNAME record pointing to %s or an A record pointing to the same IP address(es)",
-				expectedTarget, err, expectedTarget),
-		}
+// lookupCNAME asks for the canonical name of a host. For an alias, Go returns either its
+// next name or the last one of the chain, whichever answer comes first. It can also return
+// a name after the context has ended, and that name is refused here.
+func (s *DNSVerificationService) lookupCNAME(ctx context.Context, host string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
 	}
+	name, err := s.resolver.LookupCNAME(ctx, host)
+	if err != nil {
+		return "", err
+	}
+	return name, ctx.Err()
+}
 
+// followCNAME follows the chain of CNAME records from name, after the given number of
+// lookups already made on it, and reports whether the chain was followed to its end: a name
+// that resolves to itself, or the name to stop at. Otherwise (a failed lookup, a loop, too
+// many names) it returns the last name it reached, which says nothing of where the chain ends.
+func (s *DNSVerificationService) followCNAME(ctx context.Context, name string, lookups int, stopAt string) (string, bool) {
+	for ; !trackingtoken.SameHostname(name, stopAt); lookups++ {
+		if lookups >= maxCNAMELookups {
+			return name, false
+		}
+		next, err := s.lookupCNAME(ctx, name)
+		if err != nil {
+			return name, false
+		}
+		if trackingtoken.SameHostname(next, name) {
+			return name, true
+		}
+		name = next
+	}
+	return name, true
+}
+
+// leadsToExpectedHost reports whether the last name of a domain's chain is the expected
+// host, one of its subdomains, or the last name of the expected host's own chain. Equal IP
+// addresses are not enough: unrelated sites share the address of a proxy.
+func (s *DNSVerificationService) leadsToExpectedHost(ctx context.Context, last, expectedHost string) bool {
+	if trackingtoken.SameHostname(last, expectedHost) ||
+		strings.HasSuffix(strings.ToLower(strings.TrimSuffix(last, ".")), "."+strings.ToLower(expectedHost)) {
+		return true
+	}
+	expectedLast, complete := s.followCNAME(ctx, expectedHost, 0, "")
+	return complete && trackingtoken.SameHostname(last, expectedLast)
+}
+
+// lookupIP returns the IPv4 and IPv6 addresses of a host, and none once the context has ended.
+func (s *DNSVerificationService) lookupIP(ctx context.Context, host string) ([]net.IP, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ips, err := s.resolver.LookupIP(ctx, "ip", host)
+	if err != nil {
+		return nil, err
+	}
+	return ips, ctx.Err()
+}
+
+// verifyARecord verifies domain ownership via A record by comparing IP addresses
+func (s *DNSVerificationService) verifyARecord(ctx context.Context, hostname, expectedHost string) error {
 	// Resolve expected target (API endpoint) to IP addresses
-	expectedIPs, err := net.LookupIP(expectedTargetHostname)
+	expectedIPs, err := s.lookupIP(ctx, expectedHost)
 	if err != nil {
 		return domain.ValidationError{
 			Message: fmt.Sprintf("Failed to resolve expected target %s: %v. Please ensure DNS is configured with a CNAME record pointing to %s or an A record pointing to the same IP address(es)",
-				expectedTarget, err, expectedTarget),
+				expectedHost, err, expectedHost),
 		}
 	}
 
 	if len(expectedIPs) == 0 {
 		return domain.ValidationError{
 			Message: fmt.Sprintf("No IP addresses found for expected target %s. Please ensure DNS is configured with a CNAME record pointing to %s or an A record pointing to the same IP address(es)",
-				expectedTarget, expectedTarget),
+				expectedHost, expectedHost),
 		}
 	}
 
 	// Look up A records for the custom domain
-	hostnameIPs, err := net.LookupIP(hostname)
+	hostnameIPs, err := s.lookupIP(ctx, hostname)
 	if err != nil {
 		return domain.ValidationError{
-			Message: fmt.Sprintf("A record lookup failed for %s: %v. Please ensure DNS is configured with a CNAME record pointing to %s or an A record pointing to the same IP address(es) as %s",
-				hostname, err, expectedTarget, expectedTarget),
+			Message: fmt.Sprintf("A record lookup failed for %s: %v. Please ensure DNS is configured with a CNAME record pointing to %s or an A record pointing to the same IP address(es) as %s. %s",
+				hostname, err, expectedHost, expectedHost, dnsPropagationHint),
 		}
 	}
 
 	if len(hostnameIPs) == 0 {
 		return domain.ValidationError{
-			Message: fmt.Sprintf("No A records found for %s. Please ensure DNS is configured with a CNAME record pointing to %s or an A record pointing to the same IP address(es) as %s",
-				hostname, expectedTarget, expectedTarget),
+			Message: fmt.Sprintf("No A records found for %s. Please ensure DNS is configured with a CNAME record pointing to %s or an A record pointing to the same IP address(es) as %s. %s",
+				hostname, expectedHost, expectedHost, dnsPropagationHint),
 		}
 	}
 
@@ -168,8 +238,8 @@ func (s *DNSVerificationService) verifyARecord(ctx context.Context, hostname, ex
 
 	// No matching IP found
 	return domain.ValidationError{
-		Message: fmt.Sprintf("A record verification failed: %s points to IP address(es) %v, but expected it to point to the same IP address(es) as %s (%v). Alternatively, you can use a CNAME record pointing to %s",
-			hostname, hostnameIPs, expectedTarget, expectedIPs, expectedTarget),
+		Message: fmt.Sprintf("A record verification failed: %s points to IP address(es) %v, but expected it to point to the same IP address(es) as %s (%v). Alternatively, you can use a CNAME record pointing to %s. %s",
+			hostname, hostnameIPs, expectedHost, expectedIPs, expectedHost, dnsPropagationHint),
 	}
 }
 
@@ -187,7 +257,7 @@ func (s *DNSVerificationService) VerifyTXTRecord(ctx context.Context, domainURL,
 	}
 
 	// Look up TXT records
-	txtRecords, err := net.LookupTXT(hostname)
+	txtRecords, err := s.resolver.LookupTXT(ctx, hostname)
 	if err != nil {
 		return domain.ValidationError{Message: fmt.Sprintf("TXT lookup failed: %v", err)}
 	}
