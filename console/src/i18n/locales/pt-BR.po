@@ -22527,8 +22527,8 @@ msgid "Phone Number"
 msgstr "Número de Telefone"
 
 #: src/layouts/MainLayout.tsx:71
-msgid "Photo by Sean Oulashin"
-msgstr "Foto por Sean Oulashin"
+msgid "Photo by James Donaldson"
+msgstr "Foto por James Donaldson"
 
 #: src/components/automations/config/TriggerConfigForm.tsx:110
 #~ msgid "Photo URL"

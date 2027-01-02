@@ -63,12 +63,12 @@ export function MainLayout({ children }: MainLayoutProps) {
       {customBackground ? null : (
         <div className="absolute bottom-4 left-4 bg-black/60 backdrop-blur-md px-2 py-1 rounded-sm text-[9px]">
           <a
-            href="https://unsplash.com/@oulashin"
+            href="https://unsplash.com/@jim_dons"
             target="_blank"
             rel="noopener noreferrer"
             className="!text-gray-400 no-underline"
           >
-            {t`Photo by Sean Oulashin`}
+            {t`Photo by James Donaldson`}
           </a>
         </div>
       )}
