@@ -163,13 +163,12 @@ test.describe('Sending', () => {
 
     await page.goto(`${WORKSPACE}/settings/email-sending`)
     await waitForLoading(page)
-    await page.getByRole('button', { name: 'Add a fallback' }).first().click()
-    const panel = drawer(page)
-    await panel.getByLabel('Cap per 24 hours').fill('200')
-    await panel.getByRole('button', { name: 'Add a backup' }).click()
+    const box = page.locator('[data-email-role="marketing"]')
+    await box.getByLabel('Cap per 24 hours').fill('200')
+    await box.getByRole('button', { name: 'Add a backup' }).click()
     await page.getByRole('menuitem', { name: 'SendGrid' }).click()
-    await panel.getByRole('button', { name: 'Save' }).click()
-    await expect(page.getByText('Fallback saved')).toBeVisible()
+    await box.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Changes saved')).toBeVisible()
 
     expect(settings).toEqual([
       expect.objectContaining({
