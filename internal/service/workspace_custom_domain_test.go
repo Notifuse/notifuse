@@ -165,3 +165,89 @@ func TestWorkspaceService_EnsureCustomDomainIsFree(t *testing.T) {
 		assert.NoError(t, svc.ensureCustomDomainIsFree(ctx, "ws1", ""))
 	})
 }
+
+// Requirements: DOMAIN-016.
+func TestWorkspaceService_UpdateWorkspace_InstanceHostIsForAdministrators(t *testing.T) {
+	ctx := context.Background()
+	settingsWith := func(endpoint string) domain.WorkspaceSettings {
+		return domain.WorkspaceSettings{Timezone: "UTC", DefaultLanguage: "en", Languages: []string{"en"}, CustomEndpointURL: &endpoint}
+	}
+	newService := func(t *testing.T, email, previous string) (*WorkspaceService, covWorkspaceDeps) {
+		svc, deps := covWorkspaceService(gomock.NewController(t), nil, nil, nil)
+		svc.config.APIEndpoint = "https://news.example.com"
+		deps.auth.EXPECT().AuthenticateUserForWorkspace(ctx, "ws1").
+			Return(ctx, &domain.User{ID: "user-1", Email: email}, &domain.UserWorkspace{UserID: "user-1", WorkspaceID: "ws1", Role: "owner"}, nil)
+		existing := existingWorkspaceForUpdate()
+		if previous != "" {
+			existing.Settings.CustomEndpointURL = &previous
+		}
+		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(existing, nil)
+		return svc, deps
+	}
+
+	t.Run("refuses it to an owner, however it is written", func(t *testing.T) {
+		for _, endpoint := range []string{
+			"https://news.example.com", "http://news.example.com", "https://NEWS.Example.com./", "https://news.example.com:8443/links",
+		} {
+			svc, deps := newService(t, "owner@example.com", "https://mail.brand-a.example")
+			deps.repo.EXPECT().Update(gomock.Any(), gomock.Any()).Times(0)
+
+			_, err := svc.UpdateWorkspace(ctx, "ws1", "Old Name", settingsWith(endpoint))
+			var validation domain.ValidationError
+			require.ErrorAs(t, err, &validation, endpoint)
+			assert.Equal(t, "news.example.com is the address of this instance: only an instance administrator can set it as a custom domain", validation.Message)
+		}
+	})
+
+	t.Run("accepts it from an instance administrator", func(t *testing.T) {
+		svc, deps := newService(t, "root@example.com", "")
+		deps.auth.EXPECT().RequireCompliantRootSession(gomock.Any()).Return(nil)
+		deps.repo.EXPECT().ListCustomEndpoints(gomock.Any()).Return(nil, nil)
+		deps.repo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
+
+		_, err := svc.UpdateWorkspace(ctx, "ws1", "Old Name", settingsWith("https://news.example.com"))
+		require.NoError(t, err)
+	})
+
+	t.Run("refuses it to an API key, whatever its address", func(t *testing.T) {
+		svc, deps := covWorkspaceService(gomock.NewController(t), nil, nil, nil)
+		svc.config.APIEndpoint = "https://news.example.com"
+		deps.auth.EXPECT().AuthenticateUserForWorkspace(ctx, "ws1").
+			Return(ctx, &domain.User{ID: "key-1", Email: "root@example.com", Type: domain.UserTypeAPIKey}, &domain.UserWorkspace{UserID: "key-1", WorkspaceID: "ws1", Role: "owner"}, nil)
+		deps.repo.EXPECT().GetByID(gomock.Any(), "ws1").Return(existingWorkspaceForUpdate(), nil)
+		deps.repo.EXPECT().Update(gomock.Any(), gomock.Any()).Times(0)
+
+		_, err := svc.UpdateWorkspace(ctx, "ws1", "Old Name", settingsWith("https://news.example.com"))
+		var validation domain.ValidationError
+		require.ErrorAs(t, err, &validation)
+	})
+
+	t.Run("an administrator's session must have passed the second factor", func(t *testing.T) {
+		svc, deps := newService(t, "root@example.com", "")
+		refused := errors.New("two-factor authentication required")
+		deps.auth.EXPECT().RequireCompliantRootSession(gomock.Any()).Return(refused)
+		deps.repo.EXPECT().Update(gomock.Any(), gomock.Any()).Times(0)
+
+		_, err := svc.UpdateWorkspace(ctx, "ws1", "Old Name", settingsWith("https://news.example.com"))
+		assert.ErrorIs(t, err, refused)
+	})
+
+	t.Run("a workspace that already has it keeps it and may edit its URL", func(t *testing.T) {
+		for _, endpoint := range []string{"https://news.example.com", "https://news.example.com/links"} {
+			svc, deps := newService(t, "owner@example.com", "https://news.example.com")
+			deps.repo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
+
+			_, err := svc.UpdateWorkspace(ctx, "ws1", "Old Name", settingsWith(endpoint))
+			require.NoError(t, err)
+		}
+	})
+
+	t.Run("a subdomain of it stays open to owners", func(t *testing.T) {
+		svc, deps := newService(t, "owner@example.com", "")
+		deps.repo.EXPECT().ListCustomEndpoints(gomock.Any()).Return(nil, nil)
+		deps.repo.EXPECT().Update(gomock.Any(), gomock.Any()).Return(nil)
+
+		_, err := svc.UpdateWorkspace(ctx, "ws1", "Old Name", settingsWith("https://brand-a.news.example.com"))
+		require.NoError(t, err)
+	})
+}

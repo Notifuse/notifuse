@@ -7,6 +7,11 @@ All notable changes to this project will be documented in this file.
 ### Improvements
 
 - Turning on a per-recipient data feed, changing its URL, or testing it with one of your contacts now needs read access to contacts, since the feed receives the contact's record. Broadcasts that already have such a feed keep sending, and the test still works with a sample contact.
+- Only an instance administrator (`ROOT_EMAIL`) can now set the host of `API_ENDPOINT` as the custom domain of a workspace. A workspace that already uses it keeps it.
+
+### Fixes
+
+- A custom domain with a correct CNAME is no longer refused when the API hostname is itself a CNAME, or when the domain goes through another alias. The error message now says that DNS changes can take a while to show up.
 
 ## [46.1] - 2027-01-01
 
