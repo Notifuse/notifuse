@@ -608,7 +608,7 @@ describe('WorkspaceLayout logo', () => {
 
   const logo = () => screen.getByRole('img', { name: 'Notifuse' }).closest('a')!
 
-  it('leads a member who cannot read the messages where the dashboard would send them', async () => {
+  it('leads a member with few rights to the home page of the console', async () => {
     vi.mocked(isRootUser).mockReturnValue(false)
     vi.mocked(workspaceService.getMembers).mockResolvedValue({
       members: [
@@ -624,15 +624,15 @@ describe('WorkspaceLayout logo', () => {
     } as never)
     renderLayout()
     await screen.findByText('Contacts')
-    expect(logo()).toHaveAttribute('aria-label', 'Contacts')
-    expect(logo()).toHaveAttribute('href', '/console/workspace/$workspaceId/contacts')
+    expect(logo()).toHaveAttribute('aria-label', 'Select workspace')
+    expect(logo()).toHaveAttribute('href', '/console')
   })
 
-  it('leads a member who reads the messages to the dashboard', async () => {
+  it('leads a root user to the home page of the console', async () => {
     renderLayout()
     await screen.findByText('Settings')
-    expect(logo()).toHaveAttribute('aria-label', 'Dashboard')
-    expect(logo()).toHaveAttribute('href', '/console/workspace/$workspaceId')
+    expect(logo()).toHaveAttribute('aria-label', 'Select workspace')
+    expect(logo()).toHaveAttribute('href', '/console')
   })
 })
 
