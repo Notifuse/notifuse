@@ -28,6 +28,7 @@ Back up first and plan a short downtime. Your scripts may need changes too: read
 - `broadcasts.get` and `broadcasts.list` give the header values of data feeds only to members and API keys that can edit broadcasts. The others get the header names. Canceling an invitation is now for workspace owners, like sending one.
 - To turn on a per-recipient data feed, change its URL or test it with one of your contacts, you need read access to contacts, since the feed receives the contact's record. Broadcasts that already have a feed keep sending, and testing with a sample contact still works.
 - Only an instance administrator (`ROOT_EMAIL`) can now set the host of `API_ENDPOINT` as the custom domain of a workspace. A workspace that already uses it keeps it.
+- From 8 workspaces up, the home page and the workspace menu have a search by name or ID and show the last ones you opened. Workspaces are now sorted by name.
 
 ### Fixes
 

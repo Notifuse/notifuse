@@ -343,6 +343,12 @@ msgstr "{0, plural, one {# entfernt} other {# entfernt}}"
 msgid "{0, plural, one {# resource} other {# resources}}"
 msgstr "{0, plural, one {# Ressource} other {# Ressourcen}}"
 
+#. placeholder {0}: listed.length
+#: src/components/workspace/WorkspacePicker.tsx:191
+#: src/mobile/WorkspaceSheetContent.tsx:94
+msgid "{0, plural, one {# result} other {# results}}"
+msgstr "{0, plural, one {# Ergebnis} other {# Ergebnisse}}"
+
 #. placeholder {0}: stats.retrying
 #: src/components/automations/stats/NodeStatsFooter.tsx:106
 msgid "{0, plural, one {# retrying} other {# retrying}}"
@@ -2841,7 +2847,7 @@ msgstr "Konto"
 msgid "Account and security"
 msgstr "Konto und Sicherheit"
 
-#: src/mobile/MobileShell.tsx:191
+#: src/mobile/MobileShell.tsx:192
 msgid "Account menu"
 msgstr "Kontomenü"
 
@@ -3783,6 +3789,11 @@ msgstr "Alle transaktionalen E-Mails (Benachrichtigungen, Passwortzurücksetzung
 msgid "All variants must be connected. Missing: {missing}"
 msgstr "Alle Varianten müssen verbunden sein. Es fehlt: {missing}"
 
+#: src/components/workspace/WorkspacePicker.tsx:222
+#: src/mobile/WorkspaceSheetContent.tsx:110
+msgid "All workspaces"
+msgstr "Alle Arbeitsbereiche"
+
 #: src/components/settings/MCPSettings.tsx:310
 #: src/components/settings/MCPSettings.tsx:316
 msgid "Allow MCP connections"
@@ -3996,7 +4007,7 @@ msgstr "Ein Inhaber hat MCP für diesen Arbeitsbereich ausgeschaltet. Verbundene
 msgid "an unknown page"
 msgstr "eine unbekannte Seite"
 
-#: src/mobile/MobileShell.tsx:156
+#: src/mobile/MobileShell.tsx:157
 msgid "Analytics"
 msgstr "Analyse"
 
@@ -4943,7 +4954,7 @@ msgstr "Automatisierung erfolgreich aktualisiert"
 #: src/components/templates/DeleteTemplateModal.tsx:43
 #: src/layouts/app-shell/menuItems.ts:227
 #: src/mobile/automations/MobileAutomationDetail.tsx:53
-#: src/mobile/MobileShell.tsx:151
+#: src/mobile/MobileShell.tsx:152
 #: src/mobile/pages/MobileAutomationsPage.tsx:56
 #: src/mobile/pages/MobileAutomationsPage.tsx:60
 #: src/mobile/pages/MobileAutomationsPage.tsx:156
@@ -5972,7 +5983,7 @@ msgstr "Kampagne: {0}"
 #: src/components/templates/DeleteTemplateModal.tsx:41
 #: src/layouts/app-shell/menuItems.ts:226
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:69
-#: src/mobile/MobileShell.tsx:147
+#: src/mobile/MobileShell.tsx:148
 #: src/mobile/pages/MobileBroadcastsPage.tsx:149
 #: src/pages/BroadcastsPage.tsx:253
 #: src/pages/BroadcastsPage.tsx:353
@@ -6778,6 +6789,11 @@ msgstr "Prüfen Sie die MJML-Hierarchie und ob jedes Tag geschlossen ist."
 msgid "Check the server logs, then reload this page. Your configuration is already saved."
 msgstr "Prüfen Sie die Serverprotokolle und laden Sie diese Seite dann neu. Ihre Konfiguration ist bereits gespeichert."
 
+#: src/components/workspace/WorkspacePicker.tsx:202
+#: src/mobile/WorkspaceSheetContent.tsx:98
+msgid "Check the spelling, or search by ID."
+msgstr "Prüfen Sie die Schreibweise oder suchen Sie nach der ID."
+
 #: src/pages/OAuthAuthorizePage.tsx:209
 msgid "Check your connection, then try again."
 msgstr "Prüfen Sie Ihre Verbindung und versuchen Sie es dann erneut."
@@ -7010,6 +7026,7 @@ msgid "Clear filters"
 msgstr "Filter zurücksetzen"
 
 #: src/components/templates/TemplateSelectorModal.tsx:274
+#: src/components/workspace/WorkspacePicker.tsx:204
 #: src/pages/TransactionalNotificationsPage.tsx:400
 msgid "Clear search"
 msgstr "Suche löschen"
@@ -7310,8 +7327,8 @@ msgstr "Vorlage klonen"
 #: src/components/templates/ImportErrorsModal.tsx:36
 #: src/components/transactional/ApiCommandDrawer.tsx:212
 #: src/components/updates/UpdateDrawer.tsx:31
-#: src/mobile/MobileSheet.tsx:71
-#: src/mobile/MobileShell.tsx:337
+#: src/mobile/MobileSheet.tsx:73
+#: src/mobile/MobileShell.tsx:325
 msgid "Close"
 msgstr "Schließen"
 
@@ -8183,7 +8200,7 @@ msgstr "Kontakt erfolgreich aktualisiert"
 #: src/components/settings/WebAnalyticsSettings.tsx:333
 #: src/layouts/app-shell/menuItems.ts:224
 #: src/mobile/contacts/MobileContactSheet.tsx:57
-#: src/mobile/MobileShell.tsx:148
+#: src/mobile/MobileShell.tsx:149
 #: src/mobile/pages/MobileContactsPage.tsx:61
 #: src/mobile/pages/MobileContactsPage.tsx:115
 #: src/mobile/pages/MobileContactsPage.tsx:125
@@ -9415,7 +9432,8 @@ msgstr "Aktueller Pfad"
 msgid "Current Segment Tree JSON"
 msgstr "Aktuelles Segmentbaum-JSON"
 
-#: src/mobile/MobileShell.tsx:310
+#: src/components/workspace/WorkspacePicker.tsx:123
+#: src/mobile/WorkspaceSheetContent.tsx:59
 msgid "Current workspace"
 msgstr "Aktueller Arbeitsbereich"
 
@@ -9826,7 +9844,7 @@ msgstr "Gefahrenzone"
 #~ msgstr "Gefahrenzone"
 
 #: src/layouts/app-shell/menuItems.ts:217
-#: src/mobile/MobileShell.tsx:146
+#: src/mobile/MobileShell.tsx:147
 #: src/mobile/pages/MobileDashboardPage.tsx:102
 #: src/pages/AnalyticsPage.tsx:138
 #: src/pages/WebAnalyticsLivePage.tsx:127
@@ -12741,7 +12759,7 @@ msgstr "Ist in die Automation {name} eingetreten"
 #~ msgid "Entity ID:"
 #~ msgstr "Entitäts-ID:"
 
-#: src/mobile/MobileShell.tsx:284
+#: src/mobile/MobileShell.tsx:285
 msgid "Entries follow your rights: a page you cannot open is not listed."
 msgstr "Die Einträge folgen Ihren Rechten: Eine Seite, die Sie nicht öffnen können, wird nicht aufgeführt."
 
@@ -13985,7 +14003,7 @@ msgstr "Aktualisieren der Web-Analyse-Einstellungen fehlgeschlagen"
 msgid "Failed to update workspace settings"
 msgstr "Aktualisieren der Arbeitsbereich-Einstellungen fehlgeschlagen"
 
-#: src/layouts/WorkspaceLayout.tsx:143
+#: src/layouts/WorkspaceLayout.tsx:150
 msgid "Failed to update workspace settings: {errorMessage}"
 msgstr "Aktualisieren der Arbeitsbereich-Einstellungen fehlgeschlagen: {errorMessage}"
 
@@ -14733,7 +14751,7 @@ msgstr "Vollzugriff ist immer verfügbar."
 msgid "Full changelog"
 msgstr "Vollständiges Änderungsprotokoll"
 
-#: src/mobile/MobileShell.tsx:367
+#: src/mobile/MobileShell.tsx:355
 msgid "Full console"
 msgstr "Vollständige Konsole"
 
@@ -15736,8 +15754,8 @@ msgid "ID must contain only lowercase letters, numbers, underscores, and hyphens
 msgstr "ID darf nur Kleinbuchstaben, Zahlen, Unterstriche und Bindestriche enthalten"
 
 #: src/pages/DashboardPage.tsx:129
-msgid "ID:"
-msgstr "ID:"
+#~ msgid "ID:"
+#~ msgstr "ID:"
 
 #. placeholder {0}: entry.entity_id
 #. placeholder {0}: messageData.template_id
@@ -17112,8 +17130,8 @@ msgstr "Landingpage-URL"
 #: src/components/web_analytics/lib/dimensions.ts:105
 #: src/components/web_analytics/lib/filterCatalog.ts:91
 #: src/layouts/app-shell/AccountMenu.tsx:96
-#: src/mobile/MobileShell.tsx:347
-#: src/mobile/MobileShell.tsx:350
+#: src/mobile/MobileShell.tsx:335
+#: src/mobile/MobileShell.tsx:338
 msgid "Language"
 msgstr "Sprache"
 
@@ -18200,7 +18218,7 @@ msgid "Logout"
 msgstr "Abmelden"
 
 #: src/layouts/app-shell/menuItems.ts:233
-#: src/mobile/MobileShell.tsx:153
+#: src/mobile/MobileShell.tsx:154
 #: src/mobile/pages/MobileLogsPage.tsx:91
 #: src/mobile/pages/MobileLogsPage.tsx:95
 #: src/mobile/pages/MobileLogsPage.tsx:243
@@ -18321,8 +18339,8 @@ msgstr "Hauptunternehmen: {list}"
 msgid "Main logo URL"
 msgstr "URL des Hauptlogos"
 
-#: src/layouts/app-shell/AppSidebar.tsx:297
-#: src/mobile/MobileShell.tsx:216
+#: src/layouts/app-shell/AppSidebar.tsx:298
+#: src/mobile/MobileShell.tsx:217
 msgid "Main navigation"
 msgstr "Hauptnavigation"
 
@@ -19030,7 +19048,7 @@ msgstr "Monatlich"
 msgid "months"
 msgstr "Monate"
 
-#: src/mobile/MobileShell.tsx:150
+#: src/mobile/MobileShell.tsx:151
 msgid "More"
 msgstr "Mehr"
 
@@ -19464,14 +19482,15 @@ msgstr "Neue Besuche werden von diesem Filter nicht mehr umgeschrieben. Frühere
 #~ msgid "New Window"
 #~ msgstr "Neues Fenster"
 
-#: src/layouts/app-shell/WorkspaceSwitcher.tsx:106
+#: src/layouts/app-shell/WorkspaceSearchPanel.tsx:48
+#: src/layouts/app-shell/WorkspaceSwitcher.tsx:80
 #: src/pages/CreateWorkspacePage.tsx:124
-#: src/pages/DashboardPage.tsx:60
-#: src/pages/DashboardPage.tsx:64
+#: src/pages/DashboardPage.tsx:68
+#: src/pages/DashboardPage.tsx:72
 msgid "New workspace"
 msgstr "Neuer Arbeitsbereich"
 
-#: src/mobile/MobileShell.tsx:314
+#: src/mobile/MobileShell.tsx:302
 msgid "New workspaces are created from a computer."
 msgstr "Neue Arbeitsbereiche werden an einem Computer erstellt."
 
@@ -20523,7 +20542,12 @@ msgstr "Noch keine Webhook-Ereignisse empfangen"
 msgid "No webhooks yet"
 msgstr "Noch keine Webhooks"
 
-#: src/pages/DashboardPage.tsx:76
+#: src/components/workspace/WorkspacePicker.tsx:201
+#: src/mobile/WorkspaceSheetContent.tsx:97
+msgid "No workspace matches “{name}”"
+msgstr "Kein Arbeitsbereich passt zu „{name}“"
+
+#: src/pages/DashboardPage.tsx:84
 msgid "No workspaces"
 msgstr "Keine Arbeitsbereiche"
 
@@ -23913,6 +23937,11 @@ msgstr "Hat das Segment <0>{target}</0> neu berechnet"
 msgid "Received"
 msgstr "Empfangen"
 
+#: src/components/workspace/WorkspacePicker.tsx:212
+#: src/mobile/WorkspaceSheetContent.tsx:104
+msgid "Recent"
+msgstr "Zuletzt geöffnet"
+
 #: src/components/analytics/DashboardKpis.tsx:323
 msgid "Recent emails may still be clicked"
 msgstr "Neuere E-Mails können noch angeklickt werden"
@@ -25879,6 +25908,11 @@ msgstr "Nach Name suchen"
 msgid "Search by name or domain"
 msgstr "Nach Name oder Domain suchen"
 
+#: src/components/workspace/WorkspacePicker.tsx:58
+#: src/mobile/WorkspaceSheetContent.tsx:80
+msgid "Search by name or ID"
+msgstr "Nach Name oder ID suchen"
+
 #: src/components/templates/TemplateSelectorModal.tsx:424
 #: src/components/templates/TemplateSelectorModal.tsx:427
 msgid "Search by name or subject"
@@ -25939,6 +25973,10 @@ msgstr "Nachrichten durchsuchen"
 #: src/components/logs/InboundWebhooksTab.tsx:172
 msgid "Search the webhook events"
 msgstr "Webhook-Ereignisse durchsuchen"
+
+#: src/components/workspace/WorkspacePicker.tsx:53
+msgid "Search workspaces"
+msgstr "Arbeitsbereiche suchen"
 
 #: src/components/templates/TemplateStartModal.tsx:362
 #: src/components/templates/TemplateStartModal.tsx:365
@@ -26537,8 +26575,9 @@ msgstr "Segment auswählen, für das dieser Auslöser gilt"
 #~ msgid "Select Winner"
 #~ msgstr "Gewinner auswählen"
 
-#: src/layouts/app-shell/AppSidebar.tsx:253
-#: src/pages/DashboardPage.tsx:39
+#: src/layouts/app-shell/AppSidebar.tsx:254
+#: src/layouts/app-shell/WorkspaceSwitcher.tsx:121
+#: src/pages/DashboardPage.tsx:42
 msgid "Select workspace"
 msgstr "Arbeitsbereich auswählen"
 
@@ -27720,7 +27759,7 @@ msgstr "Mit SSO anmelden"
 msgid "Sign me out of my other sessions"
 msgstr "Mich von meinen anderen Sitzungen abmelden"
 
-#: src/mobile/MobileShell.tsx:380
+#: src/mobile/MobileShell.tsx:368
 msgid "Sign out"
 msgstr "Abmelden"
 
@@ -28920,7 +28959,7 @@ msgstr "Wechseln Sie in den Vorschaumodus, um zu sehen, wie Ihre E-Mail für Emp
 msgid "Switch to Preview mode to see the breakpoint effects. The edit mode shows the raw structure, but only preview mode compiles the MJML template and renders the responsive behavior properly."
 msgstr "Wechseln Sie in den Vorschaumodus, um die Breakpoint-Effekte zu sehen. Der Bearbeitungsmodus zeigt die Rohstruktur, aber nur der Vorschaumodus kompiliert die MJML-Vorlage und rendert das responsive Verhalten korrekt."
 
-#: src/mobile/MobileShell.tsx:180
+#: src/mobile/MobileShell.tsx:181
 msgid "Switch workspace"
 msgstr "Arbeitsbereich wechseln"
 
@@ -29946,7 +29985,7 @@ msgstr "Das Dashboard zählt vollständige Tage; die E-Mails von heute erscheine
 msgid "The data feed failed"
 msgstr "Der Datenfeed ist fehlgeschlagen"
 
-#: src/mobile/MobileShell.tsx:369
+#: src/mobile/MobileShell.tsx:357
 msgid "The desktop console on this phone. Come back with “Mobile view” in the account menu."
 msgstr "Die Desktop-Konsole auf diesem Telefon. Zurück mit „Mobile Ansicht“ im Kontomenü."
 
@@ -32016,7 +32055,7 @@ msgstr "Traffic-Typ"
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:380
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:380
 #: src/layouts/app-shell/menuItems.ts:228
-#: src/mobile/MobileShell.tsx:152
+#: src/mobile/MobileShell.tsx:153
 #: src/mobile/pages/MobileTransactionalPage.tsx:75
 #: src/mobile/pages/MobileTransactionalPage.tsx:79
 #: src/mobile/pages/MobileTransactionalPage.tsx:183
@@ -32465,7 +32504,7 @@ msgstr "Unbekanntes Gerät"
 #: src/components/contacts/bulk-update/useBulkUpdateRun.ts:92
 #: src/components/contacts/csv-import/useCsvImportRun.ts:200
 #: src/components/contacts/csv-import/useCsvImportRun.ts:206
-#: src/layouts/WorkspaceLayout.tsx:142
+#: src/layouts/WorkspaceLayout.tsx:149
 msgid "Unknown error"
 msgstr "Unbekannter Fehler"
 
@@ -33811,7 +33850,7 @@ msgstr "Web-Analyse"
 #: src/components/settings/WebAnalyticsSettings.tsx:212
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:345
 #: src/layouts/app-shell/menuItems.ts:218
-#: src/mobile/MobileShell.tsx:149
+#: src/mobile/MobileShell.tsx:150
 #: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:52
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:41
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:45
@@ -34531,8 +34570,8 @@ msgstr "Funktioniert mit Anthropic, OpenAI oder einem OpenAI-kompatiblen Endpunk
 #: src/components/settings/GeneralSettings.tsx:264
 #: src/components/settings/permissionLabels.ts:12
 #: src/components/settings/SettingsSidebar.tsx:14
-#: src/layouts/app-shell/WorkspaceSwitcher.tsx:84
-#: src/mobile/MobileShell.tsx:185
+#: src/layouts/app-shell/WorkspaceSwitcher.tsx:46
+#: src/mobile/MobileShell.tsx:186
 #: src/pages/OAuthAuthorizePage.tsx:325
 #: src/pages/OAuthAuthorizePage.tsx:691
 #: src/services/api/errors.ts:104
@@ -34607,7 +34646,7 @@ msgstr "Arbeitsbereichsname muss mindestens 3 Zeichen lang sein"
 msgid "Workspace name must be at most {WORKSPACE_NAME_MAX_LENGTH} characters long"
 msgstr "Arbeitsbereichsname darf höchstens {WORKSPACE_NAME_MAX_LENGTH} Zeichen lang sein"
 
-#: src/layouts/WorkspaceLayout.tsx:121
+#: src/layouts/WorkspaceLayout.tsx:128
 #: src/mobile/pages/MobileDashboardPage.tsx:81
 #: src/pages/AnalyticsPage.tsx:110
 #: src/pages/FileManagerPage.tsx:52
@@ -34615,7 +34654,7 @@ msgid "Workspace not found"
 msgstr "Arbeitsbereich nicht gefunden"
 
 #: src/components/settings/GeneralSettings.tsx:116
-#: src/layouts/WorkspaceLayout.tsx:139
+#: src/layouts/WorkspaceLayout.tsx:146
 msgid "Workspace settings updated successfully"
 msgstr "Arbeitsbereich-Einstellungen erfolgreich aktualisiert"
 
@@ -34636,7 +34675,8 @@ msgid "Workspace:"
 msgstr "Arbeitsbereich:"
 
 #: src/components/settings/LicenseSettings.tsx:189
-#: src/mobile/MobileShell.tsx:291
+#: src/components/workspace/WorkspacePicker.tsx:209
+#: src/mobile/WorkspaceSheetContent.tsx:64
 #: src/services/api/licenseErrors.ts:57
 msgid "Workspaces"
 msgstr "Arbeitsbereiche"
@@ -35068,7 +35108,7 @@ msgstr "Sie wurden eingeladen beizutreten"
 msgid "Your {brand} administrator requires two-factor authentication."
 msgstr "Ihr {brand}-Administrator verlangt die Zwei-Faktor-Authentifizierung."
 
-#: src/mobile/MobileShell.tsx:329
+#: src/mobile/MobileShell.tsx:317
 msgid "Your account"
 msgstr "Ihr Konto"
 

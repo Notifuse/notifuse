@@ -1,56 +1,15 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Dropdown, Tooltip, type MenuProps } from 'antd'
 import { ChevronsUpDown, Plus } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import type { Workspace } from '../../services/api/types'
 import { layout } from '../../theme/tokens'
+import { LazyLoadBoundary } from '../../components/common/LazyLoadBoundary'
+import { sortWorkspaces, WORKSPACE_SEARCH_FROM } from '../../components/workspace/workspaceSearch'
 import { useFocusBack } from './useFocusBack'
+import { WorkspaceBadge } from './WorkspaceBadge'
 
 const NEW_WORKSPACE_KEY = '__new_workspace__'
-
-/**
- * The workspace's logo, or its initial on the brand gradient. `large` is the 40px of the settings,
- * `medium` the 32px of the mobile view.
- */
-export function WorkspaceBadge({
-  workspace,
-  small,
-  medium,
-  large
-}: {
-  workspace?: Pick<Workspace, 'name'> & { settings?: Pick<Workspace['settings'], 'logo_url'> }
-  small?: boolean
-  medium?: boolean
-  large?: boolean
-}) {
-  const size = small
-    ? 'size-4.5 rounded-sm text-overline'
-    : large
-      ? 'size-10 rounded-md text-base'
-      : medium
-        ? 'size-8 rounded-md text-xs'
-        : 'size-5 rounded-sm text-2xs'
-  const logo = workspace?.settings?.logo_url
-  if (logo) {
-    return (
-      <img
-        src={logo}
-        alt=""
-        data-workspace-logo
-        className={`${size} shrink-0 border border-line bg-surface object-contain`}
-      />
-    )
-  }
-  return (
-    <span
-      aria-hidden="true"
-      data-workspace-badge
-      className={`${size} grid shrink-0 place-items-center bg-linear-135 from-primary-500 to-brand-pink font-semibold text-white`}
-    >
-      {Array.from(workspace?.name ?? '?')[0]?.toUpperCase()}
-    </span>
-  )
-}
 
 export interface WorkspaceSwitcherProps {
   workspaces: Workspace[]
@@ -65,6 +24,9 @@ export interface WorkspaceSwitcherProps {
   getPopupContainer: () => HTMLElement
 }
 
+// Only a long list needs it, and every page would carry it in the first load.
+const WorkspaceSearchPanel = lazy(() => import('./WorkspaceSearchPanel'))
+
 /** The current workspace, and the menu that switches to another one. */
 export function WorkspaceSwitcher({
   workspaces,
@@ -76,15 +38,27 @@ export function WorkspaceSwitcher({
   onMenuOpenChange,
   getPopupContainer
 }: WorkspaceSwitcherProps) {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   const [menuOpen, setMenuOpen] = useState(false)
   const { ref, focusBack } = useFocusBack<HTMLButtonElement>()
   const current = workspaces.find((workspace) => workspace.id === workspaceId)
   // A workspace id the list does not hold still leaves the button a name
   const name = current?.name ?? t`Workspace`
 
+  const searchable = workspaces.length >= WORKSPACE_SEARCH_FROM
+
+  const changeOpen = (open: boolean) => {
+    setMenuOpen(open)
+    onMenuOpenChange?.(open)
+    if (!open) focusBack()
+  }
+  const closeThen = (act: () => void) => {
+    changeOpen(false)
+    act()
+  }
+
   const items: MenuProps['items'] = [
-    ...workspaces.map((workspace) => ({
+    ...sortWorkspaces(workspaces, i18n.locale).map((workspace) => ({
       key: workspace.id,
       label: (
         <span className="flex min-w-0 items-center gap-2">
@@ -113,7 +87,7 @@ export function WorkspaceSwitcher({
     <button
       ref={ref}
       type="button"
-      aria-haspopup="menu"
+      aria-haspopup={searchable ? 'dialog' : 'menu'}
       aria-expanded={menuOpen}
       aria-label={collapsed ? name : undefined}
       className={
@@ -135,11 +109,36 @@ export function WorkspaceSwitcher({
   return (
     <Dropdown
       trigger={['click']}
-      onOpenChange={(open) => {
-        setMenuOpen(open)
-        onMenuOpenChange?.(open)
-        if (!open) focusBack()
-      }}
+      open={menuOpen}
+      onOpenChange={changeOpen}
+      // The search starts empty at each opening.
+      destroyOnHidden={searchable}
+      popupRender={
+        searchable
+          ? () => (
+              <div
+                role="dialog"
+                aria-label={t`Select workspace`}
+                className="flex flex-col overflow-hidden rounded-lg bg-surface shadow-popup"
+                // Under the button, and never past the bottom of a short window.
+                style={{ width: layout.aside, maxHeight: 'min(520px, calc(100vh - 120px))' }}
+              >
+                <LazyLoadBoundary>
+                  <Suspense fallback={<div className="h-80" />}>
+                    <WorkspaceSearchPanel
+                      workspaces={workspaces}
+                      workspaceId={workspaceId}
+                      isRoot={isRoot}
+                      onSelect={(id) => closeThen(() => onSelect(id))}
+                      onCreate={() => closeThen(onCreate)}
+                      onClose={() => changeOpen(false)}
+                    />
+                  </Suspense>
+                </LazyLoadBoundary>
+              </div>
+            )
+          : undefined
+      }
       placement={collapsed ? 'rightTop' : 'bottomLeft'}
       getPopupContainer={getPopupContainer}
       // A long name is cut, rather than widening the menu

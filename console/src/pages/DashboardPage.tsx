@@ -1,4 +1,4 @@
-import { Card, Typography, Button, Empty, Tooltip } from 'antd'
+import { Button, Empty, Tooltip } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { useAuth } from '../contexts/AuthContext'
 import { useNavigate } from '@tanstack/react-router'
@@ -7,13 +7,13 @@ import { isRootUser } from '../services/api/auth'
 import { useLingui } from '@lingui/react/macro'
 import { SystemSettingsDrawer } from '../components/settings/SystemSettingsDrawer'
 import { PendingInvitations } from '../components/workspace/PendingInvitations'
-import { useState } from 'react'
+import { useWorkspacePicker } from '../components/workspace/useWorkspacePicker'
+import { WorkspaceList, WorkspaceSearch } from '../components/workspace/WorkspacePicker'
+import { useId, useState } from 'react'
 import { useUpdateCheck } from '../hooks/useUpdateCheck'
 import { UpdateCard } from '../components/updates/UpdateCard'
 import { UpdateDrawer } from '../components/updates/UpdateDrawer'
 import { UpdateFooter } from '../components/updates/UpdateFooter'
-
-const { Text } = Typography
 
 export function DashboardPage() {
   const { t } = useLingui()
@@ -22,7 +22,10 @@ export function DashboardPage() {
   const updates = useUpdateCheck()
   const [updatesOpen, setUpdatesOpen] = useState(false)
 
-  const handleWorkspaceClick = (workspaceId: string) => {
+  const listId = useId()
+  const picker = useWorkspacePicker(workspaces)
+
+  const openWorkspace = (workspaceId: string) => {
     navigate({
       to: '/console/workspace/$workspaceId',
       params: { workspaceId }
@@ -37,6 +40,11 @@ export function DashboardPage() {
     <MainLayout>
       <MainLayoutSidebar
         title={t`Select workspace`}
+        toolbar={
+          picker.searchable ? (
+            <WorkspaceSearch picker={picker} listId={listId} onSelect={openWorkspace} size="large" />
+          ) : undefined
+        }
         footer={
           <div className="flex flex-col gap-3">
             {updates.data && updates.available && !updates.dismissed && (
@@ -75,64 +83,7 @@ export function DashboardPage() {
         {workspaces.length === 0 ? (
           <Empty description={t`No workspaces`} style={{ margin: '24px 0' }} />
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {workspaces.map((workspace) => (
-              <Card
-                key={workspace.id}
-                hoverable
-                size="small"
-                onClick={() => handleWorkspaceClick(workspace.id)}
-                // Reached and opened from the keyboard, as a link would be.
-                role="link"
-                tabIndex={0}
-                aria-label={workspace.name}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    handleWorkspaceClick(workspace.id)
-                  }
-                }}
-                style={{ marginBottom: '8px' }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div
-                    style={{
-                      width: '32px',
-                      height: '32px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      background: workspace.settings.logo_url ? '#f5f5f5' : '#e6f7ff',
-                      borderRadius: '4px',
-                      overflow: 'hidden'
-                    }}
-                  >
-                    {workspace.settings.logo_url ? (
-                      <img
-                        alt={workspace.name}
-                        src={workspace.settings.logo_url}
-                        style={{
-                          maxWidth: '100%',
-                          maxHeight: '100%',
-                          objectFit: 'contain'
-                        }}
-                      />
-                    ) : (
-                      <Typography.Text strong style={{ color: '#1890ff' }}>
-                        {workspace.name.substring(0, 2).toUpperCase()}
-                      </Typography.Text>
-                    )}
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 500 }}>{workspace.name}</div>
-                    <Text type="secondary" style={{ fontSize: '11px' }} ellipsis>
-                      {t`ID:`} {workspace.id}
-                    </Text>
-                  </div>
-                </div>
-              </Card>
-            ))}
-          </div>
+          <WorkspaceList picker={picker} listId={listId} variant="page" />
         )}
       </MainLayoutSidebar>
       {updates.data && updates.available && (

@@ -216,11 +216,12 @@ export function AppSidebar({
         setPointerInside(true)
         setPressedOn(navigationKey)
       }}
-      onFocus={() => {
+      onFocus={(event) => {
         window.clearTimeout(blurTimerRef.current)
         // A hold taken while pinned does not outlive it: unpinning with the pin decides the hold
         // anew, and a navigation (Contacts unpins) clears it.
-        if (!pressingRef.current) setFocusHeld(true)
+        // Inside a menu, the open menu holds the sidebar: its search field takes the focus after the press.
+        if (!pressingRef.current && !(event.target as Element).closest('.ant-dropdown')) setFocusHeld(true)
       }}
       onBlur={() => {
         // Where the focus went is only known once it has landed: relatedTarget is null for a click

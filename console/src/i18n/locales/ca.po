@@ -343,6 +343,12 @@ msgstr "{0, plural, one {# eliminat} other {# eliminats}}"
 msgid "{0, plural, one {# resource} other {# resources}}"
 msgstr "{0, plural, one {# recurs} other {# recursos}}"
 
+#. placeholder {0}: listed.length
+#: src/components/workspace/WorkspacePicker.tsx:191
+#: src/mobile/WorkspaceSheetContent.tsx:94
+msgid "{0, plural, one {# result} other {# results}}"
+msgstr "{0, plural, one {# resultat} other {# resultats}}"
+
 #. placeholder {0}: stats.retrying
 #: src/components/automations/stats/NodeStatsFooter.tsx:106
 msgid "{0, plural, one {# retrying} other {# retrying}}"
@@ -2841,7 +2847,7 @@ msgstr "Compte"
 msgid "Account and security"
 msgstr "Compte i seguretat"
 
-#: src/mobile/MobileShell.tsx:191
+#: src/mobile/MobileShell.tsx:192
 msgid "Account menu"
 msgstr "Menú del compte"
 
@@ -3783,6 +3789,11 @@ msgstr "Tots els correus transaccionals (notificacions, restabliments de contras
 msgid "All variants must be connected. Missing: {missing}"
 msgstr "Totes les variants han d'estar connectades. Falten: {missing}"
 
+#: src/components/workspace/WorkspacePicker.tsx:222
+#: src/mobile/WorkspaceSheetContent.tsx:110
+msgid "All workspaces"
+msgstr "Tots els espais de treball"
+
 #: src/components/settings/MCPSettings.tsx:310
 #: src/components/settings/MCPSettings.tsx:316
 msgid "Allow MCP connections"
@@ -3996,7 +4007,7 @@ msgstr "Un propietari ha desactivat MCP en aquest espai de treball. Els assisten
 msgid "an unknown page"
 msgstr "una pàgina desconeguda"
 
-#: src/mobile/MobileShell.tsx:156
+#: src/mobile/MobileShell.tsx:157
 msgid "Analytics"
 msgstr "Analítica"
 
@@ -4943,7 +4954,7 @@ msgstr "Automatització actualitzada correctament"
 #: src/components/templates/DeleteTemplateModal.tsx:43
 #: src/layouts/app-shell/menuItems.ts:227
 #: src/mobile/automations/MobileAutomationDetail.tsx:53
-#: src/mobile/MobileShell.tsx:151
+#: src/mobile/MobileShell.tsx:152
 #: src/mobile/pages/MobileAutomationsPage.tsx:56
 #: src/mobile/pages/MobileAutomationsPage.tsx:60
 #: src/mobile/pages/MobileAutomationsPage.tsx:156
@@ -5972,7 +5983,7 @@ msgstr "Difusió: {0}"
 #: src/components/templates/DeleteTemplateModal.tsx:41
 #: src/layouts/app-shell/menuItems.ts:226
 #: src/mobile/broadcasts/MobileBroadcastDetail.tsx:69
-#: src/mobile/MobileShell.tsx:147
+#: src/mobile/MobileShell.tsx:148
 #: src/mobile/pages/MobileBroadcastsPage.tsx:149
 #: src/pages/BroadcastsPage.tsx:253
 #: src/pages/BroadcastsPage.tsx:353
@@ -6778,6 +6789,11 @@ msgstr "Comproveu la jerarquia MJML i que cada etiqueta estigui tancada."
 msgid "Check the server logs, then reload this page. Your configuration is already saved."
 msgstr "Reviseu els registres del servidor i després torneu a carregar aquesta pàgina. La configuració ja està desada."
 
+#: src/components/workspace/WorkspacePicker.tsx:202
+#: src/mobile/WorkspaceSheetContent.tsx:98
+msgid "Check the spelling, or search by ID."
+msgstr "Reviseu l'ortografia o cerqueu per ID."
+
 #: src/pages/OAuthAuthorizePage.tsx:209
 msgid "Check your connection, then try again."
 msgstr "Comproveu la connexió i torneu-ho a provar."
@@ -7010,6 +7026,7 @@ msgid "Clear filters"
 msgstr "Esborrar filtres"
 
 #: src/components/templates/TemplateSelectorModal.tsx:274
+#: src/components/workspace/WorkspacePicker.tsx:204
 #: src/pages/TransactionalNotificationsPage.tsx:400
 msgid "Clear search"
 msgstr "Esborra la cerca"
@@ -7310,8 +7327,8 @@ msgstr "Clonar plantilla"
 #: src/components/templates/ImportErrorsModal.tsx:36
 #: src/components/transactional/ApiCommandDrawer.tsx:212
 #: src/components/updates/UpdateDrawer.tsx:31
-#: src/mobile/MobileSheet.tsx:71
-#: src/mobile/MobileShell.tsx:337
+#: src/mobile/MobileSheet.tsx:73
+#: src/mobile/MobileShell.tsx:325
 msgid "Close"
 msgstr "Tancar"
 
@@ -8183,7 +8200,7 @@ msgstr "Contacte actualitzat correctament"
 #: src/components/settings/WebAnalyticsSettings.tsx:333
 #: src/layouts/app-shell/menuItems.ts:224
 #: src/mobile/contacts/MobileContactSheet.tsx:57
-#: src/mobile/MobileShell.tsx:148
+#: src/mobile/MobileShell.tsx:149
 #: src/mobile/pages/MobileContactsPage.tsx:61
 #: src/mobile/pages/MobileContactsPage.tsx:115
 #: src/mobile/pages/MobileContactsPage.tsx:125
@@ -9415,7 +9432,8 @@ msgstr "Camí actual"
 msgid "Current Segment Tree JSON"
 msgstr "JSON de l'arbre de segment actual"
 
-#: src/mobile/MobileShell.tsx:310
+#: src/components/workspace/WorkspacePicker.tsx:123
+#: src/mobile/WorkspaceSheetContent.tsx:59
 msgid "Current workspace"
 msgstr "Espai de treball actual"
 
@@ -9826,7 +9844,7 @@ msgstr "Zona de perill"
 #~ msgstr "Zona de perill"
 
 #: src/layouts/app-shell/menuItems.ts:217
-#: src/mobile/MobileShell.tsx:146
+#: src/mobile/MobileShell.tsx:147
 #: src/mobile/pages/MobileDashboardPage.tsx:102
 #: src/pages/AnalyticsPage.tsx:138
 #: src/pages/WebAnalyticsLivePage.tsx:127
@@ -12741,7 +12759,7 @@ msgstr "Ha entrat a l’automatització {name}"
 #~ msgid "Entity ID:"
 #~ msgstr "ID de l'entitat:"
 
-#: src/mobile/MobileShell.tsx:284
+#: src/mobile/MobileShell.tsx:285
 msgid "Entries follow your rights: a page you cannot open is not listed."
 msgstr "Les entrades segueixen els teus permisos: una pàgina que no pots obrir no hi apareix."
 
@@ -13985,7 +14003,7 @@ msgstr "No s'ha pogut actualitzar la configuració d'analítica web"
 msgid "Failed to update workspace settings"
 msgstr "No s'han pogut actualitzar els paràmetres de l'espai de treball"
 
-#: src/layouts/WorkspaceLayout.tsx:143
+#: src/layouts/WorkspaceLayout.tsx:150
 msgid "Failed to update workspace settings: {errorMessage}"
 msgstr "No s'han pogut actualitzar els paràmetres de l'espai de treball: {errorMessage}"
 
@@ -14733,7 +14751,7 @@ msgstr "L'accés complet sempre està disponible."
 msgid "Full changelog"
 msgstr "Registre de canvis complet"
 
-#: src/mobile/MobileShell.tsx:367
+#: src/mobile/MobileShell.tsx:355
 msgid "Full console"
 msgstr "Consola completa"
 
@@ -15736,8 +15754,8 @@ msgid "ID must contain only lowercase letters, numbers, underscores, and hyphens
 msgstr "L'ID només pot contenir lletres minúscules, números, guions baixos i guions"
 
 #: src/pages/DashboardPage.tsx:129
-msgid "ID:"
-msgstr "ID:"
+#~ msgid "ID:"
+#~ msgstr "ID:"
 
 #. placeholder {0}: entry.entity_id
 #. placeholder {0}: messageData.template_id
@@ -17112,8 +17130,8 @@ msgstr "URL d'aterratge"
 #: src/components/web_analytics/lib/dimensions.ts:105
 #: src/components/web_analytics/lib/filterCatalog.ts:91
 #: src/layouts/app-shell/AccountMenu.tsx:96
-#: src/mobile/MobileShell.tsx:347
-#: src/mobile/MobileShell.tsx:350
+#: src/mobile/MobileShell.tsx:335
+#: src/mobile/MobileShell.tsx:338
 msgid "Language"
 msgstr "Idioma"
 
@@ -18200,7 +18218,7 @@ msgid "Logout"
 msgstr "Tancar sessió"
 
 #: src/layouts/app-shell/menuItems.ts:233
-#: src/mobile/MobileShell.tsx:153
+#: src/mobile/MobileShell.tsx:154
 #: src/mobile/pages/MobileLogsPage.tsx:91
 #: src/mobile/pages/MobileLogsPage.tsx:95
 #: src/mobile/pages/MobileLogsPage.tsx:243
@@ -18321,8 +18339,8 @@ msgstr "Empresa principal: {list}"
 msgid "Main logo URL"
 msgstr "URL del logotip principal"
 
-#: src/layouts/app-shell/AppSidebar.tsx:297
-#: src/mobile/MobileShell.tsx:216
+#: src/layouts/app-shell/AppSidebar.tsx:298
+#: src/mobile/MobileShell.tsx:217
 msgid "Main navigation"
 msgstr "Navegació principal"
 
@@ -19030,7 +19048,7 @@ msgstr "Mensual"
 msgid "months"
 msgstr "Mesos"
 
-#: src/mobile/MobileShell.tsx:150
+#: src/mobile/MobileShell.tsx:151
 msgid "More"
 msgstr "Més"
 
@@ -19464,14 +19482,15 @@ msgstr "Les visites noves ja no es reescriuen amb aquest filtre. Les anteriors c
 #~ msgid "New Window"
 #~ msgstr "Nova finestra"
 
-#: src/layouts/app-shell/WorkspaceSwitcher.tsx:106
+#: src/layouts/app-shell/WorkspaceSearchPanel.tsx:48
+#: src/layouts/app-shell/WorkspaceSwitcher.tsx:80
 #: src/pages/CreateWorkspacePage.tsx:124
-#: src/pages/DashboardPage.tsx:60
-#: src/pages/DashboardPage.tsx:64
+#: src/pages/DashboardPage.tsx:68
+#: src/pages/DashboardPage.tsx:72
 msgid "New workspace"
 msgstr "Nou espai de treball"
 
-#: src/mobile/MobileShell.tsx:314
+#: src/mobile/MobileShell.tsx:302
 msgid "New workspaces are created from a computer."
 msgstr "Els espais de treball nous es creen des d'un ordinador."
 
@@ -20523,7 +20542,12 @@ msgstr "Encara no s'ha rebut cap esdeveniment de webhook"
 msgid "No webhooks yet"
 msgstr "Encara no hi ha webhooks"
 
-#: src/pages/DashboardPage.tsx:76
+#: src/components/workspace/WorkspacePicker.tsx:201
+#: src/mobile/WorkspaceSheetContent.tsx:97
+msgid "No workspace matches “{name}”"
+msgstr "Cap espai de treball coincideix amb «{name}»"
+
+#: src/pages/DashboardPage.tsx:84
 msgid "No workspaces"
 msgstr "Cap espai de treball"
 
@@ -23913,6 +23937,11 @@ msgstr "Ha recalculat el segment <0>{target}</0>"
 msgid "Received"
 msgstr "Rebut"
 
+#: src/components/workspace/WorkspacePicker.tsx:212
+#: src/mobile/WorkspaceSheetContent.tsx:104
+msgid "Recent"
+msgstr "Recents"
+
 #: src/components/analytics/DashboardKpis.tsx:323
 msgid "Recent emails may still be clicked"
 msgstr "Els correus recents encara poden rebre clics"
@@ -25879,6 +25908,11 @@ msgstr "Cercar per nom"
 msgid "Search by name or domain"
 msgstr "Cerca per nom o domini"
 
+#: src/components/workspace/WorkspacePicker.tsx:58
+#: src/mobile/WorkspaceSheetContent.tsx:80
+msgid "Search by name or ID"
+msgstr "Cerqueu per nom o ID"
+
 #: src/components/templates/TemplateSelectorModal.tsx:424
 #: src/components/templates/TemplateSelectorModal.tsx:427
 msgid "Search by name or subject"
@@ -25939,6 +25973,10 @@ msgstr "Cerca als missatges"
 #: src/components/logs/InboundWebhooksTab.tsx:172
 msgid "Search the webhook events"
 msgstr "Cerca als esdeveniments de webhook"
+
+#: src/components/workspace/WorkspacePicker.tsx:53
+msgid "Search workspaces"
+msgstr "Cerqueu espais de treball"
 
 #: src/components/templates/TemplateStartModal.tsx:362
 #: src/components/templates/TemplateStartModal.tsx:365
@@ -26537,8 +26575,9 @@ msgstr "Seleccioneu a quin segment s'aplica aquest activador"
 #~ msgid "Select Winner"
 #~ msgstr "Seleccionar guanyador"
 
-#: src/layouts/app-shell/AppSidebar.tsx:253
-#: src/pages/DashboardPage.tsx:39
+#: src/layouts/app-shell/AppSidebar.tsx:254
+#: src/layouts/app-shell/WorkspaceSwitcher.tsx:121
+#: src/pages/DashboardPage.tsx:42
 msgid "Select workspace"
 msgstr "Seleccionar espai de treball"
 
@@ -27720,7 +27759,7 @@ msgstr "Iniciar sessió amb SSO"
 msgid "Sign me out of my other sessions"
 msgstr "Tanca les meves altres sessions"
 
-#: src/mobile/MobileShell.tsx:380
+#: src/mobile/MobileShell.tsx:368
 msgid "Sign out"
 msgstr "Tancar sessió"
 
@@ -28920,7 +28959,7 @@ msgstr "Canvieu al mode de vista prèvia per veure com es veurà el vostre corre
 msgid "Switch to Preview mode to see the breakpoint effects. The edit mode shows the raw structure, but only preview mode compiles the MJML template and renders the responsive behavior properly."
 msgstr "Canvieu al mode de vista prèvia per veure els efectes del punt de ruptura. El mode d'edició mostra l'estructura en brut, però només el mode de vista prèvia compila la plantilla MJML i renderitza correctament el comportament responsiu."
 
-#: src/mobile/MobileShell.tsx:180
+#: src/mobile/MobileShell.tsx:181
 msgid "Switch workspace"
 msgstr "Canvia d'espai de treball"
 
@@ -29946,7 +29985,7 @@ msgstr "El dashboard compta dies complets; els correus d'avui apareixen demà"
 msgid "The data feed failed"
 msgstr "El feed de dades ha fallat"
 
-#: src/mobile/MobileShell.tsx:369
+#: src/mobile/MobileShell.tsx:357
 msgid "The desktop console on this phone. Come back with “Mobile view” in the account menu."
 msgstr "La consola d'escriptori en aquest telèfon. Torna amb «Vista mòbil» al menú del compte."
 
@@ -32016,7 +32055,7 @@ msgstr "Tipus de trànsit"
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:380
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:380
 #: src/layouts/app-shell/menuItems.ts:228
-#: src/mobile/MobileShell.tsx:152
+#: src/mobile/MobileShell.tsx:153
 #: src/mobile/pages/MobileTransactionalPage.tsx:75
 #: src/mobile/pages/MobileTransactionalPage.tsx:79
 #: src/mobile/pages/MobileTransactionalPage.tsx:183
@@ -32465,7 +32504,7 @@ msgstr "Dispositiu desconegut"
 #: src/components/contacts/bulk-update/useBulkUpdateRun.ts:92
 #: src/components/contacts/csv-import/useCsvImportRun.ts:200
 #: src/components/contacts/csv-import/useCsvImportRun.ts:206
-#: src/layouts/WorkspaceLayout.tsx:142
+#: src/layouts/WorkspaceLayout.tsx:149
 msgid "Unknown error"
 msgstr "Error desconegut"
 
@@ -33811,7 +33850,7 @@ msgstr "Analítica web"
 #: src/components/settings/WebAnalyticsSettings.tsx:212
 #: src/components/web_analytics/WebAnalyticsAIAssistant.tsx:345
 #: src/layouts/app-shell/menuItems.ts:218
-#: src/mobile/MobileShell.tsx:149
+#: src/mobile/MobileShell.tsx:150
 #: src/mobile/pages/MobileWebAnalyticsLivePage.tsx:52
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:41
 #: src/mobile/pages/MobileWebAnalyticsPage.tsx:45
@@ -34531,8 +34570,8 @@ msgstr "Funciona amb Anthropic, OpenAI o un endpoint compatible amb OpenAI, i Ge
 #: src/components/settings/GeneralSettings.tsx:264
 #: src/components/settings/permissionLabels.ts:12
 #: src/components/settings/SettingsSidebar.tsx:14
-#: src/layouts/app-shell/WorkspaceSwitcher.tsx:84
-#: src/mobile/MobileShell.tsx:185
+#: src/layouts/app-shell/WorkspaceSwitcher.tsx:46
+#: src/mobile/MobileShell.tsx:186
 #: src/pages/OAuthAuthorizePage.tsx:325
 #: src/pages/OAuthAuthorizePage.tsx:691
 #: src/services/api/errors.ts:104
@@ -34607,7 +34646,7 @@ msgstr "El nom de l'espai de treball ha de tenir almenys 3 caràcters"
 msgid "Workspace name must be at most {WORKSPACE_NAME_MAX_LENGTH} characters long"
 msgstr "El nom de l'espai de treball ha de tenir com a màxim {WORKSPACE_NAME_MAX_LENGTH} caràcters"
 
-#: src/layouts/WorkspaceLayout.tsx:121
+#: src/layouts/WorkspaceLayout.tsx:128
 #: src/mobile/pages/MobileDashboardPage.tsx:81
 #: src/pages/AnalyticsPage.tsx:110
 #: src/pages/FileManagerPage.tsx:52
@@ -34615,7 +34654,7 @@ msgid "Workspace not found"
 msgstr "Espai de treball no trobat"
 
 #: src/components/settings/GeneralSettings.tsx:116
-#: src/layouts/WorkspaceLayout.tsx:139
+#: src/layouts/WorkspaceLayout.tsx:146
 msgid "Workspace settings updated successfully"
 msgstr "Configuració de l'espai de treball actualitzada correctament"
 
@@ -34636,7 +34675,8 @@ msgid "Workspace:"
 msgstr "Espai de treball:"
 
 #: src/components/settings/LicenseSettings.tsx:189
-#: src/mobile/MobileShell.tsx:291
+#: src/components/workspace/WorkspacePicker.tsx:209
+#: src/mobile/WorkspaceSheetContent.tsx:64
 #: src/services/api/licenseErrors.ts:57
 msgid "Workspaces"
 msgstr "Espais de treball"
@@ -35068,7 +35108,7 @@ msgstr "Heu estat convidat a unir-vos"
 msgid "Your {brand} administrator requires two-factor authentication."
 msgstr "L'administrador de {brand} exigeix l'autenticació de doble factor."
 
-#: src/mobile/MobileShell.tsx:329
+#: src/mobile/MobileShell.tsx:317
 msgid "Your account"
 msgstr "El teu compte"
 

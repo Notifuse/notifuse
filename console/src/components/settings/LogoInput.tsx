@@ -3,7 +3,7 @@ import { App, Button, Form, Input, Popover } from 'antd'
 import { Search } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { workspaceService } from '../../services/api/workspace'
-import { WorkspaceBadge } from '../../layouts/app-shell/WorkspaceSwitcher'
+import { WorkspaceBadge } from '../../layouts/app-shell/WorkspaceBadge'
 
 interface LogoInputProps {
   /** Set by the Form.Item that holds the logo URL. */

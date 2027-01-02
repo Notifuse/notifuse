@@ -240,6 +240,32 @@ describe('MobileShell', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  // Requirements: PICKER-001, PICKER-002, PICKER-004, PICKER-010.
+  it('searches a long list of workspaces, without taking the focus for it', async () => {
+    const many = ['Zephyr', 'Acme', 'Beta', 'Café Lumen', 'Delta', 'Gamma', 'Kappa', 'Omega'].map((name, index) =>
+      workspace(`ws${index + 1}`, name)
+    )
+    const props = renderShell({ workspaces: many })
+    await userEvent.click(screen.getByRole('button', { name: 'Switch workspace' }))
+    const sheet = screen.getByRole('dialog', { name: 'Workspaces' })
+    const field = within(sheet).getByRole('searchbox', { name: 'Search by name or ID' })
+    expect(field).not.toHaveFocus()
+    expect(within(sheet).getByText('All workspaces').parentElement).toHaveTextContent('8')
+    await userEvent.type(field, 'cafe')
+    expect(within(sheet).getByRole('status')).toHaveTextContent('1 result')
+    await userEvent.type(field, '{Enter}')
+    expect(props.onSelectWorkspace).toHaveBeenCalledWith('ws4')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  // Requirements: PICKER-007.
+  it('says when no workspace matches', async () => {
+    renderShell({ workspaces: Array.from({ length: 8 }, (_, index) => workspace(`ws${index}`, `Shop ${index}`)) })
+    await userEvent.click(screen.getByRole('button', { name: 'Switch workspace' }))
+    await userEvent.type(screen.getByRole('searchbox'), 'zzz')
+    expect(screen.getByText('No workspace matches “zzz”')).toBeInTheDocument()
+  })
+
   it('switches to the full console from the account menu', async () => {
     const props = renderShell()
     await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))

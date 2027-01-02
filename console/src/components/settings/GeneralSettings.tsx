@@ -10,7 +10,7 @@ import { SettingsSaveBar } from './SettingsSaveBar'
 import { SettingsSectionHeader } from './SettingsSectionHeader'
 import { SettingsRow, SettingsRows } from './SettingsRow'
 import { KeyValueList, Mono, Panel, Pill } from '../layout'
-import { WorkspaceBadge } from '../../layouts/app-shell/WorkspaceSwitcher'
+import { WorkspaceBadge } from '../../layouts/app-shell/WorkspaceBadge'
 import { WORKSPACE_NAME_MAX_LENGTH } from '../../constants/limits'
 
 interface GeneralSettingsProps {
