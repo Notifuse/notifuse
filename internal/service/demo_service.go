@@ -499,9 +499,9 @@ func (s *DemoService) createDemoWorkspace(ctx context.Context) error {
 		return err
 	}
 
-	// Create SMTP integration for demo emails
-	if err := s.createDemoSMTPIntegration(authenticatedCtx, workspace.ID); err != nil {
-		s.logger.WithField("workspace_id", workspace.ID).WithField("error", err.Error()).Warn("Failed to create SMTP integration")
+	// Create the SMTP integrations for demo emails
+	if err := s.createDemoSMTPIntegrations(authenticatedCtx, workspace.ID); err != nil {
+		s.logger.WithField("workspace_id", workspace.ID).WithField("error", err.Error()).Warn("Failed to create SMTP integrations")
 		// Don't fail the entire operation if SMTP integration creation fails
 	}
 
@@ -742,59 +742,92 @@ func (s *DemoService) generateAndAddSampleContacts(ctx context.Context, workspac
 	return nil
 }
 
-// createDemoSMTPIntegration creates the demo SMTP integration
-func (s *DemoService) createDemoSMTPIntegration(ctx context.Context, workspaceID string) error {
-	s.logger.WithField("workspace_id", workspaceID).Info("Creating demo SMTP integration")
+// Names of the demo's email integrations.
+const (
+	demoMainIntegrationName   = "Demo SMTP Integration"
+	demoBackupIntegrationName = "Backup SMTP Integration"
+)
 
-	// Create SMTP provider configuration
-	smtpProvider := domain.EmailProvider{
-		Kind: domain.EmailProviderKindSMTP,
-		SMTP: &domain.SMTPSettings{
-			Host:     "mailpit.notifuse.com",
-			Port:     1025,
-			Username: "admin",
-			Password: "", // No password needed for demo Mailpit
-			UseTLS:   false,
-		},
-		Senders: []domain.EmailSender{
-			{
-				ID:        uuid.New().String(),
-				Email:     "demo@notifuse.com",
-				Name:      "Notifuse Demo",
-				IsDefault: true,
+// Caps of the demo's email integrations. The seeded usage puts the main one at its 24 hour cap,
+// so the backup is the one sending.
+const (
+	demoMainCap24h     = 500
+	demoMainCapMonth   = 15000
+	demoBackupCap24h   = 2000
+	demoBackupCapMonth = 30000
+)
+
+// createDemoSMTPIntegrations creates the integration that sends the demo's emails and, with the
+// licence for it, a second one that takes over once the first reaches its cap.
+func (s *DemoService) createDemoSMTPIntegrations(ctx context.Context, workspaceID string) error {
+	licensed := s.workspaceService.isLicensedFor(domain.FeatureFallback)
+	create := func(name string, cap24h, capMonth int64) (string, error) {
+		request := domain.CreateIntegrationRequest{
+			WorkspaceID: workspaceID,
+			Name:        name,
+			Type:        domain.IntegrationTypeEmail,
+			Provider: domain.EmailProvider{
+				Kind: domain.EmailProviderKindSMTP,
+				SMTP: &domain.SMTPSettings{
+					Host:     "mailpit.notifuse.com",
+					Port:     1025,
+					Username: "admin",
+					Password: "", // No password needed for demo Mailpit
+					UseTLS:   false,
+				},
+				// A backup needs every sender address of the integration it backs up.
+				Senders: []domain.EmailSender{
+					{
+						ID:        uuid.New().String(),
+						Email:     "demo@notifuse.com",
+						Name:      "Notifuse Demo",
+						IsDefault: true,
+					},
+				},
+				RateLimitPerMinute: 25,
 			},
-		},
-		RateLimitPerMinute: 25,
+		}
+		if licensed {
+			request.Sending = &domain.IntegrationSendingUpdate{Cap24h: &cap24h, CapMonth: &capMonth}
+		}
+		id, err := s.workspaceService.CreateIntegration(ctx, request)
+		if err != nil {
+			return "", fmt.Errorf("failed to create SMTP integration: %w", err)
+		}
+		return id, nil
 	}
 
-	// Create the integration
-	integrationID, err := s.workspaceService.CreateIntegration(ctx, domain.CreateIntegrationRequest{
-		WorkspaceID: workspaceID,
-		Name:        "Demo SMTP Integration",
-		Type:        domain.IntegrationTypeEmail,
-		Provider:    smtpProvider,
-	})
+	mainID, err := create(demoMainIntegrationName, demoMainCap24h, demoMainCapMonth)
 	if err != nil {
-		return fmt.Errorf("failed to create SMTP integration: %w", err)
+		return err
+	}
+	var backupIDs []string
+	if licensed {
+		backupID, err := create(demoBackupIntegrationName, demoBackupCap24h, demoBackupCapMonth)
+		if err != nil {
+			return err
+		}
+		backupIDs = []string{backupID}
 	}
 
-	// Get current workspace to update settings
 	workspace, err := s.workspaceService.GetWorkspace(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("failed to get workspace for settings update: %w", err)
 	}
-
-	// Update workspace settings to use this integration for both transactional and marketing emails
-	workspace.Settings.TransactionalEmailProviderID = integrationID
-	workspace.Settings.MarketingEmailProviderID = integrationID
-
-	// Update the workspace with the new settings
-	_, err = s.workspaceService.UpdateWorkspace(ctx, workspaceID, workspace.Name, workspace.Settings)
-	if err != nil {
+	workspace.Settings.TransactionalEmailProviderID = mainID
+	workspace.Settings.TransactionalFallbackIDs = backupIDs
+	workspace.Settings.MarketingEmailProviderID = mainID
+	workspace.Settings.MarketingFallbackIDs = backupIDs
+	if _, err := s.workspaceService.UpdateWorkspace(ctx, workspaceID, workspace.Name, workspace.Settings); err != nil {
 		return fmt.Errorf("failed to update workspace settings with email provider IDs: %w", err)
 	}
 
-	s.logger.WithField("workspace_id", workspaceID).WithField("integration_id", integrationID).Info("Demo SMTP integration created and set as transactional and marketing email provider")
+	if licensed {
+		if err := s.seedIntegrationUsage(ctx, workspaceID, mainID, backupIDs[0]); err != nil {
+			return err
+		}
+	}
+	s.logger.WithField("workspace_id", workspaceID).WithField("integration_id", mainID).WithField("fallback", licensed).Info("Demo SMTP integrations created")
 	return nil
 }
 

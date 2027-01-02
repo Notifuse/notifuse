@@ -104,3 +104,28 @@ func (s *DemoService) recordDemoMessages(ctx context.Context, workspaceID string
 		}
 	}
 }
+
+// demoIntegrationUsageQuery writes what the demo's integrations sent: the main one its whole 24 hour
+// cap over the current hour and the two before it, so it stays there until they are a day old, and
+// the backup what came after. The days before count toward the monthly caps only.
+const demoIntegrationUsageQuery = `INSERT INTO integration_cap_buckets (integration_id, bucket_start, counted_sends)
+	SELECT u.integration_id, date_trunc('hour', statement_timestamp(), 'UTC') - make_interval(hours => u.hours_ago), u.sends
+	FROM (
+		VALUES ($1, 2, $3::int - $3::int / 2 - $3::int / 4), ($1, 1, $3::int / 2), ($1, 0, $3::int / 4), ($2, 0, 140)
+		UNION ALL
+		SELECT $1, 24 * day + 3, 260 + (day * 37) % 90 FROM generate_series(1, 30) AS day
+		UNION ALL
+		SELECT $2, 24 * day + 2, 20 + (day * 23) % 60 FROM generate_series(1, 30) AS day
+	) AS u(integration_id, hours_ago, sends)`
+
+// seedIntegrationUsage gives the demo's integrations the sends their caps are shown against.
+func (s *DemoService) seedIntegrationUsage(ctx context.Context, workspaceID, mainID, backupID string) error {
+	db, err := s.workspaceRepo.GetConnection(ctx, workspaceID)
+	if err != nil {
+		return fmt.Errorf("failed to get workspace connection: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, demoIntegrationUsageQuery, mainID, backupID, demoMainCap24h); err != nil {
+		return fmt.Errorf("failed to write what the demo integrations sent: %w", err)
+	}
+	return nil
+}

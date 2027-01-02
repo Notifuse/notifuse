@@ -118,6 +118,7 @@ func TestDemoSeedOnAProductionInstance(t *testing.T) {
 		assertDemoMessageOutcomes(t, demoDB)
 		assertDemoBroadcastHistory(t, demoDB)
 		assertDemoCompanies(t, demoDB)
+		assertDemoSendingCaps(t, suite, demoDB)
 
 		// The instance's own workspace is untouched.
 		assert.Equal(t, 1, count(t, systemDB, `SELECT COUNT(*) FROM workspaces WHERE id = $1`, own.ID))
@@ -204,6 +205,31 @@ func assertDemoTemplates(t *testing.T, demoDB *sql.DB) {
 		SELECT COUNT(*) FROM automations a, jsonb_array_elements(a.nodes) n
 		WHERE n->>'type' = 'email'
 		AND NOT EXISTS (SELECT 1 FROM templates t WHERE t.id = n->'config'->>'template_id' AND t.deleted_at IS NULL)`))
+}
+
+// The demo shows a provider at its cap and the backup that took over, for both kinds of email.
+func assertDemoSendingCaps(t *testing.T, suite *testutil.IntegrationTestSuite, demoDB *sql.DB) {
+	t.Helper()
+	workspace, err := suite.ServerManager.GetApp().GetWorkspaceRepository().GetByID(context.Background(), "demo")
+	require.NoError(t, err)
+	usage := func(integrationID, since string) int64 {
+		var sent int64
+		require.NoError(t, demoDB.QueryRowContext(context.Background(), `
+			SELECT COALESCE(sum(counted_sends), 0) FROM integration_cap_buckets
+			WHERE integration_id = $1 AND bucket_start >= date_trunc('hour', NOW(), 'UTC') - $2::interval`, integrationID, since).Scan(&sent))
+		return sent
+	}
+	for _, role := range domain.SendRoles {
+		chain := workspace.SendChain(role)
+		require.Len(t, chain, 2, role)
+		main, backup := chain[0].SendingSettings(), chain[1].SendingSettings()
+		assert.Equal(t, main.Cap24h, usage(chain[0].ID, "24 hours"), "the main provider is not at its cap")
+		assert.Equal(t, main.Cap24h, usage(chain[0].ID, "3 hours"), "the cap is free again too soon")
+		assert.Less(t, usage(chain[0].ID, "31 days"), main.CapMonth, "the monthly cap is reached too")
+		assert.Positive(t, usage(chain[1].ID, "24 hours"))
+		assert.Less(t, usage(chain[1].ID, "24 hours"), backup.Cap24h)
+		assert.Less(t, usage(chain[1].ID, "31 days"), backup.CapMonth)
+	}
 }
 
 // The seeded history reads as SES reported it: nothing dated after the seed, a hard bounce or a
