@@ -8,7 +8,7 @@ Back up first and plan a short downtime. Your scripts may need changes too: read
 
 ### Features
 
-- **A new sending engine.** Transactional emails, SMTP relay messages, automations, broadcasts and subscription confirmations now share one queue, and the logs say why an email did not leave. Its rules are proven with mathematical models in [Spectakl.dev](https://spectakl.dev): 142 requirements, more than 1,400 checks and 725,000 states explored, with servers that crash in the middle of a send or reach for the same email. We also planted 210 bugs in the models, and every one was caught.
+- **A new sending engine, built with [Spectakl.dev](https://spectakl.dev).** Transactional emails, SMTP relay messages, automations, broadcasts and subscription confirmations now share one queue, and the logs say why an email did not leave. Its rules are proven with mathematical models: 142 requirements, more than 1,400 checks and 725,000 states explored, with servers that crash in the middle of a send or reach for the same email. We also planted 210 bugs in the models, and every one was caught. The bugs of the previous engine that this work fixes are listed under **Fixes**.
 - **Fallback email providers.** When your provider goes down or reaches its cap, the next one takes over. Add up to three fallbacks each for marketing and transactional emails in **Settings** → **Email sending**. You need a Studio license or above, and a new key if yours is self-hosted and older than this version.
 - **Sending caps and IP warm-up.** Limit what each provider sends per 24 hours and per month. To warm up a new IP, put its provider first with a low daily cap and raise it every few days: the fallback sends the rest. Caps need the same license and count transactional emails. An automation step that names its own integration ignores them.
 - **Broadcasts that wait out an outage.** When no provider can send, a broadcast waits and goes on by itself, unless every provider has reached its monthly cap. The console shows a banner, and workspace owners get an email.
@@ -21,7 +21,6 @@ Back up first and plan a short downtime. Your scripts may need changes too: read
 - While a broadcast sends, its page shows the progress, the time left and how many recipients it did not reach.
 - Logs and `messages.list` can be filtered by status and by the reason an email did not leave.
 - `validity_duration` sets how long a transactional email can wait before it expires, from 2 minutes to 6 days. The default is 24 hours, or 15 minutes for Supabase authentication emails.
-- `transactional.send`: if the email of an `external_id` failed or expired, calling again with that ID sends a new one. IDs used before this version stay taken.
 - Notifuse checks the signature of events from Amazon SES, SendGrid and Mailgun. Mailgun asks for its signing key when you add it, and the other two get theirs when you register the webhooks. Existing integrations keep working unchecked until they have a key.
 - The rate limit of an email integration covers every email it sends except test emails, even across several Notifuse instances. When both kinds are waiting, two transactional emails leave for each marketing one.
 - An SMTP integration can send several emails at the same time, which empties the queue faster. Set **Simultaneous connections** in its **Sending rate** panel, from 1 to 25. When the server turns an email away for now because too many connections are open, Notifuse slows down and tries again.
@@ -31,6 +30,18 @@ Back up first and plan a short downtime. Your scripts may need changes too: read
 
 ### Fixes
 
+Code reviews and formal models brought out these bugs in the previous engine. They became requirements of the new one, which we designed and checked in [Spectakl.dev](https://spectakl.dev).
+
+- Calling `transactional.send` again with the `external_id` of a failed email answered as if it had been sent, and nothing left. The same call now sends a new email, and it does so for an expired one too. IDs used before this version stay taken.
+- An email could be sent twice when an SMTP server answered on several lines, or when the database was slow.
+- Emails waiting in the queue could still leave after a broadcast was paused or canceled.
+- A broadcast in progress could overwrite a pause, an edit or an A/B winner picked by hand.
+- After a pause, a resumed broadcast could wait up to 24 hours or leave some emails behind.
+- A scheduled broadcast moved to a later date still went out at the earlier one.
+- In an A/B test, the remaining contacts could get a random variation instead of the winner. A test with no opens or clicks to measure never picked one: the first variation now wins.
+- An automation set to stop on a reply could still send its next email after the contact had replied.
+- The cleanup of old data could delete a failed email while it was being retried, or the last email of a finished journey.
+- Bounces, opens and clicks that arrived before Notifuse had recorded the email were lost.
 - The SMTP relay refused messages for good when the database was slow or down. It now answers with a temporary error, so the sender tries again.
 - `email.sent` also went out for emails the provider then refused. It now waits for the provider to accept the email.
 - When two events arrived together for the same email, only the first one sent its webhook.
