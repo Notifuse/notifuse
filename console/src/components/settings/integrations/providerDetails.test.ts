@@ -56,6 +56,22 @@ describe('providerDetails', () => {
     expect(rows.ehlo.value).toBe('mx.acme.io')
   })
 
+  it('says how many connections an SMTP server takes at the same time, next to the rate', () => {
+    const smtp = { host: 'h', port: 25, username: 'u', use_tls: false }
+    const four = providerDetails(
+      integrationWith({ kind: 'smtp', smtp: { ...smtp, max_connections: 4 } }),
+      i18n
+    )
+    // The server opens one connection when none is stored, as the form shows.
+    const unset = byKey(providerDetails(integrationWith({ kind: 'smtp', smtp }), i18n))
+    const sendgrid = byKey(providerDetails(integrationWith({ kind: 'sendgrid', sendgrid: {} }), i18n))
+
+    expect(byKey(four).connections).toMatchObject({ label: 'Simultaneous connections', value: '4' })
+    expect(four.map((row) => row.key).slice(-2)).toEqual(['rate_limit', 'connections'])
+    expect(unset.connections.value).toBe('1')
+    expect(sendgrid.connections).toBeUndefined()
+  })
+
   it('names the OAuth2 provider of an SMTP server', () => {
     const microsoft = byKey(
       providerDetails(

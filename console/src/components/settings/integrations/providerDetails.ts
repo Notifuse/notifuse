@@ -32,7 +32,7 @@ export const maskedHint = (hint: string) => `••••${hint}`
 
 /**
  * The details an email provider card shows: what the integration is set to for its provider,
- * the rate limit, then the end of each stored secret. No secret without a hint.
+ * the rate limit (and the connections of an SMTP server), then the end of each stored secret. No secret without a hint.
  */
 export function providerDetails(integration: Integration, i18n: I18n): DetailRow[] {
   const provider = integration.email_provider
@@ -136,6 +136,13 @@ export function providerDetails(integration: Integration, i18n: I18n): DetailRow
     value: i18n._(msg`${perMinuteText} emails/min`),
     hint: i18n._(msg`≈ ${perHour} per hour · ≈ ${perDay} per day`)
   })
+  if (provider.kind === 'smtp' && provider.smtp) {
+    rows.push({
+      key: 'connections',
+      label: t(msg`Simultaneous connections`),
+      value: number.format(provider.smtp.max_connections || 1)
+    })
+  }
 
   const prefix = `${provider.kind}.`
   for (const [key, hint] of Object.entries(integration.credential_hints ?? {})) {
