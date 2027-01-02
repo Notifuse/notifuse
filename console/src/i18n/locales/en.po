@@ -1725,7 +1725,7 @@ msgstr "{selectedCount, plural, one {This will permanently delete # contact. Thi
 msgid "{senderId} (deleted)"
 msgstr "{senderId} (deleted)"
 
-#: src/components/settings/integrations/RoleChain.tsx:514
+#: src/components/settings/integrations/RoleChain.tsx:524
 msgid "{sent} of {cap}"
 msgstr "{sent} of {cap}"
 
@@ -1733,7 +1733,7 @@ msgstr "{sent} of {cap}"
 msgid "{sent} of {total} sent"
 msgstr "{sent} of {total} sent"
 
-#: src/components/settings/integrations/RoleChain.tsx:514
+#: src/components/settings/integrations/RoleChain.tsx:524
 msgid "{sent} sent"
 msgstr "{sent} sent"
 
@@ -6327,6 +6327,7 @@ msgstr "Can't test in the browser"
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:886
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:964
 #: src/components/settings/integrations/RoleChain.tsx:315
+#: src/components/settings/integrations/RoleChain.tsx:459
 #: src/components/settings/integrations/TestEmailModal.tsx:69
 #: src/components/settings/integrations/useIntegrationActions.ts:126
 #: src/components/settings/MCPSettings.tsx:228
@@ -19645,7 +19646,7 @@ msgstr "No broadcasts yet"
 msgid "No campaign data"
 msgstr "No campaign data"
 
-#: src/components/settings/integrations/RoleChain.tsx:504
+#: src/components/settings/integrations/RoleChain.tsx:514
 msgid "No cap"
 msgstr "No cap"
 
@@ -20855,6 +20856,10 @@ msgstr "Nothing can be sent until an email provider is chosen for marketing or t
 #: src/components/analytics/GetStartedChecklist.tsx:137
 msgid "Nothing can be sent until one is connected: Amazon SES, Postmark, Mailgun, SendGrid or any SMTP server."
 msgstr "Nothing can be sent until one is connected: Amazon SES, Postmark, Mailgun, SendGrid or any SMTP server."
+
+#: src/components/settings/integrations/RoleChain.tsx:457
+msgid "Nothing changes until you save."
+msgstr "Nothing changes until you save."
 
 #: src/components/web_analytics/InstallOverlay.tsx:77
 msgid "Nothing has been recorded over the last 24 hours. Check that this snippet is still installed on your website."
@@ -24324,6 +24329,7 @@ msgstr "Reload the page to update your saved blocks."
 #: src/components/email_builder/ui/DisplayConditionSummary.tsx:77
 #: src/components/settings/AIAssistantSettings.tsx:88
 #: src/components/settings/CustomFieldsConfiguration.tsx:196
+#: src/components/settings/integrations/RoleChain.tsx:458
 #: src/components/settings/LogoInput.tsx:111
 #: src/components/settings/SignupProtectionSettings.tsx:105
 #: src/components/settings/WorkspaceMembers.tsx:214
@@ -24352,13 +24358,17 @@ msgstr "Remove {label}"
 
 #: src/components/blog/AuthorsField.tsx:151
 #: src/components/blog/AuthorsField.tsx:162
-#: src/components/settings/integrations/RoleChain.tsx:458
+#: src/components/settings/integrations/RoleChain.tsx:468
 msgid "Remove {name}"
 msgstr "Remove {name}"
 
 #: src/components/logs/FilterChip.tsx:89
 msgid "Remove {name} filter"
 msgstr "Remove {name} filter"
+
+#: src/components/settings/integrations/RoleChain.tsx:456
+msgid "Remove {name} from the backups?"
+msgstr "Remove {name} from the backups?"
 
 #: src/services/api/permissions.ts:440
 msgid "Remove a contact from a list (also needs Contacts write)"

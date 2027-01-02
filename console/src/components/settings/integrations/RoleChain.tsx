@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, App, Button, Dropdown, InputNumber, Select, Tooltip } from 'antd'
+import { Alert, App, Button, Dropdown, InputNumber, Popconfirm, Select, Tooltip } from 'antd'
 import { GripVertical, Plus, Trash2 } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
@@ -452,14 +452,24 @@ function ChainRow({
       </span>
       {index > 0 ? (
         <span className="col-start-7 mt-1 @max-[760px]:col-start-5 @max-[760px]:row-start-1">
-          <Button
-            type="text"
-            size="small"
-            aria-label={t`Remove ${name}`}
+          <Popconfirm
+            title={t`Remove ${name} from the backups?`}
+            description={t`Nothing changes until you save.`}
+            okText={t`Remove`}
+            cancelText={t`Cancel`}
+            okButtonProps={{ danger: true }}
+            placement="topRight"
             disabled={!editable}
-            onClick={onRemove}
-            icon={<Trash2 size={14} aria-hidden="true" />}
-          />
+            onConfirm={onRemove}
+          >
+            <Button
+              type="text"
+              size="small"
+              aria-label={t`Remove ${name}`}
+              disabled={!editable}
+              icon={<Trash2 size={14} aria-hidden="true" />}
+            />
+          </Popconfirm>
         </span>
       ) : null}
     </div>

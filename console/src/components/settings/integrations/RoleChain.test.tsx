@@ -124,6 +124,13 @@ const addBackup = async (name: string) => {
   fireEvent.click(await screen.findByRole('menuitem', { name: new RegExp(name) }))
 }
 
+async function remove(name: string) {
+  fireEvent.click(screen.getByRole('button', { name: `Remove ${name}` }))
+  await screen.findByText(`Remove ${name} from the backups?`)
+  // The one of this question: antd leaves those answered before in the page.
+  fireEvent.click(screen.getAllByRole('button', { name: 'Remove' }).at(-1)!)
+}
+
 describe('RoleChain', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -256,7 +263,7 @@ describe('RoleChain', () => {
   it('removes a backup, never the main provider', async () => {
     await renderChain()
     expect(screen.queryByRole('button', { name: 'Remove Amazon SES' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Postmark' }))
+    await remove('Postmark')
     expect(order()).toEqual(['ses'])
     save()
     await waitFor(() =>
@@ -300,7 +307,7 @@ describe('RoleChain', () => {
     await renderChain()
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
     expect(leaving()).toBe(false)
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Postmark' }))
+    await remove('Postmark')
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
     expect(leaving()).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -357,7 +364,7 @@ describe('RoleChain', () => {
 
   it('keeps an edited cap when the workspace is read again, and follows an order changed elsewhere', async () => {
     const { reads } = await renderChain()
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Postmark' }))
+    await remove('Postmark')
     fireEvent.change(cap('ses', 'Cap per month'), { target: { value: '7000' } })
     reads(workspaceOf())
     expect(order()).toEqual(['ses'])
@@ -375,7 +382,7 @@ describe('RoleChain', () => {
     onSaved.mockRejectedValue(new Error('offline'))
     const { reads } = await renderChain()
     fireEvent.change(cap('ses', 'Cap per 24 hours'), { target: { value: '500' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Postmark' }))
+    await remove('Postmark')
     save()
     await saved()
     expect(order()).toEqual(['ses'])
@@ -428,7 +435,7 @@ describe('RoleChain', () => {
     const warning = 'Some caps are saved and already apply. Your other changes are not.'
     expect(await screen.findByText(warning)).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Remove SendGrid' })).toBeEnabled())
-    fireEvent.click(screen.getByRole('button', { name: 'Remove SendGrid' }))
+    await remove('SendGrid')
     expect(screen.queryByText(warning)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
     logged.mockRestore()
@@ -456,6 +463,18 @@ describe('RoleChain', () => {
     )
   })
 
+  it('asks before it removes a backup', async () => {
+    await renderChain()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Postmark' }))
+    expect(await screen.findByText('Remove Postmark from the backups?')).toBeInTheDocument()
+    expect(order()).toEqual(['ses', 'pm'])
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(order()).toEqual(['ses', 'pm'])
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+    await remove('Postmark')
+    expect(order()).toEqual(['ses'])
+  })
+
   it('lets a member read it and change nothing', async () => {
     await renderChain({ isOwner: false })
     expect(screen.queryByRole('button', { name: 'Add a backup' })).toBeNull()
@@ -470,7 +489,7 @@ describe('RoleChain', () => {
     expect(screen.getByRole('button', { name: 'Add a backup' })).toBeDisabled()
     expect(cap('pm', 'Cap per month')).toBeDisabled()
     expect(cap('ses', 'Cap per 24 hours')).toBeEnabled()
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Postmark' }))
+    await remove('Postmark')
     save()
     await waitFor(() => expect(onSaveSettings).toHaveBeenCalled())
   })

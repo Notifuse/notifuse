@@ -1725,7 +1725,7 @@ msgstr "{selectedCount, plural, one {#件のコンタクトを完全に削除し
 msgid "{senderId} (deleted)"
 msgstr "{senderId}（削除済み）"
 
-#: src/components/settings/integrations/RoleChain.tsx:514
+#: src/components/settings/integrations/RoleChain.tsx:524
 msgid "{sent} of {cap}"
 msgstr "{sent} / {cap}"
 
@@ -1733,7 +1733,7 @@ msgstr "{sent} / {cap}"
 msgid "{sent} of {total} sent"
 msgstr "{total} 件中 {sent} 件送信済み"
 
-#: src/components/settings/integrations/RoleChain.tsx:514
+#: src/components/settings/integrations/RoleChain.tsx:524
 msgid "{sent} sent"
 msgstr "送信済み {sent}件"
 
@@ -6327,6 +6327,7 @@ msgstr "ブラウザでテストできません"
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:886
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:964
 #: src/components/settings/integrations/RoleChain.tsx:315
+#: src/components/settings/integrations/RoleChain.tsx:459
 #: src/components/settings/integrations/TestEmailModal.tsx:69
 #: src/components/settings/integrations/useIntegrationActions.ts:126
 #: src/components/settings/MCPSettings.tsx:228
@@ -19645,7 +19646,7 @@ msgstr "ブロードキャストはまだありません"
 msgid "No campaign data"
 msgstr "キャンペーンのデータがありません"
 
-#: src/components/settings/integrations/RoleChain.tsx:504
+#: src/components/settings/integrations/RoleChain.tsx:514
 msgid "No cap"
 msgstr "上限なし"
 
@@ -20855,6 +20856,10 @@ msgstr "マーケティングメールまたはトランザクションメール
 #: src/components/analytics/GetStartedChecklist.tsx:137
 msgid "Nothing can be sent until one is connected: Amazon SES, Postmark, Mailgun, SendGrid or any SMTP server."
 msgstr "プロバイダーを接続するまで何も送信できません。Amazon SES、Postmark、Mailgun、SendGrid、または任意のSMTPサーバーに対応しています。"
+
+#: src/components/settings/integrations/RoleChain.tsx:457
+msgid "Nothing changes until you save."
+msgstr "保存するまで何も変わりません。"
 
 #: src/components/web_analytics/InstallOverlay.tsx:77
 msgid "Nothing has been recorded over the last 24 hours. Check that this snippet is still installed on your website."
@@ -24324,6 +24329,7 @@ msgstr "保存済みブロックを更新するにはページを再読み込み
 #: src/components/email_builder/ui/DisplayConditionSummary.tsx:77
 #: src/components/settings/AIAssistantSettings.tsx:88
 #: src/components/settings/CustomFieldsConfiguration.tsx:196
+#: src/components/settings/integrations/RoleChain.tsx:458
 #: src/components/settings/LogoInput.tsx:111
 #: src/components/settings/SignupProtectionSettings.tsx:105
 #: src/components/settings/WorkspaceMembers.tsx:214
@@ -24352,13 +24358,17 @@ msgstr "{label} を削除"
 
 #: src/components/blog/AuthorsField.tsx:151
 #: src/components/blog/AuthorsField.tsx:162
-#: src/components/settings/integrations/RoleChain.tsx:458
+#: src/components/settings/integrations/RoleChain.tsx:468
 msgid "Remove {name}"
 msgstr "{name}を削除"
 
 #: src/components/logs/FilterChip.tsx:89
 msgid "Remove {name} filter"
 msgstr "{name} フィルターを削除"
+
+#: src/components/settings/integrations/RoleChain.tsx:456
+msgid "Remove {name} from the backups?"
+msgstr "{name}を予備から外しますか？"
 
 #: src/services/api/permissions.ts:440
 msgid "Remove a contact from a list (also needs Contacts write)"

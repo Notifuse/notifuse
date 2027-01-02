@@ -1725,7 +1725,7 @@ msgstr "{selectedCount, plural, one {Dadurch wird # Kontakt dauerhaft gelöscht.
 msgid "{senderId} (deleted)"
 msgstr "{senderId} (gelöscht)"
 
-#: src/components/settings/integrations/RoleChain.tsx:514
+#: src/components/settings/integrations/RoleChain.tsx:524
 msgid "{sent} of {cap}"
 msgstr "{sent} von {cap}"
 
@@ -1733,7 +1733,7 @@ msgstr "{sent} von {cap}"
 msgid "{sent} of {total} sent"
 msgstr "{sent} von {total} gesendet"
 
-#: src/components/settings/integrations/RoleChain.tsx:514
+#: src/components/settings/integrations/RoleChain.tsx:524
 msgid "{sent} sent"
 msgstr "{sent} gesendet"
 
@@ -6327,6 +6327,7 @@ msgstr "Im Browser nicht testbar"
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:886
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:964
 #: src/components/settings/integrations/RoleChain.tsx:315
+#: src/components/settings/integrations/RoleChain.tsx:459
 #: src/components/settings/integrations/TestEmailModal.tsx:69
 #: src/components/settings/integrations/useIntegrationActions.ts:126
 #: src/components/settings/MCPSettings.tsx:228
@@ -19645,7 +19646,7 @@ msgstr "Noch keine Kampagnen"
 msgid "No campaign data"
 msgstr "Keine Kampagnendaten"
 
-#: src/components/settings/integrations/RoleChain.tsx:504
+#: src/components/settings/integrations/RoleChain.tsx:514
 msgid "No cap"
 msgstr "Kein Limit"
 
@@ -20855,6 +20856,10 @@ msgstr "Es kann nichts gesendet werden, bis ein E-Mail-Anbieter für Marketing- 
 #: src/components/analytics/GetStartedChecklist.tsx:137
 msgid "Nothing can be sent until one is connected: Amazon SES, Postmark, Mailgun, SendGrid or any SMTP server."
 msgstr "Es kann nichts gesendet werden, bis einer verbunden ist: Amazon SES, Postmark, Mailgun, SendGrid oder ein beliebiger SMTP-Server."
+
+#: src/components/settings/integrations/RoleChain.tsx:457
+msgid "Nothing changes until you save."
+msgstr "Vor dem Speichern ändert sich nichts."
 
 #: src/components/web_analytics/InstallOverlay.tsx:77
 msgid "Nothing has been recorded over the last 24 hours. Check that this snippet is still installed on your website."
@@ -24324,6 +24329,7 @@ msgstr "Laden Sie die Seite neu, um Ihre gespeicherten Blöcke zu aktualisieren.
 #: src/components/email_builder/ui/DisplayConditionSummary.tsx:77
 #: src/components/settings/AIAssistantSettings.tsx:88
 #: src/components/settings/CustomFieldsConfiguration.tsx:196
+#: src/components/settings/integrations/RoleChain.tsx:458
 #: src/components/settings/LogoInput.tsx:111
 #: src/components/settings/SignupProtectionSettings.tsx:105
 #: src/components/settings/WorkspaceMembers.tsx:214
@@ -24352,13 +24358,17 @@ msgstr "{label} entfernen"
 
 #: src/components/blog/AuthorsField.tsx:151
 #: src/components/blog/AuthorsField.tsx:162
-#: src/components/settings/integrations/RoleChain.tsx:458
+#: src/components/settings/integrations/RoleChain.tsx:468
 msgid "Remove {name}"
 msgstr "{name} entfernen"
 
 #: src/components/logs/FilterChip.tsx:89
 msgid "Remove {name} filter"
 msgstr "Filter {name} entfernen"
+
+#: src/components/settings/integrations/RoleChain.tsx:456
+msgid "Remove {name} from the backups?"
+msgstr "{name} aus den Ersatzanbietern entfernen?"
 
 #: src/services/api/permissions.ts:440
 msgid "Remove a contact from a list (also needs Contacts write)"

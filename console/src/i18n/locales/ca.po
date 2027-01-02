@@ -1725,7 +1725,7 @@ msgstr "{selectedCount, plural, one {Això eliminarà permanentment # contacte. 
 msgid "{senderId} (deleted)"
 msgstr "{senderId} (eliminat)"
 
-#: src/components/settings/integrations/RoleChain.tsx:514
+#: src/components/settings/integrations/RoleChain.tsx:524
 msgid "{sent} of {cap}"
 msgstr "{sent} de {cap}"
 
@@ -1733,7 +1733,7 @@ msgstr "{sent} de {cap}"
 msgid "{sent} of {total} sent"
 msgstr "{sent} de {total} enviats"
 
-#: src/components/settings/integrations/RoleChain.tsx:514
+#: src/components/settings/integrations/RoleChain.tsx:524
 msgid "{sent} sent"
 msgstr "{sent} enviats"
 
@@ -6327,6 +6327,7 @@ msgstr "No es pot provar al navegador"
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:886
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:964
 #: src/components/settings/integrations/RoleChain.tsx:315
+#: src/components/settings/integrations/RoleChain.tsx:459
 #: src/components/settings/integrations/TestEmailModal.tsx:69
 #: src/components/settings/integrations/useIntegrationActions.ts:126
 #: src/components/settings/MCPSettings.tsx:228
@@ -19645,7 +19646,7 @@ msgstr "Encara no hi ha difusions"
 msgid "No campaign data"
 msgstr "No hi ha dades de campanya"
 
-#: src/components/settings/integrations/RoleChain.tsx:504
+#: src/components/settings/integrations/RoleChain.tsx:514
 msgid "No cap"
 msgstr "Sense límit"
 
@@ -20855,6 +20856,10 @@ msgstr "No es pot enviar res fins que no es triï un proveïdor de correu per al
 #: src/components/analytics/GetStartedChecklist.tsx:137
 msgid "Nothing can be sent until one is connected: Amazon SES, Postmark, Mailgun, SendGrid or any SMTP server."
 msgstr "No es pot enviar res fins que no se'n connecti un: Amazon SES, Postmark, Mailgun, SendGrid o qualsevol servidor SMTP."
+
+#: src/components/settings/integrations/RoleChain.tsx:457
+msgid "Nothing changes until you save."
+msgstr "Res no canvia fins que deses."
 
 #: src/components/web_analytics/InstallOverlay.tsx:77
 msgid "Nothing has been recorded over the last 24 hours. Check that this snippet is still installed on your website."
@@ -24324,6 +24329,7 @@ msgstr "Torna a carregar la pàgina per actualitzar els teus blocs desats."
 #: src/components/email_builder/ui/DisplayConditionSummary.tsx:77
 #: src/components/settings/AIAssistantSettings.tsx:88
 #: src/components/settings/CustomFieldsConfiguration.tsx:196
+#: src/components/settings/integrations/RoleChain.tsx:458
 #: src/components/settings/LogoInput.tsx:111
 #: src/components/settings/SignupProtectionSettings.tsx:105
 #: src/components/settings/WorkspaceMembers.tsx:214
@@ -24352,13 +24358,17 @@ msgstr "Treure {label}"
 
 #: src/components/blog/AuthorsField.tsx:151
 #: src/components/blog/AuthorsField.tsx:162
-#: src/components/settings/integrations/RoleChain.tsx:458
+#: src/components/settings/integrations/RoleChain.tsx:468
 msgid "Remove {name}"
 msgstr "Treu {name}"
 
 #: src/components/logs/FilterChip.tsx:89
 msgid "Remove {name} filter"
 msgstr "Treu el filtre {name}"
+
+#: src/components/settings/integrations/RoleChain.tsx:456
+msgid "Remove {name} from the backups?"
+msgstr "Vols treure {name} dels proveïdors de reserva?"
 
 #: src/services/api/permissions.ts:440
 msgid "Remove a contact from a list (also needs Contacts write)"
