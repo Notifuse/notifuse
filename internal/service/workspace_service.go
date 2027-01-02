@@ -2932,6 +2932,10 @@ func preserveEmailProviderSecrets(updated *domain.Integration, existing *domain.
 			password = e.SMTP.Password
 		}
 		u.SMTP.Username = domain.ResolveSMTPUsername(u.SMTP.Username, password)
+		// A client that does not know this setting does not reset it.
+		if u.SMTP.MaxConnections == 0 {
+			u.SMTP.MaxConnections = e.SMTP.MaxConnections
+		}
 		keep(&u.SMTP.Password, &u.SMTP.EncryptedPassword, e.SMTP.EncryptedPassword)
 		keep(&u.SMTP.OAuth2ClientSecret, &u.SMTP.EncryptedOAuth2ClientSecret, e.SMTP.EncryptedOAuth2ClientSecret)
 		keep(&u.SMTP.OAuth2RefreshToken, &u.SMTP.EncryptedOAuth2RefreshToken, e.SMTP.EncryptedOAuth2RefreshToken)

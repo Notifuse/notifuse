@@ -346,3 +346,16 @@ func sesDeliveryPayloadAt(notifuseMessageID, recipientEmail string, at time.Time
 	envelopeBytes, _ := json.Marshal(envelope)
 	return string(envelopeBytes)
 }
+
+// sendGridEvent is a refusal by default. fields are added, or replace.
+func sendGridEvent(address, messageID string, fields map[string]any) string {
+	event := map[string]any{"event": "bounce", "type": "bounce", "email": address, "timestamp": time.Now().Unix(), "sg_event_id": uuid.NewString(),
+		"notifuse_message_id": messageID, "reason": "550 5.1.1 unknown", "bounce_classification": "Invalid Address"}
+	for name, value := range fields {
+		event[name] = value
+	}
+	encoded, _ := json.Marshal(event)
+	return string(encoded)
+}
+
+func sendGridDelivery(events ...string) string { return "[" + strings.Join(events, ",") + "]" }

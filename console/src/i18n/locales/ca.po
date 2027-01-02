@@ -3251,7 +3251,7 @@ msgstr "Afegir proveïdor"
 #~ msgstr ""
 
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:905
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:942
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:958
 msgid "Add sender"
 msgstr "Afegir remitent"
 
@@ -6315,7 +6315,7 @@ msgstr "No es pot provar al navegador"
 #: src/components/settings/EditPermissionsDrawer.tsx:122
 #: src/components/settings/integrations/EmailProviderCard.tsx:214
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:886
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:948
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:964
 #: src/components/settings/integrations/FallbackPanel.tsx:157
 #: src/components/settings/integrations/TestEmailModal.tsx:69
 #: src/components/settings/integrations/useIntegrationActions.ts:126
@@ -11695,7 +11695,7 @@ msgstr "Editar regla"
 msgid "Edit segment"
 msgstr "Editar segment"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:942
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:958
 msgid "Edit sender"
 msgstr "Editar remitent"
 
@@ -11845,7 +11845,7 @@ msgstr "Transcorregut"
 #: src/components/logs/MessagesTab.tsx:514
 #: src/components/segment/segmentLabels.ts:23
 #: src/components/settings/AppsSettings.tsx:235
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:958
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:974
 #: src/components/transactional/TransactionalDetail.tsx:411
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:500
 #: src/pages/SignInPage.tsx:323
@@ -11968,7 +11968,7 @@ msgid "Email Integration"
 msgstr "Integració de correu"
 
 #: src/components/contacts/ContactUpsertDrawer.tsx:585
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:960
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:976
 msgid "Email is required"
 msgstr "El correu és obligatori"
 
@@ -15463,6 +15463,10 @@ msgstr "Quant de temps esperar abans de procedir al pas següent"
 #: src/components/segment/form_leaf.tsx:554
 msgid "How many"
 msgstr "Quantes"
+
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:938
+msgid "How many emails go to this server at the same time"
+msgstr "Quants correus van a aquest servidor alhora"
 
 #: src/components/integrations/LLMIntegration.tsx:250
 msgid "How much a reasoning model thinks. Default for other models; some providers ignore it"
@@ -19035,6 +19039,10 @@ msgstr "Més accions per a {name}"
 msgid "more at the next run"
 msgstr "més a la propera execució"
 
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:945
+msgid "More connections empty the queue faster. Stay within what your server accepts: Microsoft 365 takes 3."
+msgstr "Amb més connexions, la cua es buida abans. No superis les que accepta el teu servidor: Microsoft 365 n'accepta 3."
+
 #: src/components/blog_editor/toolbars/components/MoreMenu.tsx:97
 msgid "More options"
 msgstr "Més opcions"
@@ -19118,7 +19126,7 @@ msgstr "N/D"
 #: src/components/settings/GeneralSettings.tsx:189
 #: src/components/settings/GeneralSettings.tsx:266
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:828
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:966
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:982
 #: src/components/settings/WebhooksSettings.tsx:531
 #: src/components/settings/WorkspaceMembers.tsx:316
 #: src/components/transactional/UpsertTransactionalNotificationDrawer.tsx:412
@@ -19152,7 +19160,7 @@ msgstr "Nom i slug"
 msgid "Name and slug required"
 msgstr "Nom i slug obligatoris"
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:966
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:982
 #: src/components/web_analytics/filters/FilterFormDrawer.tsx:205
 msgid "Name is required"
 msgstr "El nom és obligatori"
@@ -22691,7 +22699,7 @@ msgid "Please enter a valid 6-digit code!"
 msgstr "Si us plau, introdueix un codi de 6 dígits vàlid!"
 
 #: src/components/contacts/ContactUpsertDrawer.tsx:586
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:961
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:977
 msgid "Please enter a valid email"
 msgstr "Si us plau, introduïu un correu vàlid"
 
@@ -25457,7 +25465,7 @@ msgstr "Valors de mostra"
 #: src/components/settings/AIAssistantSettings.tsx:231
 #: src/components/settings/CustomFieldsConfiguration.tsx:412
 #: src/components/settings/integrations/EmailProviderDrawer.tsx:810
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:951
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:967
 #: src/components/settings/integrations/FallbackPanel.tsx:159
 #: src/components/settings/integrations/useIntegrationDrawers.tsx:94
 #: src/components/settings/SignupProtectionSettings.tsx:270
@@ -26742,7 +26750,7 @@ msgstr "El remitent {senderId} ja no existeix. Tria'n un altre."
 msgid "Sender changed. You can now resume the broadcast."
 msgstr "Remitent canviat. Ara podeu reprendre la difusió."
 
-#: src/components/settings/integrations/EmailProviderDrawer.tsx:967
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:983
 msgid "Sender name"
 msgstr "Nom del remitent"
 
@@ -27767,6 +27775,11 @@ msgstr "Registre"
 #: src/components/templates/gallery/labels.ts:8
 msgid "Simple"
 msgstr "Simple"
+
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:937
+#: src/components/settings/integrations/EmailProviderDrawer.tsx:944
+msgid "Simultaneous connections"
+msgstr "Connexions simultànies"
 
 #: src/components/settings/WorkspaceMembers.tsx:180
 #~ msgid "Since"

@@ -24,6 +24,7 @@ Back up first and plan a short downtime. Your scripts may need changes too: read
 - `transactional.send`: if the email of an `external_id` failed or expired, calling again with that ID sends a new one. IDs used before this version stay taken.
 - Notifuse checks the signature of events from Amazon SES, SendGrid and Mailgun. Mailgun asks for its signing key when you add it, and the other two get theirs when you register the webhooks. Existing integrations keep working unchecked until they have a key.
 - The rate limit of an email integration covers every email it sends except test emails, even across several Notifuse instances. When both kinds are waiting, two transactional emails leave for each marketing one.
+- An SMTP integration can send several emails at the same time, which empties the queue faster. Set **Simultaneous connections** in its **Sending rate** panel, from 1 to 25. When the server turns an email away for now because too many connections are open, Notifuse slows down and tries again.
 - Notifuse tells SendGrid not to add its own unsubscribe link.
 - `broadcasts.get` and `broadcasts.list` give the header values of data feeds only to members and API keys that can edit broadcasts. The others get the header names. Canceling an invitation is now for workspace owners, like sending one.
 - To turn on a per-recipient data feed, change its URL or test it with one of your contacts, you need read access to contacts, since the feed receives the contact's record. Broadcasts that already have a feed keep sending, and testing with a sample contact still works.
@@ -40,7 +41,7 @@ Back up first and plan a short downtime. Your scripts may need changes too: read
 
 - Retry the failed recipients of past broadcasts first. This version cannot send again an email that failed before or during the upgrade.
 - Let broadcasts that are sending, paused or in an A/B test finish, or cancel them, and wait for their last emails to leave the queue. While one remains, the upgrade stops without changing anything, and the log names it.
-- Back up your databases, stop every instance, then start a single 47.0 instance. A workspace is unavailable while it is converted, which took 46 seconds for 10 million messages in our test. If the upgrade stops on a lock timeout, an autovacuum is probably running: start again once it has finished.
+- Back up your databases, stop every instance, then start a single 47.0 instance. A workspace is unavailable while it is converted, which took about a minute for 10 million messages in our test. If the upgrade stops on a lock timeout, an autovacuum is probably running: start again once it has finished.
 - Scheduled broadcasts are kept, and so are waiting automation emails that can still leave. The log counts the ones it ended, such as those more than 6 days old. Check your scheduled broadcasts afterwards: one that cannot be sent as it is, or is more than 24 hours late, is paused.
 - **A broadcast now needs an email integration for transactional emails as well as one for marketing**, and it can be the same one. Subscription confirmations leave through the transactional one. Without it, people who join a double opt-in list get no confirmation email, and scheduled broadcasts wait, then pause after 24 hours.
 - **Mailjet and SparkPost are no longer supported.** The upgrade deletes their integrations, so switch to another provider before you upgrade, in **Settings** → **Email sending** and in automation steps that name one of them. Otherwise those emails don't leave, and the contact's journey fails at that step. Templates that used one of their senders need a new one, or they go out from the default address. Unsubscribes and bounces that Mailjet or SparkPost report after the upgrade, for emails they already sent, are lost.
@@ -54,6 +55,7 @@ Back up first and plan a short downtime. Your scripts may need changes too: read
 - You can no longer delete an integration used for marketing or transactional emails, or change its provider. Add another one and select it first.
 - `/api/tasks.*` no longer lists broadcasts, since the `send_broadcast` task is gone.
 - Analytics: the `email_queue` schema and the `avg_test_recipients` measure are removed.
+- **Simultaneous connections** replaces `EMAIL_QUEUE_SMTP_CONCURRENCY`. Keep the variable during the upgrade, which copies its value to every SMTP integration, 25 at most. It is ignored afterwards.
 - `BROADCAST_DEFAULT_RATE_LIMIT` is ignored, and the default of `EMAIL_QUEUE_CONCURRENCY` goes from 10 to 25.
 
 ## [46.1] - 2027-01-01

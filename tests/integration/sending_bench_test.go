@@ -54,6 +54,9 @@ type sendingRelay struct {
 	mailFrom func() string
 	rcptTo   func() string
 	messages []relayMessage
+	// maxOpen is how many connections it takes at the same time, 0 being any number. It counts those
+	// that are open, the most it saw, and those it turned away.
+	maxOpen, open, peak, turnedAway int
 }
 
 func newSendingRelay(t *testing.T) *sendingRelay {
@@ -94,6 +97,39 @@ func (r *sendingRelay) onRecipient(reply func() string) {
 	r.rcptTo = reply
 }
 
+// limitConnections has the relay refuse the connections over a number, as Postfix does.
+func (r *sendingRelay) limitConnections(number int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.maxOpen = number
+}
+
+// connections returns the most connections it had at the same time, and how many it turned away.
+func (r *sendingRelay) connections() (peak, turnedAway int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.peak, r.turnedAway
+}
+
+// enter counts a connection, and reports whether the relay takes it.
+func (r *sendingRelay) enter() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.maxOpen > 0 && r.open >= r.maxOpen {
+		r.turnedAway++
+		return false
+	}
+	r.open++
+	r.peak = max(r.peak, r.open)
+	return true
+}
+
+func (r *sendingRelay) leave() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.open--
+}
+
 func (r *sendingRelay) received() []relayMessage {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -103,6 +139,11 @@ func (r *sendingRelay) received() []relayMessage {
 func (r *sendingRelay) serve(conn net.Conn) {
 	defer func() { _ = conn.Close() }()
 	write := func(reply string) { _, _ = conn.Write([]byte(reply + "\r\n")) }
+	if !r.enter() {
+		write("421 4.7.0 relay Error: too many connections from 127.0.0.1")
+		return
+	}
+	defer r.leave()
 	write("220 ready")
 	reader := bufio.NewReader(conn)
 	var message relayMessage
@@ -328,6 +369,18 @@ func (b *sendingBench) change(edit func(*domain.Workspace)) {
 	workspace.Integrations = slices.Clone(workspace.Integrations)
 	edit(&workspace)
 	b.workspaces.workspaces[b.id] = workspace
+}
+
+// withConnections sets how many emails go to each relay at the same time.
+func (b *sendingBench) withConnections(number int) {
+	b.change(func(w *domain.Workspace) {
+		w.Integrations = slices.Clone(w.Integrations)
+		for i := range w.Integrations {
+			settings := *w.Integrations[i].EmailProvider.SMTP
+			settings.MaxConnections = number
+			w.Integrations[i].EmailProvider.SMTP = &settings
+		}
+	})
 }
 
 func (b *sendingBench) newAdmission(builder sending.Builder, hints sending.Hints, demo bool) *sending.Admission {

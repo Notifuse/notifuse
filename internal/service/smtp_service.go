@@ -77,11 +77,6 @@ func (c *smtpConnection) readResponse() (int, string, error) {
 	return code, smtpReplyText(lines), nil
 }
 
-func (c *smtpConnection) readMultilineResponse() (int, error) {
-	code, _, err := c.readMultilineResponseWithLines()
-	return code, err
-}
-
 // readMultilineResponseWithLines reads a reply and returns its text line by line (the part
 // after the status code and its separator). The lines of the EHLO reply are the advertised
 // ESMTP capabilities, in particular the AUTH mechanisms a server supports.
@@ -194,12 +189,12 @@ func sortedKeys(m map[string]bool) []string {
 func smtpAuthPlain(c *smtpConnection, username, password string) error {
 	authString := fmt.Sprintf("\x00%s\x00%s", username, password)
 	encoded := base64.StdEncoding.EncodeToString([]byte(authString))
-	code, _, err := c.sendCommand("AUTH PLAIN " + encoded)
+	code, reply, err := c.sendCommand("AUTH PLAIN " + encoded)
 	if err != nil {
 		return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("AUTH failed: %w", err))
 	}
 	if code != 235 {
-		return repliedAttempt(smtpStageAuth, code, "", "", fmt.Errorf("authentication failed with code: %d", code))
+		return repliedAttempt(smtpStageAuth, code, reply, "", fmt.Errorf("authentication failed with code: %d", code))
 	}
 	return nil
 }
@@ -209,26 +204,26 @@ func smtpAuthPlain(c *smtpConnection, username, password string) error {
 // (which are server-specific and may be localized). This is required for servers
 // that advertise only AUTH LOGIN, such as Azure Communication Services.
 func smtpAuthLogin(c *smtpConnection, username, password string) error {
-	code, _, err := c.sendCommand("AUTH LOGIN")
+	code, reply, err := c.sendCommand("AUTH LOGIN")
 	if err != nil {
 		return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("AUTH LOGIN failed: %w", err))
 	}
 	if code != 334 {
-		return repliedAttempt(smtpStageAuth, code, "", "", fmt.Errorf("authentication failed with code: %d", code))
+		return repliedAttempt(smtpStageAuth, code, reply, "", fmt.Errorf("authentication failed with code: %d", code))
 	}
-	code, _, err = c.sendCommand(base64.StdEncoding.EncodeToString([]byte(username)))
+	code, reply, err = c.sendCommand(base64.StdEncoding.EncodeToString([]byte(username)))
 	if err != nil {
 		return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("AUTH LOGIN username failed: %w", err))
 	}
 	if code != 334 {
-		return repliedAttempt(smtpStageAuth, code, "", "", fmt.Errorf("authentication failed (username) with code: %d", code))
+		return repliedAttempt(smtpStageAuth, code, reply, "", fmt.Errorf("authentication failed (username) with code: %d", code))
 	}
-	code, _, err = c.sendCommand(base64.StdEncoding.EncodeToString([]byte(password)))
+	code, reply, err = c.sendCommand(base64.StdEncoding.EncodeToString([]byte(password)))
 	if err != nil {
 		return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("AUTH LOGIN password failed: %w", err))
 	}
 	if code != 235 {
-		return repliedAttempt(smtpStageAuth, code, "", "", fmt.Errorf("authentication failed with code: %d", code))
+		return repliedAttempt(smtpStageAuth, code, reply, "", fmt.Errorf("authentication failed with code: %d", code))
 	}
 	return nil
 }
@@ -286,12 +281,12 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 	defer smtpConn.Close()
 
 	// Read greeting (use multiline to handle RFC 5321 multi-line banners - issue #183)
-	code, err := smtpConn.readMultilineResponse()
+	code, greeting, err := smtpConn.readMultilineResponseWithLines()
 	if err != nil {
 		return refusedAttempt(domain.RefusalTargetProvider, fmt.Errorf("failed to read greeting: %w", err))
 	}
 	if code != 220 {
-		return repliedAttempt(smtpStageConnect, code, "", "", fmt.Errorf("unexpected greeting code: %d", code))
+		return repliedAttempt(smtpStageConnect, code, smtpReplyText(greeting), "", fmt.Errorf("unexpected greeting code: %s", smtpReplyDetail(code, smtpReplyText(greeting))))
 	}
 
 	// Send EHLO - use configured hostname, fall back to from-email domain, then SMTP host
@@ -381,8 +376,11 @@ func sendRawEmailWithSettings(ctx context.Context, settings *domain.SMTPSettings
 				if newToken, retryErr := oauth2Provider.GetAccessToken(ctx, settings); retryErr == nil {
 					retryXoauth2 := fmt.Sprintf("user=%s\x01auth=Bearer %s\x01\x01", from, newToken)
 					retryEncoded := base64.StdEncoding.EncodeToString([]byte(retryXoauth2))
-					if retryCode, _, retryErr := smtpConn.sendCommand(fmt.Sprintf("AUTH XOAUTH2 %s", retryEncoded)); retryErr == nil && retryCode == 235 {
-						goto authComplete
+					if retryCode, retryResponse, retryErr := smtpConn.sendCommand(fmt.Sprintf("AUTH XOAUTH2 %s", retryEncoded)); retryErr == nil {
+						if retryCode == 235 {
+							goto authComplete
+						}
+						code, response = retryCode, retryResponse
 					}
 				}
 			}

@@ -1,7 +1,10 @@
 // Package emailerror reads what a mail server says when it refuses an email.
 package emailerror
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // smtpThrottlePhrases are what servers say when the sender goes too fast: SES's SMTP
 // endpoint ("Throttling failure: Maximum sending rate exceeded"), Postfix ("too much mail
@@ -17,6 +20,20 @@ var smtpThrottlePhrases = []string{
 	"sending rate",
 	"submission rate",
 	"rate exceeded",
+}
+
+// smtpConnectionLimit is what servers say when a client has too many connections open: Postfix, Exim
+// and Sendmail ("too many connections", "too many concurrent SMTP connections", "connection rate limit
+// exceeded"), and Microsoft 365 ("concurrent connections limit exceeded", "sender thread limit exceeded").
+var smtpConnectionLimit = regexp.MustCompile(`(?i)\b(?:too many|concurrent|simultaneous|number of)(?: [\w-]+){0,3} (?:connections|sessions)\b|\bconnections? (?:rate )?limit\b|\bthread limit exceeded\b`)
+
+// dottedNames matches the name of a server, whose words say nothing.
+var dottedNames = regexp.MustCompile(`[\w-]+(?:\.[\w-]+)+`)
+
+// SMTPTooManyConnections reports whether the text of a temporary refusal says that the sender has
+// too many connections open: fewer at a time would pass. A quota is not that.
+func SMTPTooManyConnections(replyText string) bool {
+	return smtpConnectionLimit.MatchString(replyText) && !isQuotaSignal(dottedNames.ReplaceAllString(replyText, ""))
 }
 
 // smtpMailboxPhrases mark a refusal at RCPT TO that is about the recipient's mailbox,

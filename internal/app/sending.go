@@ -40,7 +40,7 @@ func (a *App) newSendingEngine() *sendingEngine {
 		sending.NewChainAlerts(repo, a.workspaceRepo),
 		sending.NewMaintenance(repo, a.logger, sending.MaintenanceConfig{}),
 		a.workspaceRepo, a.logger,
-		sending.WorkerConfig{PerIntegration: a.config.EmailQueue.Concurrency, PerSMTP: a.config.EmailQueue.SMTPConcurrency})
+		sending.WorkerConfig{PerIntegration: a.config.EmailQueue.Concurrency})
 	repo.OnNews(worker.Touch)
 
 	return &sendingEngine{

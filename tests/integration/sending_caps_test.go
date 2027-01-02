@@ -50,7 +50,8 @@ func TestCapStopsChainsAndNotForcedEmails(t *testing.T) {
 			b.sendMany(emails)
 			forced := b.send(order("forced@example.test", ""))
 			mustExec(t, b.db, `UPDATE send_requests SET forced_integration_id = 'tx', eligible_at = eligible_at + INTERVAL '1 hour' WHERE id = $1`, forced)
-			b.start(sending.WorkerConfig{PerSMTP: slots})
+			b.withConnections(slots)
+			b.start(sending.WorkerConfig{})
 			b.eventually("the cap stops the integration", func() bool { return b.counted() >= 103+left })
 			// The email that was leaving when the server read the count can pass the cap.
 			b.never("the cap is passed by more than what was in flight", func() bool { return len(b.transactional.received()) > left+slots })
@@ -85,7 +86,8 @@ func TestTwoServersPassACapByTheirEmailsInFlight(t *testing.T) {
 	inFlight := newRendezvous(t, "the emails of both servers", servers*slots)
 	b.transactional.onMessage(func(relayMessage) string { inFlight.meet(); return "250 queued" })
 	for range servers {
-		b.start(sending.WorkerConfig{PerSMTP: slots})
+		b.withConnections(slots)
+		b.start(sending.WorkerConfig{})
 	}
 	inFlight.wait()
 	b.eventually("nothing is in flight any more", func() bool {
@@ -114,11 +116,12 @@ func TestLockedCounterStillRecordsTheAcceptance(t *testing.T) {
 			// An acceptance has something to write in the state: it ends a series of failures.
 			b.setState("tx", `cb_consecutive_failures = 1`)
 			mustExec(t, b.db, `INSERT INTO integration_cap_buckets VALUES ('tx', date_trunc('hour', clock_timestamp(), 'UTC'), 0)`)
-			const emails = 33
+			const emails = domain.MaxSMTPConnections
 			ids := b.sendMany(emails)
 			inFlight := newRendezvous(t, "every slot", emails+1)
 			b.transactional.onMessage(func(relayMessage) string { inFlight.meet(); return "250 queued" })
-			b.start(sending.WorkerConfig{PerSMTP: emails, PerWorkspace: emails})
+			b.withConnections(emails)
+			b.start(sending.WorkerConfig{})
 			b.eventually("every email reaches the provider", func() bool { return len(b.transactional.received()) == emails })
 			release := b.holdLock(lock)
 			inFlight.meet()

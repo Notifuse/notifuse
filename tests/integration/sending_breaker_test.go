@@ -54,8 +54,9 @@ func TestFifthFailureStopsEveryServer(t *testing.T) {
 		return "250 ok"
 	})
 	// Neither server can hold six emails alone.
+	b.withConnections(3)
 	for range 2 {
-		b.start(sending.WorkerConfig{PerSMTP: 3})
+		b.start(sending.WorkerConfig{})
 	}
 	opened.wait()
 	b.eventually("the breaker opens", func() bool { return b.breaker("tx") == "open 5" })

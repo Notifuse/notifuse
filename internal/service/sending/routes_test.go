@@ -205,3 +205,14 @@ func TestVisitWaitsForTheNextToken(t *testing.T) {
 	assert.GreaterOrEqual(t, time.Since(start), 950*time.Millisecond)
 	assert.Less(t, time.Since(start), 3*time.Second)
 }
+
+// Requirements: SEND-200.
+func TestSMTPIntegrationHasItsOwnNumberOfConnections(t *testing.T) {
+	relay, unset, api := emailIntegration("relay", domain.EmailProviderKindSMTP), emailIntegration("unset", domain.EmailProviderKindSMTP), emailIntegration("api", domain.EmailProviderKindSES)
+	relay.EmailProvider.SMTP = &domain.SMTPSettings{MaxConnections: 4}
+	slots := map[string]int{}
+	for _, r := range seeing(t, &fakeQueue{}, chainOf(relay, unset, api)).routes {
+		slots[r.query.IntegrationID] = r.slots
+	}
+	assert.Equal(t, map[string]int{"relay": 4, "unset": 1, "api": 25}, slots)
+}

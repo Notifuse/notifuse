@@ -100,7 +100,8 @@ func TestTwoServersShareOneRate(t *testing.T) {
 		return "250 ok"
 	})
 	for range 2 {
-		b.start(sending.WorkerConfig{PerSMTP: 10})
+		b.withConnections(10)
+		b.start(sending.WorkerConfig{})
 	}
 	b.eventually("every email leaves", func() bool { return b.requests() == 0 })
 
@@ -138,7 +139,8 @@ func TestSlowBuildsReleasedTogetherStayWithinTheSlots(t *testing.T) {
 		calling.Add(-1)
 		return "250 queued"
 	})
-	b.start(sending.WorkerConfig{PerSMTP: slots})
+	b.withConnections(slots)
+	b.start(sending.WorkerConfig{})
 	b.eventually("every slot holds a slow build", func() bool { return building.Load() == slots })
 	assert.Greater(t, claims.Load(), int32(1), "the builds come from several claims")
 	b.never("more builds than slots", func() bool { return building.Load() > slots })

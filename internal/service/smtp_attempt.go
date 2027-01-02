@@ -79,6 +79,11 @@ func classifySMTPReply(stage smtpStage, code int, enhanced, text string) (domain
 		// Neither an acceptance nor a refusal: the message may have been taken.
 		return domain.AttemptPhaseUnknown, ""
 	}
+	if temporary && (stage != smtpStageRecipient || code == 421) && emailerror.SMTPTooManyConnections(smtpAddressPattern.ReplaceAllString(text, "")) {
+		// The server works: it takes fewer emails at a time. To RCPT TO, a reply that keeps the
+		// connection open can be about the next server.
+		return domain.AttemptPhaseRefused, domain.RefusalTargetRate
+	}
 	if code == 421 {
 		// The server closes the connection, whatever the command.
 		return domain.AttemptPhaseRefused, domain.RefusalTargetProvider

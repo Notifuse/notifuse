@@ -172,7 +172,18 @@ func TestSMTPAttemptPhaseAndTarget(t *testing.T) {
 		target      domain.RefusalTarget
 		text        string
 	}{
-		{"greeting", "554 no service", refused, provider, "unexpected greeting code: 554"},
+		{"greeting", "554 no service", refused, provider, "unexpected greeting code: 554: no service"},
+		{"greeting", "421 4.7.0 Error: too many connections from 192.0.2.1", refused, rate, "unexpected greeting code: 421: 4.7.0 Error: too many connections"},
+		{"greeting", "421 4.3.2 service not available", refused, provider, "unexpected greeting code: 421"},
+		{"greeting", "554 too many connections", refused, provider, "unexpected greeting code: 554"},
+		{"EHLO", "421 too many concurrent SMTP connections", refused, rate, "EHLO rejected with code 421"},
+		{"AUTH", "432 4.3.2 Concurrent connections limit exceeded", refused, rate, "authentication failed with code: 432"},
+		{"AUTH", "535 too many connections", refused, account, "authentication failed with code: 535"},
+		{"MAIL FROM", "432 4.3.2 STOREDRV.ClientSubmit; sender thread limit exceeded", refused, rate, "MAIL FROM rejected with code 432"},
+		{"RCPT TO", "450 4.4.0 the next server has too many connections", refused, local, "RCPT TO rejected for to@example.com with code 450"},
+		{"RCPT TO", "421 4.7.0 Error: too many connections from 192.0.2.1", refused, rate, "RCPT TO rejected for to@example.com with code 421"},
+		{"MAIL FROM", "451 4.7.0 Daily connection limit exceeded", refused, domain.RefusalTargetDailyQuota, "MAIL FROM rejected with code 451"},
+		{"message", "421 4.3.2 Connection rate limit exceeded", refused, rate, "message rejected with code 421"},
 		{"greeting", closeConnection, refused, provider, "failed to read greeting"},
 		{"EHLO", "502 what", refused, provider, "EHLO rejected with code 502: what"},
 		{"EHLO", closeConnection, refused, provider, "EHLO failed"},

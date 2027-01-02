@@ -28,7 +28,7 @@ describe('emailProviderFormValues', () => {
   })
 
   it('gives each kind the defaults its form had', () => {
-    expect(emailProviderFormValues('smtp').smtp).toEqual({ use_tls: true, auth_type: 'basic' })
+    expect(emailProviderFormValues('smtp').smtp).toEqual({ use_tls: true, max_connections: 1, auth_type: 'basic' })
     expect(emailProviderFormValues('postmark').postmark).toEqual({ message_stream: 'outbound' })
     expect(emailProviderFormValues('mailgun').mailgun).toEqual({ region: 'US' })
     expect(emailProviderFormValues('ses').ses).toBeUndefined()
@@ -37,10 +37,17 @@ describe('emailProviderFormValues', () => {
   it('keeps what is stored, the defaults filling only what is missing', () => {
     const values = emailProviderFormValues(
       'smtp',
-      stored({ kind: 'smtp', smtp: { host: 'h', port: 25, use_tls: false, username: 'u' } })
+      stored({ kind: 'smtp', smtp: { host: 'h', port: 25, use_tls: false, max_connections: 4, username: 'u' } })
     )
     expect(values).toMatchObject({ name: 'Office relay', rate_limit_per_minute: 40 })
-    expect(values.smtp).toEqual({ host: 'h', port: 25, use_tls: false, username: 'u', auth_type: 'basic' })
+    expect(values.smtp).toEqual({
+      host: 'h',
+      port: 25,
+      use_tls: false,
+      max_connections: 4,
+      username: 'u',
+      auth_type: 'basic'
+    })
     expect(emailProviderFormValues('postmark', stored({ kind: 'postmark', postmark: {} })).postmark).toEqual({
       message_stream: 'outbound'
     })

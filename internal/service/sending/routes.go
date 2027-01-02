@@ -73,7 +73,7 @@ func (w *Worker) see(ctx context.Context, workspace *domain.Workspace) (*view, e
 	for _, integration := range integrations {
 		slots := w.config.PerIntegration
 		if integration.EmailProvider.Kind == domain.EmailProviderKindSMTP {
-			slots = w.config.PerSMTP
+			slots = integration.EmailProvider.SMTP.Connections()
 		}
 		r := newRoute(integration, states[integration.ID], left[integration.ID], slots)
 		routes[integration.ID] = r

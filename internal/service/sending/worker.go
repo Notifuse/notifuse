@@ -14,10 +14,9 @@ import (
 
 // WorkerConfig bounds what a Worker does at the same time. A zero field takes its default.
 type WorkerConfig struct {
-	// PerIntegration is how many emails of one integration leave at the same time, and PerSMTP
-	// how many when it is an SMTP relay.
+	// PerIntegration is how many emails of one integration leave at the same time. An SMTP relay
+	// has its own number, in its settings.
 	PerIntegration int
-	PerSMTP        int
 	// PerWorkspace and PerServer bound the emails of a workspace, and of this server.
 	PerWorkspace int
 	PerServer    int
@@ -47,7 +46,6 @@ func (c WorkerConfig) withDefaults() WorkerConfig {
 		}
 	}
 	number(&c.PerIntegration, 25)
-	number(&c.PerSMTP, 1)
 	number(&c.PerWorkspace, 33)
 	number(&c.PerServer, 100)
 	number(&c.Visits, 20)

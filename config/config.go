@@ -336,12 +336,13 @@ type AutomationSchedulerConfig struct {
 	BatchSize int           // Contacts per batch (default: 50)
 }
 
-// EmailQueueConfig sets how many emails each email integration sends at once. SMTP has its own
-// setting because every email opens its own connection, and relays often limit how many they
-// accept at once.
+// EmailQueueConfig sets how many emails each email integration sends at once. An SMTP integration
+// has its own setting, because relays often limit how many connections they accept.
 type EmailQueueConfig struct {
-	Concurrency     int // EMAIL_QUEUE_CONCURRENCY (default: 25)
-	SMTPConcurrency int // EMAIL_QUEUE_SMTP_CONCURRENCY (default: 1)
+	Concurrency int // EMAIL_QUEUE_CONCURRENCY (default: 25)
+	// FormerSMTPConcurrency is EMAIL_QUEUE_SMTP_CONCURRENCY, or 0. Only the upgrade to 47.0 reads
+	// it: it copies it to the SMTP integrations.
+	FormerSMTPConcurrency int
 }
 
 // PlanLimitsConfig holds the quotas of the subscribed plan. Notifuse Cloud sets
@@ -730,7 +731,6 @@ func LoadWithOptions(opts LoadOptions) (*Config, error) {
 
 	// Email queue defaults
 	v.SetDefault("EMAIL_QUEUE_CONCURRENCY", 25)
-	v.SetDefault("EMAIL_QUEUE_SMTP_CONCURRENCY", 1)
 
 	// Plan limit defaults: 0 = unlimited, so a self-hosted install that sets none
 	// of them is unaffected. Unlike SMTP_BRIDGE_ENABLED/OIDC_*, these have no
@@ -796,22 +796,14 @@ func LoadWithOptions(opts LoadOptions) (*Config, error) {
 	}
 
 	emailQueueConfig := EmailQueueConfig{
-		Concurrency:     v.GetInt("EMAIL_QUEUE_CONCURRENCY"),
-		SMTPConcurrency: v.GetInt("EMAIL_QUEUE_SMTP_CONCURRENCY"),
+		Concurrency:           v.GetInt("EMAIL_QUEUE_CONCURRENCY"),
+		FormerSMTPConcurrency: v.GetInt("EMAIL_QUEUE_SMTP_CONCURRENCY"),
 	}
-	for _, setting := range []struct {
-		name  string
-		value int
-	}{
-		{"EMAIL_QUEUE_CONCURRENCY", emailQueueConfig.Concurrency},
-		{"EMAIL_QUEUE_SMTP_CONCURRENCY", emailQueueConfig.SMTPConcurrency},
-	} {
-		if setting.value < 1 {
-			return nil, fmt.Errorf("%s must be at least 1 (got %d)", setting.name, setting.value)
-		}
-		if setting.value > 50 {
-			return nil, fmt.Errorf("%s cannot exceed 50 (got %d)", setting.name, setting.value)
-		}
+	if emailQueueConfig.Concurrency < 1 {
+		return nil, fmt.Errorf("EMAIL_QUEUE_CONCURRENCY must be at least 1 (got %d)", emailQueueConfig.Concurrency)
+	}
+	if emailQueueConfig.Concurrency > 50 {
+		return nil, fmt.Errorf("EMAIL_QUEUE_CONCURRENCY cannot exceed 50 (got %d)", emailQueueConfig.Concurrency)
 	}
 
 	// SECRET_KEY resolution (CRITICAL for decryption and JWT signing)

@@ -157,6 +157,8 @@ export interface SMTPSettings {
   password?: string
   use_tls: boolean
   ehlo_hostname?: string
+  /** How many emails go to this server at the same time. None is one. */
+  max_connections?: number
 
   // Authentication type: 'basic' (default) or 'oauth2'
   auth_type?: SMTPAuthType

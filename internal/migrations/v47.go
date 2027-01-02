@@ -92,9 +92,12 @@ func (m *V47Migration) UpdateSystem(ctx context.Context, _ *config.Config, db DB
 }
 
 // FinishSystem deletes the integrations of the removed providers, and the tasks of the broadcasts,
-// which the engine runs without one.
-func (m *V47Migration) FinishSystem(ctx context.Context, _ *config.Config, db DBExecutor) error {
+// which the engine runs without one. It gives the SMTP integrations their number of connections.
+func (m *V47Migration) FinishSystem(ctx context.Context, cfg *config.Config, db DBExecutor) error {
 	if err := m.deleteRemovedProviders(ctx, db); err != nil {
+		return err
+	}
+	if err := m.copySMTPConcurrency(ctx, cfg, db); err != nil {
 		return err
 	}
 	return v47ExecAll(ctx, db, "remove the broadcast tasks", []string{

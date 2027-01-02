@@ -1777,6 +1777,7 @@ type mockOAuth2SMTPServerWithRetry struct {
 	expectedUsername string
 	authAttempts     int
 	authCommands     []string
+	retryReply       string // the reply to the second attempt, when it is set
 }
 
 func newMockOAuth2SMTPServerWithRetry(t *testing.T, expectedToken, expectedUsername string) *mockOAuth2SMTPServerWithRetry {
@@ -1879,6 +1880,11 @@ func (s *mockOAuth2SMTPServerWithRetry) handleConnectionWithRetry(conn net.Conn)
 			// First attempt fails with 535, second succeeds if correct token
 			if attempt == 1 {
 				conn.Write([]byte("535 5.7.3 Token expired\r\n"))
+				continue
+			}
+
+			if s.retryReply != "" {
+				conn.Write([]byte(s.retryReply + "\r\n"))
 				continue
 			}
 
@@ -2244,4 +2250,18 @@ func TestSMTPService_SendEmail_PlainTextVersion(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRefusalAfterATokenRefreshIsTheOneReported(t *testing.T) {
+	server := newMockOAuth2SMTPServerWithRetry(t, "new-token", "sender@example.com")
+	defer server.Close()
+	server.retryReply = "432 4.3.2 Concurrent connections limit exceeded"
+	settings := &domain.SMTPSettings{Host: "127.0.0.1", Port: server.Port(), AuthType: "oauth2", OAuth2Provider: "microsoft", OAuth2TenantID: "tenant", OAuth2ClientID: "client", OAuth2ClientSecret: "secret"}
+	err := sendRawEmailWithSettings(context.Background(), settings, "sender@example.com", []string{"recipient@example.com"}, []byte("Subject: Test\r\n\r\nTest"),
+		&mockOAuth2TokenService{token: "expired", tokensOnRetry: []string{"new-token"}})
+	var attempt *domain.SendAttemptError
+	require.ErrorAs(t, err, &attempt)
+	assert.Equal(t, domain.RefusalTargetRate, attempt.Target)
+	assert.ErrorContains(t, err, "432")
+	assert.Equal(t, 2, server.GetAuthAttempts())
 }

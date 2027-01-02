@@ -37,6 +37,7 @@ export function emailProviderFormValues(kind: EmailProviderKind, integration?: E
         ? ({
             ...stored?.smtp,
             use_tls: stored?.smtp?.use_tls ?? true,
+            max_connections: stored?.smtp?.max_connections || 1,
             auth_type: stored?.smtp?.auth_type || 'basic'
           } as EmailProvider['smtp'])
         : stored?.smtp,

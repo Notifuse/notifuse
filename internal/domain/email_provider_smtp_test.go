@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/Notifuse/notifuse/internal/domain"
@@ -606,4 +607,20 @@ func TestSMTPWebhookPayload(t *testing.T) {
 	assert.Equal(t, payload.BounceCategory, decodedPayload.BounceCategory)
 	assert.Equal(t, payload.DiagnosticCode, decodedPayload.DiagnosticCode)
 	assert.Equal(t, payload.ComplaintType, decodedPayload.ComplaintType)
+}
+
+func TestSMTPSettings_Connections(t *testing.T) {
+	for _, tt := range []struct {
+		set, used int
+		valid     bool
+	}{{-1, 1, false}, {0, 1, true}, {1, 1, true}, {4, 4, true}, {25, 25, true}, {26, 25, false}} {
+		settings := &domain.SMTPSettings{Host: "smtp.example.com", Port: 587, MaxConnections: tt.set}
+		assert.Equal(t, tt.used, settings.Connections(), "%d", tt.set)
+		if err := settings.Validate("passphrase"); tt.valid {
+			assert.NoError(t, err, "%d", tt.set)
+		} else {
+			assert.EqualError(t, err, fmt.Sprintf("max_connections must be between 1 and 25 for SMTP configuration (got %d)", tt.set))
+		}
+	}
+	assert.Equal(t, 1, (*domain.SMTPSettings)(nil).Connections())
 }

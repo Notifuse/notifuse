@@ -451,6 +451,8 @@ describe('SMTP', () => {
       type('Host', 'smtp.acme.com')
       type('Port', '587')
       type('EHLO hostname', 'mx.acme.com')
+      expect(screen.getByLabelText('Simultaneous connections')).toHaveValue('1')
+      type('Simultaneous connections', '4')
       type('Username', 'postmaster@acme.com')
       type('Password', 'hunter22')
       await addSender('hello@acme.com', 'Acme')
@@ -470,6 +472,7 @@ describe('SMTP', () => {
             port: 587,
             use_tls: true,
             ehlo_hostname: 'mx.acme.com',
+            max_connections: 4,
             auth_type: 'basic',
             username: 'postmaster@acme.com',
             password: 'hunter22'
@@ -511,6 +514,7 @@ describe('SMTP', () => {
       expect(body.provider.smtp).toEqual({
         host: 'smtp.office365.com',
         port: 587,
+        max_connections: 1,
         use_tls: true,
         auth_type: 'oauth2',
         oauth2_provider: 'microsoft',
@@ -589,6 +593,7 @@ describe('SMTP', () => {
             host: 'smtp.gmail.com',
             port: 465,
             use_tls: true,
+            max_connections: 1,
             auth_type: 'oauth2',
             oauth2_provider: 'google',
             username: 'me@acme.com',

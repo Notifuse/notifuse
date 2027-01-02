@@ -932,6 +932,22 @@ export function EmailProviderDrawer({
                   <InputNumber min={1} placeholder="25" disabled={!isOwner} suffix={t`emails/min`} style={{ width: 180 }} />
                 </Form.Item>
               </SettingsRow>
+              {kind === 'smtp' ? (
+                <SettingsRow
+                  label={requiredLabel(t`Simultaneous connections`)}
+                  help={t`How many emails go to this server at the same time`}
+                  htmlFor="smtp_max_connections"
+                >
+                  <Form.Item
+                    name={['smtp', 'max_connections']}
+                    rules={required}
+                    messageVariables={{ label: labelInSentence(t`Simultaneous connections`, i18n.locale) }}
+                    extra={t`More connections empty the queue faster. Stay within what your server accepts: Microsoft 365 takes 3.`}
+                  >
+                    <InputNumber min={1} max={25} precision={0} disabled={!isOwner} style={{ width: 180 }} />
+                  </Form.Item>
+                </SettingsRow>
+              ) : null}
             </SettingsRows>
           </Panel>
         </Form>
