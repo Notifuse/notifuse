@@ -27,8 +27,11 @@ Back up first and plan a short downtime. Your scripts may need changes too: read
 - Notifuse tells SendGrid not to add its own unsubscribe link.
 - `broadcasts.get` and `broadcasts.list` give the header values of data feeds only to members and API keys that can edit broadcasts. The others get the header names. Canceling an invitation is now for workspace owners, like sending one.
 - To turn on a per-recipient data feed, change its URL or test it with one of your contacts, you need read access to contacts, since the feed receives the contact's record. Broadcasts that already have a feed keep sending, and testing with a sample contact still works.
+- Only an instance administrator (`ROOT_EMAIL`) can now set the host of `API_ENDPOINT` as the custom domain of a workspace. A workspace that already uses it keeps it.
 
 ### Fixes
+
+- A custom domain with a correct CNAME is no longer refused when the API hostname is itself a CNAME, or when the domain goes through another alias. The error message now says that DNS changes can take a while to show up.
 
 Code reviews and formal models brought out these bugs in the previous engine. They became requirements of the new one, which we designed and checked in [Spectakl.dev](https://spectakl.dev).
 

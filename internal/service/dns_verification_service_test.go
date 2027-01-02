@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"net"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Notifuse/notifuse/internal/domain"
 	pkgmocks "github.com/Notifuse/notifuse/pkg/mocks"
@@ -12,7 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// setupDNSVerificationTest creates a mock logger and DNS verification service for testing
+// setupDNSVerificationTest creates a mock logger and a DNS verification service whose DNS
+// knows no name, so that no test reaches the network.
 func setupDNSVerificationTest(t *testing.T, expectedTarget string) (*DNSVerificationService, *pkgmocks.MockLogger) {
 	ctrl := gomock.NewController(t)
 	mockLogger := pkgmocks.NewMockLogger(ctrl)
@@ -25,6 +28,7 @@ func setupDNSVerificationTest(t *testing.T, expectedTarget string) (*DNSVerifica
 	mockLogger.EXPECT().Error(gomock.Any()).AnyTimes()
 
 	service := NewDNSVerificationService(mockLogger, expectedTarget)
+	service.resolver = &fakeDNS{}
 	return service, mockLogger
 }
 
@@ -177,7 +181,6 @@ func TestDNSVerificationService_VerifyDomainOwnership_ValidURL(t *testing.T) {
 	service, _ := setupDNSVerificationTest(t, "https://preview.notifuse.com")
 
 	// Test that valid URLs are parsed correctly
-	// Note: Actual DNS lookups will fail in unit tests, but we can test the URL parsing
 	validURLs := []string{
 		"https://custom.example.com",
 		"http://custom.example.com",
@@ -188,7 +191,7 @@ func TestDNSVerificationService_VerifyDomainOwnership_ValidURL(t *testing.T) {
 	for _, url := range validURLs {
 		t.Run("Valid URL: "+url, func(t *testing.T) {
 			err := service.VerifyDomainOwnership(context.Background(), url)
-			// We expect DNS lookup to fail in unit tests, but URL parsing should succeed
+			// The DNS knows no name here, but URL parsing should succeed
 			// The error should be a ValidationError about DNS, not URL parsing
 			if err != nil {
 				_, ok := err.(domain.ValidationError)
@@ -304,7 +307,7 @@ func TestDNSVerificationService_VerifyTXTRecord_ValidURL(t *testing.T) {
 	for _, url := range validURLs {
 		t.Run("Valid URL: "+url, func(t *testing.T) {
 			err := service.VerifyTXTRecord(context.Background(), url, "test-token")
-			// We expect DNS lookup to fail in unit tests, but URL parsing should succeed
+			// The DNS knows no name here, but URL parsing should succeed
 			if err != nil {
 				_, ok := err.(domain.ValidationError)
 				assert.True(t, ok, "error should be ValidationError")
@@ -339,26 +342,6 @@ func TestDNSVerificationService_VerifyTXTRecord_ExpectedRecordFormat(t *testing.
 			expected := "notifuse-verify=" + token
 			assert.Equal(t, expected, "notifuse-verify="+token)
 		})
-	}
-}
-
-// TestDNSVerificationService_VerifyARecord_IPComparison tests the IP comparison logic
-// Note: This test uses localhost which should resolve in most environments
-func TestDNSVerificationService_VerifyARecord_IPComparison(t *testing.T) {
-	// Use localhost as expectedTarget - it should resolve to 127.0.0.1
-	service, _ := setupDNSVerificationTest(t, "localhost")
-
-	// Test with localhost which should have matching IPs
-	// This is a best-effort test that may work if DNS is available
-	err := service.VerifyDomainOwnership(context.Background(), "http://localhost")
-
-	// If DNS is available, this might succeed
-	// If not, we expect a DNS error, not a logic error
-	if err != nil {
-		_, ok := err.(domain.ValidationError)
-		assert.True(t, ok, "error should be ValidationError")
-		// Should be a DNS-related error, not a parsing error
-		assert.NotContains(t, err.Error(), "Failed to parse expected target")
 	}
 }
 
@@ -434,107 +417,6 @@ func TestDNSVerificationService_ErrorMessages(t *testing.T) {
 	}
 }
 
-// TestDNSVerificationService_CNAMEComparison tests the CNAME comparison logic
-// This tests the string comparison logic without requiring actual DNS
-func TestDNSVerificationService_CNAMEComparison(t *testing.T) {
-	tests := []struct {
-		name           string
-		expectedTarget string
-		cnameValue     string
-		hostname       string
-		shouldMatch    bool
-		description    string
-	}{
-		{
-			name:           "Exact match",
-			expectedTarget: "preview.notifuse.com",
-			cnameValue:     "preview.notifuse.com",
-			hostname:       "custom.example.com",
-			shouldMatch:    true,
-			description:    "CNAME exactly matches expected target",
-		},
-		{
-			name:           "Subdomain match",
-			expectedTarget: "notifuse.com",
-			cnameValue:     "subdomain.notifuse.com",
-			hostname:       "custom.example.com",
-			shouldMatch:    false, // HasSuffix check - subdomain.notifuse.com ends with notifuse.com
-			description:    "CNAME is subdomain of expected target",
-		},
-		{
-			name:           "No match",
-			expectedTarget: "preview.notifuse.com",
-			cnameValue:     "different.example.com",
-			hostname:       "custom.example.com",
-			shouldMatch:    false,
-			description:    "CNAME doesn't match expected target",
-		},
-		{
-			name:           "CNAME points to itself (A record)",
-			expectedTarget: "preview.notifuse.com",
-			cnameValue:     "custom.example.com",
-			hostname:       "custom.example.com",
-			shouldMatch:    true, // Should fall back to A record check
-			description:    "CNAME points to itself, should use A record",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Extract hostname from expectedTarget for comparison
-			expectedHostname, err := extractHostname(tt.expectedTarget)
-			require.NoError(t, err)
-
-			// Simulate the comparison logic from VerifyDomainOwnership
-			cname := tt.cnameValue
-			hostname := tt.hostname
-
-			// This is the logic from the code:
-			// if cname == hostname+"." || cname == hostname {
-			//   // Fall back to A record validation
-			// }
-			// if !strings.HasSuffix(cname, expectedTargetHostname) && cname != hostname {
-			//   // Fail
-			// }
-
-			shouldFallbackToARecord := cname == hostname+"." || cname == hostname
-			shouldPassCNAMECheck := strings.HasSuffix(cname, expectedHostname) || cname == hostname
-
-			if shouldFallbackToARecord {
-				// Should fall back to A record check
-				assert.True(t, true, "Should fall back to A record validation")
-			} else if shouldPassCNAMECheck {
-				// Should pass CNAME check
-				assert.True(t, true, "Should pass CNAME validation")
-			} else {
-				// Should fail
-				assert.False(t, tt.shouldMatch, "Should fail CNAME validation")
-			}
-		})
-	}
-}
-
-// Integration test helper - tests with real DNS (optional, can be skipped)
-// This would require actual DNS resolution and should be run separately
-func TestDNSVerificationService_Integration_RealDNS(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping integration test in short mode")
-	}
-
-	// Test with a known domain that should resolve
-	service, _ := setupDNSVerificationTest(t, "https://google.com")
-
-	// Try to verify a domain (this will fail unless DNS is configured correctly)
-	err := service.VerifyDomainOwnership(context.Background(), "https://example.com")
-
-	// We don't assert on the result since it depends on actual DNS configuration
-	// This test is mainly to ensure the code doesn't panic with real DNS
-	if err != nil {
-		_, ok := err.(domain.ValidationError)
-		assert.True(t, ok, "error should be ValidationError")
-	}
-}
-
 // Test that extractHostname handles edge cases
 func TestExtractHostname_EdgeCases(t *testing.T) {
 	tests := []struct {
@@ -576,4 +458,540 @@ func TestExtractHostname_EdgeCases(t *testing.T) {
 			assert.Equal(t, tt.expected, result)
 		})
 	}
+}
+
+// dnsOrder is which answer Go keeps when it asks for the addresses and the CNAME of a name at
+// the same time: the CNAME answer gives the first hop, the address answer gives the last name.
+type dnsOrder int
+
+const (
+	firstHop dnsOrder = iota
+	lastName
+	alternate
+)
+
+var dnsOrders = map[string]dnsOrder{"the CNAME answer first": firstHop, "the address answer first": lastName, "one then the other": alternate}
+
+// fakeDNS answers from a zone as Go's resolver does.
+type fakeDNS struct {
+	cnames  map[string]string
+	ips     map[string][]string
+	failing map[string]bool // names whose lookup fails although they may exist
+	order   dnsOrder
+	// afterLookup runs once a lookup has its answer, before the answer is returned.
+	afterLookup func()
+
+	cnameLookups []string
+	ipLookups    []string
+	deadlines    []time.Time
+}
+
+var _ dnsResolver = (*fakeDNS)(nil)
+
+func dnsKey(name string) string { return strings.ToLower(strings.TrimSuffix(name, ".")) }
+
+func (f *fakeDNS) noSuchHost(name string) error {
+	return &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
+}
+
+// resolve follows the zone from name to a name that has addresses.
+func (f *fakeDNS) resolve(name string) (string, bool) {
+	for range 50 {
+		if f.failing[dnsKey(name)] {
+			return "", false
+		}
+		target, ok := f.cnames[dnsKey(name)]
+		if !ok {
+			return name, len(f.ips[dnsKey(name)]) > 0
+		}
+		name = target
+	}
+	return "", false
+}
+
+func (f *fakeDNS) done(ctx context.Context) {
+	if deadline, ok := ctx.Deadline(); ok {
+		f.deadlines = append(f.deadlines, deadline)
+	} else {
+		f.deadlines = append(f.deadlines, time.Time{})
+	}
+	if f.afterLookup != nil {
+		f.afterLookup()
+	}
+}
+
+func (f *fakeDNS) LookupCNAME(ctx context.Context, host string) (string, error) {
+	defer f.done(ctx)
+	f.cnameLookups = append(f.cnameLookups, host)
+	if f.failing[dnsKey(host)] {
+		return "", &net.DNSError{Err: "server misbehaving", Name: host, IsTemporary: true}
+	}
+	last, resolved := f.resolve(host)
+	hop, isAlias := f.cnames[dnsKey(host)]
+	if !isAlias {
+		if !resolved {
+			return "", f.noSuchHost(host)
+		}
+		return dnsKey(host) + ".", nil
+	}
+	// A chain that leads to no address has only its CNAME answer to give.
+	useLast := f.order == lastName || (f.order == alternate && len(f.cnameLookups)%2 == 0)
+	if resolved && useLast {
+		return strings.TrimSuffix(last, ".") + ".", nil
+	}
+	return strings.TrimSuffix(hop, ".") + ".", nil
+}
+
+func (f *fakeDNS) LookupIP(ctx context.Context, network, host string) ([]net.IP, error) {
+	defer f.done(ctx)
+	f.ipLookups = append(f.ipLookups, host)
+	if network != "ip" {
+		return nil, &net.DNSError{Err: "unexpected network " + network, Name: host}
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return []net.IP{ip}, nil
+	}
+	last, resolved := f.resolve(host)
+	if !resolved {
+		return nil, f.noSuchHost(host)
+	}
+	var ips []net.IP
+	for _, ip := range f.ips[dnsKey(last)] {
+		ips = append(ips, net.ParseIP(ip))
+	}
+	return ips, nil
+}
+
+func (f *fakeDNS) LookupTXT(_ context.Context, name string) ([]string, error) {
+	return nil, f.noSuchHost(name)
+}
+
+const dnsWaitHint = "DNS changes can take a while to show up. If you just made one, wait a few minutes and try again."
+
+// verifyInEveryOrder checks the domain against the zone once per order of the DNS answers.
+func verifyInEveryOrder(t *testing.T, apiEndpoint, domainURL string, zone fakeDNS, check func(t *testing.T, dns *fakeDNS, err error)) {
+	t.Helper()
+	for name, order := range dnsOrders {
+		t.Run(name, func(t *testing.T) {
+			service, _ := setupDNSVerificationTest(t, apiEndpoint)
+			dns := zone
+			dns.order = order
+			service.resolver = &dns
+			check(t, &dns, service.VerifyDomainOwnership(context.Background(), domainURL))
+		})
+	}
+}
+
+func accepted(t *testing.T, _ *fakeDNS, err error) {
+	t.Helper()
+	require.NoError(t, err)
+}
+
+func refusedWith(parts ...string) func(*testing.T, *fakeDNS, error) {
+	return func(t *testing.T, _ *fakeDNS, err error) {
+		t.Helper()
+		var validation domain.ValidationError
+		require.ErrorAs(t, err, &validation)
+		for _, part := range parts {
+			assert.Contains(t, validation.Message, part)
+		}
+	}
+}
+
+// Requirements: DOMAIN-001, DOMAIN-002, DOMAIN-003, DOMAIN-011.
+func TestDNSVerificationService_AcceptsCNAMEToAnAliasedEndpoint(t *testing.T) {
+	origin := map[string][]string{"origin.example.net": {"192.0.2.1"}}
+	for name, cnames := range map[string]map[string]string{
+		"the domain points to the API hostname": {
+			"mail.brand.example": "news.example.com", "news.example.com": "origin.example.net"},
+		"the domain points to the name behind the API hostname": {
+			"mail.brand.example": "origin.example.net", "news.example.com": "origin.example.net"},
+		"the API hostname goes through a second alias": {
+			"mail.brand.example": "news.example.com", "news.example.com": "edge.example.net", "edge.example.net": "origin.example.net"},
+		"only the last name is shared": {
+			"mail.brand.example": "other.example.org", "other.example.org": "origin.example.net", "news.example.com": "origin.example.net"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{cnames: cnames, ips: origin}, accepted)
+		})
+	}
+}
+
+// Requirements: DOMAIN-003.
+func TestDNSVerificationService_AcceptsCNAMEThroughAnAlias(t *testing.T) {
+	t.Run("the API hostname has an address", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "alias.brand.example", "alias.brand.example": "news.example.com"},
+			ips:    map[string][]string{"news.example.com": {"192.0.2.1"}},
+		}, accepted)
+	})
+	t.Run("the API hostname is an alias", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "alias.brand.example", "alias.brand.example": "news.example.com", "news.example.com": "origin.example.net"},
+			ips:    map[string][]string{"origin.example.net": {"192.0.2.1"}},
+		}, accepted)
+	})
+}
+
+// Requirements: DOMAIN-004.
+func TestDNSVerificationService_KeepsAcceptingDirectRecords(t *testing.T) {
+	t.Run("a CNAME to the API hostname, in a single lookup", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "news.example.com"},
+			ips:    map[string][]string{"news.example.com": {"192.0.2.1"}},
+		}, func(t *testing.T, dns *fakeDNS, err error) {
+			require.NoError(t, err)
+			assert.Equal(t, []string{"mail.brand.example"}, dns.cnameLookups)
+		})
+	})
+	t.Run("a CNAME to a subdomain of the API hostname", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "eu.news.example.com"},
+			ips:    map[string][]string{"eu.news.example.com": {"192.0.2.9"}, "news.example.com": {"192.0.2.1"}},
+		}, accepted)
+	})
+	t.Run("a CNAME to an API hostname without an address", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "news.example.com"},
+		}, accepted)
+	})
+	for name, ips := range map[string][]string{"IPv4": {"198.51.100.7", "192.0.2.1"}, "IPv6": {"2001:db8::1"}} {
+		t.Run("an address record with one address in common, "+name, func(t *testing.T) {
+			verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+				ips: map[string][]string{"mail.brand.example": ips, "news.example.com": {"192.0.2.1", "2001:db8::1"}},
+			}, accepted)
+		})
+	}
+}
+
+// Requirements: DOMAIN-003.
+func TestDNSVerificationService_RefusesSubdomainThatLeavesTheEndpoint(t *testing.T) {
+	t.Run("the subdomain points elsewhere", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "eu.news.example.com", "eu.news.example.com": "else.example.org"},
+			ips:    map[string][]string{"else.example.org": {"192.0.2.9"}, "news.example.com": {"192.0.2.1"}},
+		}, refusedWith("mail.brand.example points to else.example.org."))
+	})
+	t.Run("the subdomain has no address", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "eu.news.example.com"},
+			ips:    map[string][]string{"news.example.com": {"192.0.2.1"}},
+		}, refusedWith("mail.brand.example points to eu.news.example.com."))
+	})
+}
+
+// Requirements: DOMAIN-005.
+func TestDNSVerificationService_IgnoresCaseAndTrailingDot(t *testing.T) {
+	for _, domainURL := range []string{"https://EU.News.Example.com", "https://eu.news.example.com."} {
+		t.Run("an address record of "+domainURL, func(t *testing.T) {
+			for address, want := range map[string]bool{"192.0.2.1": true, "192.0.2.9": false} {
+				verifyInEveryOrder(t, "https://news.example.com", domainURL, fakeDNS{
+					ips: map[string][]string{"eu.news.example.com": {address}, "news.example.com": {"192.0.2.1"}},
+				}, func(t *testing.T, dns *fakeDNS, err error) {
+					assert.Equal(t, want, err == nil, "address %s: %v", address, err)
+					assert.Len(t, dns.ipLookups, 2, "the addresses must be compared")
+				})
+			}
+		})
+	}
+	t.Run("an API endpoint and a target in upper case", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://NEWS.Example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "News.EXAMPLE.com"},
+			ips:    map[string][]string{"news.example.com": {"192.0.2.1"}},
+		}, accepted)
+	})
+	t.Run("a subdomain of the API hostname in upper case", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "EU.News.Example.com."},
+			ips:    map[string][]string{"eu.news.example.com": {"192.0.2.9"}},
+		}, accepted)
+	})
+}
+
+// Requirements: DOMAIN-004, DOMAIN-006.
+func TestDNSVerificationService_ExpectedHostThatDoesNotResolve(t *testing.T) {
+	down := map[string]bool{"news.example.com": true}
+	t.Run("a CNAME to it is accepted", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "news.example.com"}, failing: down,
+		}, accepted)
+	})
+	t.Run("another CNAME is refused", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "else.example.org"}, ips: map[string][]string{"else.example.org": {"192.0.2.9"}}, failing: down,
+		}, refusedWith("points to else.example.org.", dnsWaitHint))
+	})
+	t.Run("an API endpoint on an IP address takes address records only", func(t *testing.T) {
+		zone := fakeDNS{
+			cnames: map[string]string{"alias.brand.example": "mail.brand.example"},
+			ips:    map[string][]string{"mail.brand.example": {"192.0.2.1"}},
+		}
+		verifyInEveryOrder(t, "http://192.0.2.1:8080", "https://mail.brand.example", zone, accepted)
+		verifyInEveryOrder(t, "http://192.0.2.1:8080", "https://alias.brand.example", zone, refusedWith("points to mail.brand.example."))
+	})
+	t.Run("an API endpoint on localhost", func(t *testing.T) {
+		verifyInEveryOrder(t, "http://localhost:8080", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "else.example.org"},
+			ips:    map[string][]string{"localhost": {"127.0.0.1"}, "else.example.org": {"127.0.0.1"}},
+		}, refusedWith("points to else.example.org."))
+	})
+}
+
+// Requirements: DOMAIN-007.
+func TestDNSVerificationService_RefusesCNAMEWithTheSameIP(t *testing.T) {
+	verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+		cnames: map[string]string{"mail.brand.example": "neighbour.example.net", "news.example.com": "origin.example.net"},
+		ips:    map[string][]string{"neighbour.example.net": {"192.0.2.1"}, "origin.example.net": {"192.0.2.1"}},
+	}, func(t *testing.T, dns *fakeDNS, err error) {
+		refusedWith("points to neighbour.example.net.")(t, dns, err)
+		assert.Empty(t, dns.ipLookups)
+	})
+}
+
+// Requirements: DOMAIN-008.
+func TestDNSVerificationService_RefusesLookalikeSuffix(t *testing.T) {
+	verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+		cnames: map[string]string{"mail.brand.example": "xnews.example.com"},
+		ips:    map[string][]string{"xnews.example.com": {"192.0.2.9"}, "news.example.com": {"192.0.2.1"}},
+	}, refusedWith("points to xnews.example.com."))
+}
+
+// Requirements: DOMAIN-009, DOMAIN-012.
+func TestDNSVerificationService_StopsOnLongChains(t *testing.T) {
+	// chain gives the domain as many names as asked, the domain included. The last one is
+	// what the API hostname points to.
+	chain := func(names int) fakeDNS {
+		hosts := []string{"mail.brand.example", "b.example", "c.example", "d.example", "e.example", "f.example", "g.example", "h.example", "i.example"}[:names]
+		zone := fakeDNS{cnames: map[string]string{"news.example.com": hosts[names-1]}, ips: map[string][]string{hosts[names-1]: {"192.0.2.1"}}}
+		for i := 1; i < names; i++ {
+			zone.cnames[hosts[i-1]] = hosts[i]
+		}
+		return zone
+	}
+	verify := func(t *testing.T, dns *fakeDNS) error {
+		service, _ := setupDNSVerificationTest(t, "https://news.example.com")
+		service.resolver = dns
+		return service.VerifyDomainOwnership(context.Background(), "https://mail.brand.example")
+	}
+
+	t.Run("the eighth lookup confirms the last name", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", chain(8), accepted)
+	})
+	t.Run("one more name is refused after eight lookups", func(t *testing.T) {
+		dns := chain(9)
+		refusedWith("points to i.example.")(t, &dns, verify(t, &dns))
+		assert.Len(t, dns.cnameLookups, 8)
+	})
+	t.Run("a long chain that Go crosses at once is accepted", func(t *testing.T) {
+		dns := chain(9)
+		dns.order = lastName
+		require.NoError(t, verify(t, &dns))
+		assert.Equal(t, []string{"mail.brand.example", "i.example."}, dns.cnameLookups[:2])
+	})
+	t.Run("a loop", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "b.example", "b.example": "c.example", "c.example": "b.example"},
+			ips:    map[string][]string{"news.example.com": {"192.0.2.1"}},
+		}, func(t *testing.T, dns *fakeDNS, err error) {
+			refusedWith("CNAME verification failed")(t, dns, err)
+			assert.Len(t, dns.cnameLookups, 8)
+		})
+	})
+	t.Run("a loop behind the API hostname", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "else.example.org", "news.example.com": "b.example", "b.example": "c.example", "c.example": "b.example"},
+			ips:    map[string][]string{"else.example.org": {"192.0.2.9"}},
+		}, func(t *testing.T, dns *fakeDNS, err error) {
+			refusedWith("points to else.example.org.")(t, dns, err)
+			assert.Len(t, dns.cnameLookups, 10)
+		})
+	})
+	t.Run("a name that is its own CNAME ends the chain", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "b.example", "b.example": "b.example", "news.example.com": "c.example", "c.example": "c.example"},
+		}, refusedWith("points to b.example."))
+	})
+}
+
+// Requirements: DOMAIN-012, DOMAIN-013.
+func TestDNSVerificationService_RefusesInterruptedChains(t *testing.T) {
+	t.Run("the chain of the domain fails on its second name", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames:  map[string]string{"mail.brand.example": "alias.brand.example", "alias.brand.example": "news.example.com"},
+			ips:     map[string][]string{"news.example.com": {"192.0.2.1"}},
+			failing: map[string]bool{"alias.brand.example": true},
+		}, refusedWith("points to alias.brand.example."))
+	})
+	t.Run("both chains fail on the same name", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames:  map[string]string{"mail.brand.example": "shared.example.net", "news.example.com": "shared.example.net"},
+			ips:     map[string][]string{"shared.example.net": {"192.0.2.1"}},
+			failing: map[string]bool{"shared.example.net": true},
+		}, refusedWith("points to shared.example.net."))
+	})
+	t.Run("the shared name stops answering before the API hostname's chain confirms it", func(t *testing.T) {
+		service, _ := setupDNSVerificationTest(t, "https://news.example.com")
+		dns := &fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "shared.example.net", "news.example.com": "shared.example.net"},
+			ips:    map[string][]string{"shared.example.net": {"192.0.2.1"}},
+		}
+		dns.afterLookup = func() {
+			if len(dns.cnameLookups) == 3 {
+				dns.failing = map[string]bool{"shared.example.net": true}
+			}
+		}
+		service.resolver = dns
+		refusedWith("points to shared.example.net.")(t, dns, service.VerifyDomainOwnership(context.Background(), "https://mail.brand.example"))
+		assert.Equal(t, []string{"mail.brand.example", "shared.example.net.", "news.example.com", "shared.example.net."}, dns.cnameLookups)
+	})
+}
+
+// Requirements: DOMAIN-014.
+func TestDNSVerificationService_RefusesTheAPIHostnameItself(t *testing.T) {
+	for _, domainURL := range []string{"https://news.example.com", "https://News.Example.com.", "https://news.example.com/links"} {
+		t.Run(domainURL, func(t *testing.T) {
+			verifyInEveryOrder(t, "https://news.example.com", domainURL, fakeDNS{
+				cnames: map[string]string{"news.example.com": "origin.example.net"},
+				ips:    map[string][]string{"origin.example.net": {"192.0.2.1"}},
+			}, func(t *testing.T, _ *fakeDNS, err error) {
+				var validation domain.ValidationError
+				require.ErrorAs(t, err, &validation)
+				assert.Equal(t, "news.example.com is already the address of this Notifuse instance. Use another domain, or leave this field empty.", validation.Message)
+			})
+			verifyInEveryOrder(t, "https://news.example.com", domainURL, fakeDNS{
+				ips: map[string][]string{"news.example.com": {"192.0.2.1"}},
+			}, accepted)
+		})
+	}
+}
+
+// Requirements: DOMAIN-009.
+func TestDNSVerificationService_RefusesAfterCancellation(t *testing.T) {
+	zones := map[string]fakeDNS{
+		"a CNAME": {
+			cnames: map[string]string{"mail.brand.example": "news.example.com"},
+			ips:    map[string][]string{"news.example.com": {"192.0.2.1"}},
+		},
+		"an address record": {
+			ips: map[string][]string{"mail.brand.example": {"192.0.2.1"}, "news.example.com": {"192.0.2.1"}},
+		},
+	}
+	for name, zone := range zones {
+		t.Run(name+", cancelled before the first lookup", func(t *testing.T) {
+			service, _ := setupDNSVerificationTest(t, "https://news.example.com")
+			dns := zone
+			service.resolver = &dns
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			refusedWith("context canceled")(t, &dns, service.VerifyDomainOwnership(ctx, "https://mail.brand.example"))
+			assert.Empty(t, dns.cnameLookups)
+			assert.Empty(t, dns.ipLookups)
+		})
+		// Go can return a valid name although the context has just ended.
+		for lookups := 1; lookups <= 3; lookups++ {
+			if name == "a CNAME" && lookups > 1 {
+				break // accepted after its first lookup
+			}
+			t.Run(name+", cancelled during a lookup that succeeds", func(t *testing.T) {
+				service, _ := setupDNSVerificationTest(t, "https://news.example.com")
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				dns := zone
+				dns.afterLookup = func() {
+					if len(dns.cnameLookups)+len(dns.ipLookups) == lookups {
+						cancel()
+					}
+				}
+				service.resolver = &dns
+				refusedWith("context canceled")(t, &dns, service.VerifyDomainOwnership(ctx, "https://mail.brand.example"))
+				assert.Equal(t, lookups, len(dns.cnameLookups)+len(dns.ipLookups), "no lookup may follow the cancellation")
+			})
+		}
+	}
+	t.Run("one deadline covers every lookup", func(t *testing.T) {
+		for name, zone := range map[string]fakeDNS{
+			"a CNAME chain": {
+				cnames: map[string]string{"mail.brand.example": "b.example", "b.example": "origin.example.net", "news.example.com": "origin.example.net"},
+				ips:    map[string][]string{"origin.example.net": {"192.0.2.1"}},
+			},
+			"an address record": zones["an address record"],
+		} {
+			start := time.Now()
+			verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", zone, func(t *testing.T, dns *fakeDNS, err error) {
+				require.NoError(t, err, name)
+				require.GreaterOrEqual(t, len(dns.deadlines), 2)
+				for _, deadline := range dns.deadlines {
+					assert.Equal(t, dns.deadlines[0], deadline)
+				}
+				assert.False(t, dns.deadlines[0].IsZero())
+				assert.WithinDuration(t, start.Add(30*time.Second), dns.deadlines[0], 5*time.Second)
+			})
+		}
+	})
+}
+
+// Requirements: DOMAIN-010.
+func TestDNSVerificationService_RefusalsSayToWaitAfterADNSChange(t *testing.T) {
+	const wrongTarget = "CNAME verification failed: mail.brand.example points to %s. Set its CNAME to news.example.com, or use an A record with one of the IP addresses of news.example.com. " + dnsWaitHint
+	message := func(t *testing.T, err error) string {
+		t.Helper()
+		var validation domain.ValidationError
+		require.ErrorAs(t, err, &validation)
+		return validation.Message
+	}
+	api := map[string][]string{"news.example.com": {"192.0.2.1"}, "else.example.org": {"192.0.2.9"}}
+
+	t.Run("a CNAME to another name", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "b.example", "b.example": "else.example.org"}, ips: api,
+		}, func(t *testing.T, _ *fakeDNS, err error) {
+			assert.Equal(t, strings.ReplaceAll(wrongTarget, "%s", "else.example.org"), message(t, err))
+		})
+	})
+	t.Run("a CNAME with a typo shows the name that was typed", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			cnames: map[string]string{"mail.brand.example": "nws.example.com"}, ips: api,
+		}, func(t *testing.T, _ *fakeDNS, err error) {
+			assert.Equal(t, strings.ReplaceAll(wrongTarget, "%s", "nws.example.com"), message(t, err))
+		})
+	})
+	t.Run("a request that ends in the middle of the chain", func(t *testing.T) {
+		service, _ := setupDNSVerificationTest(t, "https://news.example.com")
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		dns := &fakeDNS{cnames: map[string]string{"mail.brand.example": "b.example", "b.example": "else.example.org"}, ips: api}
+		dns.afterLookup = func() {
+			if len(dns.cnameLookups) == 2 {
+				cancel()
+			}
+		}
+		service.resolver = dns
+		assert.Equal(t, strings.ReplaceAll(wrongTarget, "%s", "b.example"), message(t, service.VerifyDomainOwnership(ctx, "https://mail.brand.example")))
+	})
+	t.Run("a domain that does not exist", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{ips: api}, func(t *testing.T, _ *fakeDNS, err error) {
+			assert.Equal(t, "DNS lookup failed for mail.brand.example: lookup mail.brand.example: no such host. Please ensure DNS is configured with a CNAME record pointing to news.example.com or an A record pointing to the same IP address(es) as news.example.com. "+dnsWaitHint, message(t, err))
+		})
+	})
+	t.Run("an address record that points elsewhere", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			ips: map[string][]string{"mail.brand.example": {"192.0.2.9"}, "news.example.com": {"192.0.2.1"}},
+		}, refusedWith("A record verification failed", "a CNAME record pointing to news.example.com. "+dnsWaitHint))
+	})
+	t.Run("an address lookup of the domain that fails", func(t *testing.T) {
+		service, _ := setupDNSVerificationTest(t, "https://news.example.com")
+		dns := &fakeDNS{ips: map[string][]string{"mail.brand.example": {"192.0.2.1"}, "news.example.com": {"192.0.2.1"}}}
+		dns.afterLookup = func() { dns.failing = map[string]bool{"mail.brand.example": true} }
+		service.resolver = dns
+		refusedWith("A record lookup failed for mail.brand.example", dnsWaitHint)(t, dns, service.VerifyDomainOwnership(context.Background(), "https://mail.brand.example"))
+	})
+	t.Run("an API hostname that does not resolve says nothing of it", func(t *testing.T) {
+		verifyInEveryOrder(t, "https://news.example.com", "https://mail.brand.example", fakeDNS{
+			ips: map[string][]string{"mail.brand.example": {"192.0.2.9"}},
+		}, func(t *testing.T, _ *fakeDNS, err error) {
+			got := message(t, err)
+			assert.Contains(t, got, "Failed to resolve expected target")
+			assert.NotContains(t, got, dnsWaitHint)
+		})
+	})
 }

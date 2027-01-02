@@ -294,6 +294,18 @@ func (s *WorkspaceService) ensureCustomDomainIsFree(ctx context.Context, workspa
 	return nil
 }
 
+// ensureMayUseInstanceHost refuses the host of the API endpoint as a custom domain to
+// anyone but an instance administrator: that address is the whole instance's.
+func (s *WorkspaceService) ensureMayUseInstanceHost(ctx context.Context, user *domain.User, host string) error {
+	if !trackingtoken.SameHostname(host, trackingtoken.HostOf(s.config.APIEndpoint)) {
+		return nil
+	}
+	if user.Type == domain.UserTypeAPIKey || !s.config.IsRootEmail(user.Email) {
+		return domain.ValidationError{Message: fmt.Sprintf("%s is the address of this instance: only an instance administrator can set it as a custom domain", strings.TrimSuffix(host, "."))}
+	}
+	return s.authService.RequireCompliantRootSession(ctx)
+}
+
 // CreateWorkspace creates a new workspace and adds the creator as owner
 func (s *WorkspaceService) CreateWorkspace(ctx context.Context, id string, name string, websiteURL string, logoURL string, coverURL string, timezone string, fileManager domain.FileManagerSettings, defaultLanguage string, languages []string) (*domain.Workspace, error) {
 	user, err := s.authService.AuthenticateUserFromContext(ctx)
@@ -570,7 +582,7 @@ func sameURL(a, b *string) bool {
 }
 
 // checkCustomDomain refuses a new custom endpoint whose domain is taken, or does not point here.
-func (s *WorkspaceService) checkCustomDomain(ctx context.Context, id string, current, requested *string) error {
+func (s *WorkspaceService) checkCustomDomain(ctx context.Context, user *domain.User, id string, current, requested *string) error {
 	if requested == nil || *requested == "" || sameURL(current, requested) {
 		return nil
 	}
@@ -587,6 +599,9 @@ func (s *WorkspaceService) checkCustomDomain(ctx context.Context, id string, cur
 		previousHost = trackingtoken.HostOf(*current)
 	}
 	if !trackingtoken.SameHostname(previousHost, newHost) {
+		if err := s.ensureMayUseInstanceHost(ctx, user, newHost); err != nil {
+			return err
+		}
 		if err := s.ensureCustomDomainIsFree(ctx, id, *requested); err != nil {
 			return err
 		}
@@ -644,7 +659,7 @@ func (s *WorkspaceService) UpdateWorkspace(ctx context.Context, id string, name 
 	// The domain is checked before the workspace is locked, because the check queries the DNS.
 	requested := settings
 	requested.PreserveOmitted(stored.Settings)
-	if err := s.checkCustomDomain(ctx, id, stored.Settings.CustomEndpointURL, requested.CustomEndpointURL); err != nil {
+	if err := s.checkCustomDomain(ctx, user, id, stored.Settings.CustomEndpointURL, requested.CustomEndpointURL); err != nil {
 		return nil, err
 	}
 
